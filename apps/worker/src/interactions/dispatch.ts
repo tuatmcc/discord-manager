@@ -1,3 +1,6 @@
+// action モジュールは defineAction() の副作用で registry に登録される。
+// ここで import しないと本番バンドルに action が入らず、実行時に「登録されていない」になる。
+import '../actions';
 import { getAction } from '../actions/registry';
 import type { Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';

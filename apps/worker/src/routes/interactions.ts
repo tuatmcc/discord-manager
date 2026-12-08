@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
+import { MessageFlags } from 'discord-api-types/v10';
 import type { APIInteractionGuildMember, APIUser } from 'discord-api-types/v10';
 import { DiscordRest } from '../discord/rest';
 import { PONG, deferredResponseFor, isPing, isSupportedInteraction, readInteraction, type SupportedInteraction } from '../discord/protocol';
-import { container, text, v2Message, type Component } from '../discord/components';
+import { container, plainText, text, v2Message, type Component } from '../discord/components';
 import { getGuildAgent } from '../agent/client';
 import { verifyDiscordSignature } from '../discord/verify';
 import { dispatch } from '../interactions/dispatch';
@@ -39,19 +40,41 @@ async function processInteraction(env: Env, interaction: SupportedInteraction): 
 	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const ledger = getGuildAgent(env, guildId);
+	// どこで止まったかを本番ログで追えるようにする
+	const stage = (name: string, extra: Record<string, unknown> = {}) =>
+		console.log('stage', name, { interactionId: interaction.id, ...extra });
+
+	stage('start', { type: interaction.type, guildId });
 
 	let components: Component[];
+	let actionId: string;
 	try {
 		const resolved = resolveInteraction(interaction);
+		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
+		stage('resolved', { actionId });
+
 		const reply = await dispatch({ env, guildId, actor: toActor(interaction), resolved, ledger, rest });
 		components = reply.components;
+		stage('action-ok', { actionId });
 	} catch (error) {
 		console.error('interaction failed', { interactionId: interaction.id, error: String(error) });
 		components = errorComponents(error);
 	}
 
 	// defer 応答は ephemeral で返しているので、edit 側にも ephemeral を付ける。
-	await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral: true }));
+	try {
+		stage('edit-start', { components: components.length });
+		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral: true }));
+		stage('edit-ok');
+	} catch (error) {
+		console.error('edit with components v2 failed', { interactionId: interaction.id, error: String(error) });
+		// Components v2 が拒否される状況でも、素のテキストで応答だけは返す
+		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, {
+			content: plainText(components) || '処理に失敗した。',
+			flags: MessageFlags.Ephemeral,
+		});
+		stage('edit-ok-plain');
+	}
 }
 
 interactions.post('/', async (c) => {

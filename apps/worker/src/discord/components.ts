@@ -70,6 +70,29 @@ export function v2Message(components: Component[], options: { ephemeral?: boolea
 	};
 }
 
+/**
+ * コンポーネントから素のテキストを取り出す。
+ * Components v2 を送れない状況（フォールバック）で content として使う。
+ */
+type AnyComponent = { type: number; content?: string; components?: AnyComponent[] };
+
+export function plainText(components: readonly AnyComponent[]): string {
+	const lines: string[] = [];
+	const walk = (list: readonly AnyComponent[]) => {
+		for (const component of list) {
+			if (component.type === ComponentType.TextDisplay) {
+				lines.push(component.content ?? '');
+			} else if (component.type === ComponentType.Separator) {
+				lines.push('');
+			} else if (component.components) {
+				walk(component.components);
+			}
+		}
+	};
+	walk(components);
+	return truncate(lines.join('\n').trim());
+}
+
 /** 長い一覧を Text Display に収める。 */
 export function truncate(value: string, limit = MAX_TEXT_LENGTH): string {
 	return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;

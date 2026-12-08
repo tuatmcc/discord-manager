@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { app } from './app';
+import { getAction } from './actions/registry';
 import { bytesToHex } from './lib/hex';
 
 const encoder = new TextEncoder();
@@ -35,6 +36,11 @@ describe('app', () => {
 		const { request, env } = await signedRequest('{"type":1,"id":"1","application_id":"2","token":"t"}', { tamper: true });
 		const response = await app.request(request, undefined, env, executionCtx);
 		expect(response.status).toBe(401);
+	});
+
+	it('app を読み込むだけで action が registry に載る（本番バンドルの登録漏れ防止）', () => {
+		expect(getAction('member.whoami')).toBeDefined();
+		expect(getAction('year.snapshot')).toBeDefined();
 	});
 
 	it('/health は開いている', async () => {
