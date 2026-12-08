@@ -19,6 +19,7 @@
           packages = with pkgs; [
             pnpm
             nodejs-slim_24
+            gh
             # pnpm install 前でも lint / fmt を叩けるように入れておく。
             # 実際に使うのは package.json で固定した node_modules/.bin 側（下の shellHook）。
             oxlint

@@ -44,6 +44,9 @@ pnpm dev              # cf dev
 
 `cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
+devShell の中で fmt / lint / typecheck / test / build / `cf dev` まで通した記録は
+[docs/dev-environment.md](docs/dev-environment.md) にある。
+
 ### Discord 側
 
 1. Developer Portal でアプリを作り、Public Key と Bot Token を用意する
