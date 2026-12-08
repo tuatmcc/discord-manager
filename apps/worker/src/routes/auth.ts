@@ -58,10 +58,7 @@ auth.get('/login', (c) => {
 		return c.json(
 			{
 				error: 'discord oauth is not configured',
-				missing: [
-					...(!secret ? ['DISCORD_CLIENT_SECRET'] : []),
-					...(!oauthEnv.SESSION_SECRET ? ['SESSION_SECRET'] : []),
-				],
+				missing: [...(!secret ? ['DISCORD_CLIENT_SECRET'] : []), ...(!oauthEnv.SESSION_SECRET ? ['SESSION_SECRET'] : [])],
 				hint: 'Discord Developer Portal の OAuth2 にリダイレクト URL を登録し、cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text で値を入れる',
 				redirectUri: redirectUriFor(c.req.raw),
 			},
