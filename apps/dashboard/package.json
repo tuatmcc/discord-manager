@@ -1,0 +1,20 @@
+{
+	"name": "@discord-manager/dashboard",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"preview": "vite preview",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"hono": "^4.10.6"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"typescript": "^5.9.3",
+		"vite": "^8.4.1"
+	}
+}

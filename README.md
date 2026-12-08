@@ -1,48 +1,55 @@
 # discord-manager
 
 部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。
-CLI は `cf`（Cloudflare CLI）。プロジェクト設定は `cloudflare.config.ts`。
+CLI は `cf`（Cloudflare CLI）。プロジェクト設定は `apps/worker/cloudflare.config.ts`。
+
+pnpm workspace で2つに分かれている。
+
+- `apps/worker` — Discord bot 本体（Hono + Durable Objects）。`/api` もここが出す
+- `apps/dashboard` — 管理画面（Vite + TS）。worker の API 型を `hono/client` で共有する
 
 設計と落とし穴は [docs/design.md](docs/design.md)。
 
 ## 構成
 
 ```
-cloudflare.config.ts          # Worker / bindings / exports（Env 型はここから推論される）
-commands.json                 # スラッシュコマンド定義（action id と対応）
-src/
-├── index.ts                  # Worker entry（/discord/interactions, /health）
-├── actions/                  # 操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
-│   ├── registry.ts           #   defineAction / getAction
-│   ├── member.ts             #   member.whoami / member.list
-│   └── index.ts              #   登録簿（ここに import を足す）
-├── agent/                    # 台帳 Durable Object（1ギルド1インスタンス）
-│   ├── guild-agent.ts        #   members / pending_actions / audit_log
-│   ├── api.ts                #   操作層から見た呼び出し面
-│   ├── schema.ts
-│   └── client.ts
-├── discord/                  # Discord まわり（型は discord-api-types）
-│   ├── verify.ts             #   Ed25519 署名検証
-│   ├── protocol.ts           #   interaction の読み取り・defer 応答
-│   ├── components.ts         #   Components v2 ビルダー（40個/4000字/5ボタンの制約つき）
-│   └── rest.ts               #   REST クライアント（Routes で URL を組み立てる）
-├── interactions/
-│   ├── resolve.ts            #   interaction → action id
-│   ├── dispatch.ts           #   action 実行・承認フロー
-│   └── handle.ts             #   署名検証 → defer → 編集
-└── lib/
+apps/worker/
+├── cloudflare.config.ts      # Worker / bindings / exports（Env 型はここから推論される）
+├── commands.json             # スラッシュコマンド定義（action id と対応）
+├── src/
+│   ├── index.ts              # entry（Hono app + GuildAgent の export）
+│   ├── app.ts                # ルーティングと /api の認証
+│   ├── api/router.ts         #   dashboard 向け JSON API（ApiType の定義元）
+│   ├── routes/interactions.ts#   署名検証 → defer → 編集
+│   ├── actions/              #   操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
+│   ├── agent/                #   台帳 Durable Object（1ギルド1インスタンス）
+│   ├── discord/              #   署名検証・Components v2・REST（型は discord-api-types）
+│   └── interactions/         #   interaction → action id、action 実行・承認フロー
+└── scripts/register-commands.ts
+
+apps/dashboard/
+├── index.html
+├── vite.config.ts            # /api を worker（127.0.0.1:8787）へプロキシ
+└── src/
+    ├── api.ts                # hc<ApiType>。worker の型を import している
+    └── main.ts               # 雛形の一覧表示
 ```
 
 ## セットアップ
 
 ```sh
-direnv allow          # flake.nix の devShell（node 24 + pnpm）
-pnpm install          # postinstall で型（.cloudflare/types）も生成される
-cp .dev.vars.example .dev.vars   # DISCORD_PUBLIC_KEY / DISCORD_BOT_TOKEN を埋める
-pnpm dev              # cf dev
+direnv allow          # flake.nix の devShell（node 24 + pnpm + gh）
+pnpm install          # worker の postinstall で型（apps/worker/.cloudflare/types）も生成される
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # 鍵とトークンを埋める
+
+pnpm dev:worker       # cf dev（http://127.0.0.1:8787）
+pnpm dev:dashboard    # vite（http://127.0.0.1:5173）。/api は worker へプロキシされる
 ```
 
-`cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
+dashboard から API を叩くには `apps/dashboard/.env` に `VITE_API_TOKEN`（worker の
+`DASHBOARD_TOKEN` と同じ値）を入れる。**これは開発用の仮認証**で、ビルドに埋め込まれるので本番では使わない。
+
+`apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
 devShell の中で fmt / lint / typecheck / test / build / `cf dev` まで通した記録は
 [docs/dev-environment.md](docs/dev-environment.md) にある。
@@ -132,11 +139,30 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 `actions.lock` を一緒にコミットする。CI の `lockfile` ジョブが `--verify` で
 「lock と workflow のズレ」と「upstream でタグが動いていないか」を確認する。
 
+## API と dashboard
+
+`/api` は worker の `apps/worker/src/api/router.ts` が唯一の定義元。ルートを足すと
+dashboard 側の `hc<ApiType>` が自動で追従する（`apps/dashboard/src/api.ts` が
+`@worker/api/router` から型だけを import している）。
+
+```ts
+// apps/worker/src/api/router.ts
+.get('/pending', async (c) => c.json({ pending: await c.get('ledger').listPending('open') }))
+```
+
+```ts
+// apps/dashboard/src/main.ts
+const res = await api.pending.$get(); // パスもレスポンスも型が付く
+```
+
+`/api` の認証は `DASHBOARD_TOKEN`（secret）の Bearer 一致だけの仮置き。未設定なら 503 を返す。
+Discord OAuth のセッションに置き換える前提。
+
 ## まだ無いもの
 
 - ロール操作（付与の直列キュー）と学年更新の定期実行
 - 入部フォーム / モーダル
-- dashboard（Discord OAuth）
+- dashboard の本格実装（Discord OAuth のセッション、書き込み系の操作）
 - MCP サーバ（`createMcpHandler`）
 - Pi + Workers AI による自然言語操作
 

@@ -27,6 +27,8 @@ export default defineConfig({
 			DISCORD_GUILD_ID: bindings.text('000000000000000000'),
 			DISCORD_PUBLIC_KEY: bindings.secret(),
 			DISCORD_BOT_TOKEN: bindings.secret(),
+			// dashboard の /api を守る仮のトークン（Discord OAuth のセッションに置き換える）
+			DASHBOARD_TOKEN: bindings.secret(),
 			GUILD_AGENT: bindings.durableObject({
 				worker,
 				exportName: 'GuildAgent',

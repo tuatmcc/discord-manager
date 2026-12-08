@@ -1,8 +1,11 @@
 # AGENTS.md
 
 - コミットの前には `pnpm fmt` と `pnpm lint`（と `pnpm typecheck` と `pnpm test`）をしてネ☆
-- CLI は `wrangler` ではなく `cf`。設定は `cloudflare.config.ts`（`wrangler.jsonc` は無い）。
+- CLI は `wrangler` ではなく `cf`。設定は `apps/worker/cloudflare.config.ts`（`wrangler.jsonc` は無い）。
   `wrangler` は cf のバンドラとして devDependency に残っているだけで、直接叩かない。
+- workspace は `apps/worker`（bot 本体）と `apps/dashboard`（管理画面）。worker のコードを
+  dashboard に持ち込まない。dashboard は `hc<ApiType>` の型付きクライアント経由でしか API を叩かない。
+- `/api` のルートは `apps/worker/src/api/router.ts` が唯一の定義元。足したら dashboard の型も追随する。
 - `Env` は `cloudflare.config.ts` から生成される（`pnpm types` → `.cloudflare/types/index.d.ts`）。
   手書きの binding 型を足さない。型が無いと言われたら `pnpm types` を先に走らせる。
 - Discord API の型は `discord-api-types` から取る。自前で interface を書かない。
@@ -15,3 +18,5 @@
 - Components v2 は content / embeds が使えない。40コンポーネント / 4000字 / ボタン5個の制約は
   `src/discord/components.ts` が送信前に落とす。
 - Discord の interaction は3秒以内に ACK。処理は `ctx.waitUntil` 側で `@original` を edit する。
+- 署名検証は **生のボディ**（`c.req.text()`）で行う。`c.req.json()` に置き換えると再エンコードで
+  署名が合わなくなる。`apps/worker/src/routes/interactions.ts` の順序を崩さないこと。

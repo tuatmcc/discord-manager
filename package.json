@@ -4,32 +4,22 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "cf dev",
-		"build": "cf build",
-		"deploy": "cf deploy",
-		"deploy:dry-run": "cf deploy --dry-run",
-		"types": "cf workers types",
-		"postinstall": "cf workers types",
-		"test": "vitest run",
-		"test:watch": "vitest",
-		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json",
+		"dev:worker": "pnpm --filter @discord-manager/worker dev",
+		"dev:dashboard": "pnpm --filter @discord-manager/dashboard dev",
+		"build": "pnpm -r build",
+		"deploy": "pnpm --filter @discord-manager/worker deploy",
+		"deploy:dry-run": "pnpm --filter @discord-manager/worker deploy:dry-run",
+		"types": "pnpm --filter @discord-manager/worker types",
+		"test": "pnpm -r test",
+		"typecheck": "pnpm -r typecheck",
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",
 		"lint": "oxlint",
-		"register:commands": "node scripts/register-commands.ts"
-	},
-	"dependencies": {
-		"zod": "^4.1.12"
+		"register:commands": "pnpm --filter @discord-manager/worker register:commands"
 	},
 	"devDependencies": {
-		"@types/node": "^26.6.11",
-		"cf": "1.0.0-rc.9",
-		"discord-api-types": "^0.38.55",
 		"oxfmt": "^0.70.0",
-		"oxlint": "^1.85.0",
-		"typescript": "^5.9.3",
-		"vitest": "~4.1.0",
-		"wrangler": "^4"
+		"oxlint": "^1.85.0"
 	},
 	"packageManager": "pnpm@11.27.0"
 }

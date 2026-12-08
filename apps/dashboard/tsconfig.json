@@ -1,0 +1,11 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["es2024", "dom", "dom.iterable"],
+		"types": ["node", "vite/client"],
+		"paths": {
+			"@worker/*": ["../worker/src/*"]
+		}
+	},
+	"include": ["src/**/*.ts", "vite.config.ts"]
+}

@@ -7,7 +7,35 @@ settings:
 importers:
 
   .:
+    devDependencies:
+      oxfmt:
+        specifier: ^0.70.0
+        version: 0.70.0
+      oxlint:
+        specifier: ^1.85.0
+        version: 1.97.0
+
+  apps/dashboard:
     dependencies:
+      hono:
+        specifier: ^4.10.6
+        version: 4.13.23
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)
+
+  apps/worker:
+    dependencies:
+      hono:
+        specifier: ^4.10.6
+        version: 4.13.23
       zod:
         specifier: ^4.1.12
         version: 4.6.7
@@ -21,12 +49,6 @@ importers:
       discord-api-types:
         specifier: ^0.38.55
         version: 0.38.62
-      oxfmt:
-        specifier: ^0.70.0
-        version: 0.70.0
-      oxlint:
-        specifier: ^1.85.0
-        version: 1.97.0
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -1014,6 +1036,10 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  hono@4.13.23:
+    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+    engines: {node: '>=16.9.0'}
 
   humanize-ms@1.2.1:
     resolution: {integrity: sha512-Fl70vYtsAFb/C06PTS9dZBo7ihau+Tu/DNCk/OyHhea07S+aeMWpFFkUaXRa8fI+ScZbEI8dfSxwY7gxZ9SAVQ==}
@@ -2099,6 +2125,8 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  hono@4.13.23: {}
 
   humanize-ms@1.2.1:
     dependencies:

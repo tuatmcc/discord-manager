@@ -28,7 +28,8 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm dev --port 8831        # cf dev。Ed25519 で署名した PING と未署名 POST を投げる
+pnpm --filter @discord-manager/worker dev --port 8787   # cf dev。署名付き PING と未署名 POST を投げる
+pnpm --filter @discord-manager/dashboard dev --port 5173 # vite。/api のプロキシを確認する
 ```
 
 ## 結果

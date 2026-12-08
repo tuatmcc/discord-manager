@@ -1,0 +1,30 @@
+{
+	"name": "@discord-manager/worker",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"deploy:dry-run": "cf deploy --dry-run",
+		"types": "cf workers types",
+		"postinstall": "cf workers types",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json",
+		"register:commands": "node scripts/register-commands.ts"
+	},
+	"dependencies": {
+		"hono": "^4.10.6",
+		"zod": "^4.1.12"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"cf": "1.0.0-rc.9",
+		"discord-api-types": "^0.38.55",
+		"typescript": "^5.9.3",
+		"vitest": "~4.1.0",
+		"wrangler": "^4"
+	}
+}
