@@ -46,8 +46,25 @@ pnpm dev --port 8831        # cf dev。Ed25519 で署名した PING と未署名
 | `cf dev` 未署名 POST             | PASS | HTTP 401                                                                       |
 | `cf dev` 停止                    | PASS | port 8831 が閉じたことを確認                                                   |
 
+## Actions の lockfile 検証
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock --verify
+# → Scanning 2 workflows / All 2 workflows valid
+```
+
 ## 補足
 
 - `cf dev` は `.dev.vars` を読む。確認時は使い捨ての Ed25519 鍵を生成して `DISCORD_PUBLIC_KEY` に入れ、同じ鍵で署名した PING を投げている。
 - `gh` は nixpkgs のものが devShell に入るが、ログインシェル（`bash -l`）ではホームの `~/.local/bin` が PATH の先に来るためそちらが使われる。どちらでも `gh auth` の設定は共有される。
+- この環境では `~/.local/share/gh/extensions` が home-manager の symlink（nix store、読み取り専用）なので
+  `gh extension install` が `permission denied` で失敗する。`XDG_DATA_HOME` を一時ディレクトリに向けると入る。
+  CI のランナーでは通常どおり入る。
+
+  ```sh
+  XDG_DATA_HOME=/tmp/xdgdata gh extension install github/gh-actions-lock
+  XDG_DATA_HOME=/tmp/xdgdata gh actions-lock --verify
+  ```
+
 - `oxlint` / `oxfmt` は `node_modules/.bin` を PATH の先頭に置いているので、`nix develop` の中でも package.json で固定したバージョンが使われる（shellHook が毎回バージョンを表示する）。

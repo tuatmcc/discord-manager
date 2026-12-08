@@ -6,6 +6,8 @@
 - `Env` は `cloudflare.config.ts` から生成される（`pnpm types` → `.cloudflare/types/index.d.ts`）。
   手書きの binding 型を足さない。型が無いと言われたら `pnpm types` を先に走らせる。
 - Discord API の型は `discord-api-types` から取る。自前で interface を書かない。
+- workflow の `uses:` はタグで書き、SHA を手で書かない。`uses:` を変えたら `gh actions-lock` を実行して
+  `.github/workflows/actions.lock` も一緒にコミットする（CI が `--verify` で落とす）。
 - 操作は `src/actions/` に集約する。スラッシュコマンド・ボタン・MCP・LLM ツールから同じ action を呼ぶこと。
 - `src/agent/` には決定論的な処理だけを置く。LLM 呼び出しや自然言語の解釈を混ぜない。
 - 台帳の真実の源は Durable Object の SQLite。D1 を足すなら読み取り専用ミラーにする。

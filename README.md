@@ -113,9 +113,24 @@ export const memberRegister = defineAction({
 
 ## CI / デプロイ
 
-- `.github/workflows/ci.yml`: fmt / lint / typecheck / test / build
+- `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と fmt / lint / typecheck / test / build
 - `.github/workflows/deploy.yml`: PR では build と `cf deploy --prebuilt --dry-run`、main への push で `cf deploy --prebuilt`
 - リポジトリ secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する
+
+### Actions の固定
+
+`uses:` はタグで書き、解決結果（commit SHA とリポジトリ ID）は
+[`.github/workflows/actions.lock`](.github/workflows/actions.lock) に持つ。手で SHA を書かない。
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock            # 追加・変更した uses: を解決して workflow と lock を更新
+gh actions-lock --verify   # commit 前の確認（CI と同じ）
+```
+
+`uses:` を足したり消したり依存を上げたりしたら `gh actions-lock` を実行して、workflow と
+`actions.lock` を一緒にコミットする。CI の `lockfile` ジョブが `--verify` で
+「lock と workflow のズレ」と「upstream でタグが動いていないか」を確認する。
 
 ## まだ無いもの
 
