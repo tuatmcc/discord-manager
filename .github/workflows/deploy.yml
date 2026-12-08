@@ -25,7 +25,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # Build Output を作り、PR ではアップロード直前で止める
-      - run: pnpm --filter @discord-manager/worker exec cf build
+      # dashboard の dist を先に作り、worker の Build Output にアセットとして含める
+      - run: pnpm build
       - run: pnpm --filter @discord-manager/worker exec cf deploy --prebuilt --dry-run
 
       - if: github.event_name == 'push'

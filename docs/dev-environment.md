@@ -28,8 +28,8 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm --filter @discord-manager/worker dev --port 8787   # cf dev。署名付き PING と未署名 POST を投げる
-pnpm --filter @discord-manager/dashboard dev --port 5173 # vite。/api のプロキシを確認する
+pnpm dev                                   # dashboard を build して cf dev（:8787）
+# cf dev が assets も配るので、画面と /api を同じオリジンで確認する
 ```
 
 ## 結果

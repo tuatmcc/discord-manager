@@ -12,6 +12,12 @@ const worker = defineWorker({
 	observability: {
 		enabled: true,
 	},
+	// dashboard のビルド成果物を同じ Worker から配る（ディレクトリは wrangler.config.ts）。
+	// runWorkerFirst: true にして、Hono が全リクエストを受けてから ASSETS に流す。
+	assets: {
+		runWorkerFirst: true,
+		notFoundHandling: 'single-page-application',
+	},
 	exports: {
 		GuildAgent: exports.durableObject({
 			storage: 'sqlite',
@@ -33,6 +39,7 @@ export default defineConfig({
 				worker,
 				exportName: 'GuildAgent',
 			}),
+			ASSETS: bindings.assets(),
 		},
 	},
 });

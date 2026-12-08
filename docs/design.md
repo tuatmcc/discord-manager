@@ -26,7 +26,8 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 - `apps/worker/src/routes/interactions.ts` — 署名検証（生のボディ）→ 3秒以内の defer → 台帳/操作層 → `@original` の edit
 - `apps/worker/src/api/router.ts` — dashboard 向け JSON API。`ApiType` を `hono/client` で共有する
 - `apps/worker/src/discord/` — REST クライアント、Components v2 ビルダー、interaction の読み取り（型は discord-api-types）
-- `apps/dashboard/` — 管理画面の雛形。`hc<ApiType>` で API を叩く
+- `apps/dashboard/` — 管理画面の雛形。`hc<ApiType>` で API を叩く。ビルド成果物は worker の
+  静的アセットとして同梱され、本番も dev も同じオリジンで配信される
 
 ## 確認した仕様（要点）
 

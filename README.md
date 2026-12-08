@@ -8,6 +8,11 @@ pnpm workspace で2つに分かれている。
 - `apps/worker` — Discord bot 本体（Hono + Durable Objects）。`/api` もここが出す
 - `apps/dashboard` — 管理画面（Vite + TS）。worker の API 型を `hono/client` で共有する
 
+dashboard は Pages ではなく **worker の静的アセットとして同梱**する。`apps/dashboard/dist` を
+`apps/worker/wrangler.config.ts` の `assetsDirectory` で指し、`cloudflare.config.ts` の
+`worker.assets`（`runWorkerFirst: true` / `notFoundHandling: 'single-page-application'`）で
+配る。dev も本番も worker の1オリジンだけ（`http://127.0.0.1:8787`）で済む。
+
 設計と落とし穴は [docs/design.md](docs/design.md)。
 
 ## 構成
@@ -15,6 +20,7 @@ pnpm workspace で2つに分かれている。
 ```
 apps/worker/
 ├── cloudflare.config.ts      # Worker / bindings / exports（Env 型はここから推論される）
+├── wrangler.config.ts        # バンドラ設定（dashboard の dist を assetsDirectory で指す）
 ├── commands.json             # スラッシュコマンド定義（action id と対応）
 ├── src/
 │   ├── index.ts              # entry（Hono app + GuildAgent の export）
@@ -29,7 +35,7 @@ apps/worker/
 
 apps/dashboard/
 ├── index.html
-├── vite.config.ts            # /api を worker（127.0.0.1:8787）へプロキシ
+├── vite.config.ts            # dev:standalone 用の /api プロキシ（通常は worker が配る）
 └── src/
     ├── api.ts                # hc<ApiType>。worker の型を import している
     └── main.ts               # 雛形の一覧表示
@@ -42,8 +48,9 @@ direnv allow          # flake.nix の devShell（node 24 + pnpm + gh）
 pnpm install          # worker の postinstall で型（apps/worker/.cloudflare/types）も生成される
 cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # 鍵とトークンを埋める
 
-pnpm dev:worker       # cf dev（http://127.0.0.1:8787）
-pnpm dev:dashboard    # vite（http://127.0.0.1:5173）。/api は worker へプロキシされる
+pnpm dev              # dashboard をビルドしてから cf dev（http://127.0.0.1:8787）
+                      # → 画面も /api も同じオリジン。dashboard は vite build --watch で再生成される
+pnpm dev:dashboard    # HMR したいとき（vite dev, :5173。/api は worker へプロキシ）
 ```
 
 dashboard から API を叩くには `apps/dashboard/.env` に `VITE_API_TOKEN`（worker の
@@ -123,6 +130,13 @@ export const memberRegister = defineAction({
 - `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と fmt / lint / typecheck / test / build
 - `.github/workflows/deploy.yml`: PR では build と `cf deploy --prebuilt --dry-run`、main への push で `cf deploy --prebuilt`
 - リポジトリ secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する
+
+### アセットの配り方
+
+- `runWorkerFirst: true` なので全リクエストが Hono に届く。`/health`, `/discord/*`, `/api/*` を
+  ルーティングしたあと、最後の `app.get('*')` が `env.ASSETS.fetch(request)` に流す
+- `notFoundHandling: 'single-page-application'` なので、ファイルが無いパスは `index.html` が返る
+- `pnpm build` / `pnpm deploy` は dashboard を先にビルドする（`dist` が無いと assets が空になる）
 
 ### Actions の固定
 

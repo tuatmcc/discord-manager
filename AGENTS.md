@@ -6,6 +6,10 @@
 - workspace は `apps/worker`（bot 本体）と `apps/dashboard`（管理画面）。worker のコードを
   dashboard に持ち込まない。dashboard は `hc<ApiType>` の型付きクライアント経由でしか API を叩かない。
 - `/api` のルートは `apps/worker/src/api/router.ts` が唯一の定義元。足したら dashboard の型も追随する。
+- dashboard は worker の静的アセットとして配る（Pages は使わない）。`apps/dashboard/dist` を
+  `apps/worker/wrangler.config.ts` の `assetsDirectory` が指しているので、**worker の build/deploy の前に
+  dashboard を build する**。ルートの `pnpm build` / `pnpm deploy` はその順序で動く。
+- `app.get('*')` の `ASSETS.fetch` フォールバックは最後に置く。ここより後ろにルートを足さない。
 - `Env` は `cloudflare.config.ts` から生成される（`pnpm types` → `.cloudflare/types/index.d.ts`）。
   手書きの binding 型を足さない。型が無いと言われたら `pnpm types` を先に走らせる。
 - Discord API の型は `discord-api-types` から取る。自前で interface を書かない。
