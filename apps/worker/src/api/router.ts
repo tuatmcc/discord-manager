@@ -24,6 +24,9 @@ export const api = new Hono<{ Variables: { ledger: GuildAgentApi } }>()
 		const pending = await c.get('ledger').listPending('open');
 		return c.json({ pending });
 	})
+	.get('/role-queue', async (c) => {
+		return c.json({ queue: await c.get('ledger').roleQueueStatus() });
+	})
 	.get('/members', async (c) => {
 		const status = c.req.query('status');
 		const gradeRaw = c.req.query('grade');

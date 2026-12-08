@@ -3,6 +3,7 @@ import type { MemberView } from '@worker/agent/types';
 
 type Settings = { fiscalStartMonth: number; maxGrade: number; gradeRoleIds: Record<string, string> };
 type PendingAction = { id: string; actionId: string; summary: string; requestedBy: string; expiresAt: number };
+type QueueStatus = { queued: number; done: number; failed: number };
 
 function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
@@ -162,6 +163,25 @@ function renderMembers(members: MemberView[]): void {
 	}
 }
 
+function renderQueue(queue: QueueStatus): void {
+	const target = el<HTMLDListElement>('#queue');
+	if (!target) return;
+	target.innerHTML = '';
+	const rows: [string, string][] = [
+		['待ち', String(queue.queued)],
+		['完了', String(queue.done)],
+		['失敗', String(queue.failed)],
+	];
+	for (const [label, value] of rows) {
+		const dt = document.createElement('dt');
+		dt.textContent = label;
+		const dd = document.createElement('dd');
+		dd.textContent = value;
+		if (label === '失敗' && queue.failed > 0) dd.className = 'error';
+		target.append(dt, dd);
+	}
+}
+
 function showError(error: unknown): void {
 	const target = el<HTMLDListElement>('#summary');
 	if (!target) return;
@@ -176,11 +196,12 @@ async function load(): Promise<void> {
 	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
 	renderSession(me.authenticated ? (me.user?.name ?? '') : null);
 
-	const [summary, members, settings, pending] = await Promise.all([
+	const [summary, members, settings, pending, queue] = await Promise.all([
 		api.summary.$get(),
 		api.members.$get(),
 		api.settings.$get(),
 		api.pending.$get(),
+		api['role-queue'].$get(),
 	]);
 	if (summary.status === 401 || members.status === 401) {
 		showAuth();
@@ -190,17 +211,20 @@ async function load(): Promise<void> {
 	if (!members.ok) throw new Error(`members: ${members.status}`);
 	if (!settings.ok) throw new Error(`settings: ${settings.status}`);
 	if (!pending.ok) throw new Error(`pending: ${pending.status}`);
+	if (!queue.ok) throw new Error(`role-queue: ${queue.status}`);
 
 	const summaryBody = await summary.json();
 	const membersBody = await members.json();
 	const settingsBody = await settings.json();
 	const pendingBody = await pending.json();
+	const queueBody = await queue.json();
 
 	showApp();
 	renderSummary(summaryBody.counts, summaryBody.pending);
 	renderMembers(membersBody.members);
 	renderSettings(settingsBody.settings as Settings);
 	renderPending(pendingBody.pending as PendingAction[]);
+	renderQueue(queueBody.queue as QueueStatus);
 }
 
 loginNotice();

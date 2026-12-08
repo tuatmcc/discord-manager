@@ -99,3 +99,72 @@ export const memberSyncRoles = defineAction({
 		};
 	},
 });
+
+/**
+ * 在籍・学年のメンテナンス。
+ *
+ * どちらも台帳を直したあとにロール同期を積む（学年が変わるとロールも変わるため）。
+ */
+
+export const memberLeave = defineAction({
+	id: 'member.leave',
+	description: '退部として台帳に記録する',
+	permission: 'admin',
+	input: z.object({ user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す') }),
+	async run(ctx, input) {
+		const member = await ctx.ledger.setMemberStatus(input.user, 'left');
+		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+
+		// 在籍でなくなったので学年ロールは外す（実送信はキューが直列に行う）。
+		let queued = 0;
+		try {
+			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
+		} catch (error) {
+			console.error('role sync failed after leave', { discordId: input.user, error: String(error) });
+			return reply(`<@${input.user}> を退部にした。学年ロールの同期に失敗したので \`/member sync_roles\` でやり直してくれ。`);
+		}
+		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.leave', target: input.user });
+		return reply(
+			[`<@${input.user}> を退部にした。`, queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '学年ロール: 外すものは無い。'].join(
+				'\n',
+			),
+		);
+	},
+});
+
+export const memberGrade = defineAction({
+	id: 'member.grade',
+	description: '学年の上書きを設定・解除する',
+	permission: 'admin',
+	input: z.object({
+		user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す'),
+		grade: z.coerce.number().int().min(1).max(10).optional(),
+	}),
+	async run(ctx, input) {
+		const member = await ctx.ledger.setGradeOverride(input.user, input.grade ?? null);
+		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+
+		let queued = 0;
+		try {
+			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
+		} catch (error) {
+			console.error('role sync failed after grade change', { discordId: input.user, error: String(error) });
+		}
+		await ctx.ledger.recordAudit({
+			actorId: ctx.actor.id,
+			action: 'member.grade',
+			target: input.user,
+			detail: { grade: input.grade ?? null },
+		});
+		const gradeLine = input.grade === undefined ? '学年の上書きを解除した（導出値に戻す）。' : `学年を ${input.grade}年 に上書きした。`;
+		return reply(
+			[
+				`<@${input.user}> の${gradeLine}`,
+				`現在: ${member.grade === null ? '学年不明' : `${member.grade}年（${member.gradeSource}）`}`,
+				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
+			]
+				.filter(Boolean)
+				.join('\n'),
+		);
+	},
+});
