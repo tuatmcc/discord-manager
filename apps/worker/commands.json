@@ -3,6 +3,7 @@
 		"name": "member",
 		"description": "部員情報",
 		"options": [
+			{ "type": 1, "name": "apply", "description": "入部を申請する（モーダルが開く）" },
 			{ "type": 1, "name": "whoami", "description": "自分の登録情報を表示する" },
 			{
 				"type": 1,
@@ -44,11 +45,41 @@
 					{ "type": 5, "name": "activate", "description": "在籍として登録する", "required": false }
 				]
 			},
+			{ "type": 1, "name": "pending", "description": "承認待ちの申請を見る（管理者のみ）" },
 			{
 				"type": 1,
 				"name": "roles",
 				"description": "学年とロールのずれを確認する（管理者のみ）",
 				"options": [{ "type": 6, "name": "user", "description": "対象のユーザー（省略時は自分）", "required": false }]
+			},
+			{
+				"type": 1,
+				"name": "sync_roles",
+				"description": "台帳に合わせて学年ロールを付け替える（管理者のみ）",
+				"options": [{ "type": 6, "name": "user", "description": "対象のユーザー（省略時は自分）", "required": false }]
+			},
+			{
+				"type": 2,
+				"name": "grade_role",
+				"description": "学年ロールの対応を設定する（管理者のみ）",
+				"options": [
+					{ "type": 1, "name": "show", "description": "現在の対応を表示する" },
+					{
+						"type": 1,
+						"name": "set",
+						"description": "学年にロールを対応づける",
+						"options": [
+							{ "type": 4, "name": "grade", "description": "学年", "required": true, "min_value": 1, "max_value": 10 },
+							{ "type": 8, "name": "role", "description": "対応づけるロール", "required": true }
+						]
+					},
+					{
+						"type": 1,
+						"name": "clear",
+						"description": "対応を消す",
+						"options": [{ "type": 4, "name": "grade", "description": "学年", "required": true, "min_value": 1, "max_value": 10 }]
+					}
+				]
 			}
 		]
 	},
@@ -65,6 +96,21 @@
 						"type": 4,
 						"name": "fiscal_year",
 						"description": "対象年度（省略時は今年度）",
+						"required": false,
+						"min_value": 2000,
+						"max_value": 2100
+					}
+				]
+			},
+			{
+				"type": 1,
+				"name": "rollover",
+				"description": "翌年度の学年更新を試算する（管理者のみ）",
+				"options": [
+					{
+						"type": 4,
+						"name": "fiscal_year",
+						"description": "対象年度（省略時は翌年度）",
 						"required": false,
 						"min_value": 2000,
 						"max_value": 2100

@@ -81,6 +81,23 @@ function fakeLedger(): GuildAgentApi {
 		async snapshotYear(fiscalYear = 2026) {
 			return { fiscalYear, count: members.size };
 		},
+		async applyRollover(targetYear) {
+			return { targetYear, promoted: 0, graduated: 0, unknown: 0, queuedRoles: 0 };
+		},
+		async setGradeRole(grade, roleId) {
+			settings.gradeRoleIds[grade] = roleId;
+			return settings;
+		},
+		async clearGradeRole(grade) {
+			delete settings.gradeRoleIds[grade];
+			return settings;
+		},
+		async syncMemberRoles() {
+			return { queued: 0 };
+		},
+		async roleQueueStatus() {
+			return { queued: 0, done: 0, failed: 0 };
+		},
 		async listYearRecords() {
 			return [];
 		},
@@ -169,6 +186,7 @@ describe('dispatch', () => {
 			ledger: fakeLedger(),
 			rest: testRest,
 		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toContain('管理者権限');
 	});
 
@@ -181,6 +199,7 @@ describe('dispatch', () => {
 			ledger: fakeLedger(),
 			rest: testRest,
 		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toContain('入力が不正');
 	});
 
@@ -194,6 +213,7 @@ describe('dispatch', () => {
 			ledger,
 			rest: testRest,
 		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toContain('承認待ち');
 		const pending = await ledger.listPending();
 		expect(pending).toHaveLength(1);
@@ -216,6 +236,7 @@ describe('dispatch', () => {
 			ledger,
 			rest: testRest,
 		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toBe('approved by admin');
 		expect((await ledger.getPending(created.id))?.state).toBe('approved');
 	});
@@ -236,8 +257,63 @@ describe('dispatch', () => {
 			ledger,
 			rest: testRest,
 		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toContain('却下');
 		expect((await ledger.getPending(created.id))?.state).toBe('denied');
+	});
+
+	it('pending は別の action と入力で積める（入部申請 -> register）', async () => {
+		const ledger = fakeLedger();
+		defineAction({
+			id: 'test.redirectsToApproval',
+			description: 'test',
+			permission: 'member',
+			input: z.object({ name: z.string() }),
+			async run(_ctx, input) {
+				return {
+					kind: 'pending',
+					actionId: 'test.needsApproval',
+					input: { target: input.name },
+					summary: `${input.name} の申請`,
+				};
+			},
+		});
+		await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.redirectsToApproval', input: { name: 'okazu' } },
+			ledger,
+			rest: testRest,
+		});
+		const pending = await ledger.listPending();
+		expect(pending[0]?.actionId).toBe('test.needsApproval');
+		expect(pending[0]?.input).toEqual({ target: 'okazu' });
+	});
+
+	it('モーダル応答はそのまま返す（defer しない経路で使う）', async () => {
+		defineAction({
+			id: 'test.opensModal',
+			description: 'test',
+			permission: 'member',
+			response: 'modal',
+			input: z.object({}),
+			async run() {
+				return {
+					kind: 'modal',
+					modal: { custom_id: 'act:test.opensModal:', title: 'test', components: [] },
+				};
+			},
+		});
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.opensModal', input: {} },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		expect(reply.kind).toBe('modal');
 	});
 
 	it('未登録の action id は通知だけ返す', async () => {
@@ -249,6 +325,7 @@ describe('dispatch', () => {
 			ledger: fakeLedger(),
 			rest: testRest,
 		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toContain('登録されていない');
 	});
 });

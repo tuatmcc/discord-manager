@@ -91,6 +91,17 @@ export const memberRegister = defineAction({
 		});
 
 		const lines = ['登録した。', describeMember(member)];
+		// ロール付与は失敗しても登録自体は成立させる（キューに積めなければ後で /member sync_roles）。
+		if (member.status === 'active') {
+			try {
+				const sync = await ctx.ledger.syncMemberRoles(member.discordId);
+				lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに積んだ。` : '学年ロール: 台帳と一致している。');
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				console.error('role sync failed after register', { discordId: member.discordId, message });
+				lines.push('学年ロール: 同期に失敗した（`/member sync_roles` でやり直せる）。');
+			}
+		}
 		if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
 		// 学年が決まらないと /member roles が判定できないので、その場で知らせる。
 		if (member.grade === null) {

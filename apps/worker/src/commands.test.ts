@@ -15,6 +15,22 @@ type ManifestCommand = {
 	options?: ManifestOption[];
 };
 
+/** サブコマンド（グループがあれば group.sub）を平坦に並べる。 */
+function subcommands(command: ManifestCommand): { id: string; option: ManifestOption }[] {
+	const result: { id: string; option: ManifestOption }[] = [];
+	for (const option of command.options ?? []) {
+		if (option.type === 1) {
+			result.push({ id: `${command.name}.${option.name}`, option });
+		} else if (option.type === 2) {
+			for (const child of option.options ?? []) {
+				if (child.type !== 1) continue;
+				result.push({ id: `${command.name}.${option.name}.${child.name}`, option: child });
+			}
+		}
+	}
+	return result;
+}
+
 /** コマンド定義と操作層のズレを検出する。manifest が options を宣言し忘れると
  *  実行時に「expected string, received undefined」になるので、ここで固定する。 */
 function shapeKeys(schema: unknown): string[] {
@@ -27,20 +43,20 @@ describe('commands.json と操作層の対応', () => {
 
 	it('サブコマンドには対応する action がある', () => {
 		for (const command of commands) {
-			for (const option of command.options ?? []) {
-				expect(getAction(`${command.name}.${option.name}`), `${command.name} ${option.name}`).toBeDefined();
+			for (const { id } of subcommands(command)) {
+				expect(getAction(id), id).toBeDefined();
 			}
 		}
 	});
 
 	it('action が要求する入力は、コマンドの options として宣言されている', () => {
 		for (const command of commands) {
-			for (const option of command.options ?? []) {
-				const action = getAction(`${command.name}.${option.name}`);
+			for (const { id, option } of subcommands(command)) {
+				const action = getAction(id);
 				if (!action) continue;
 				const declared = new Set((option.options ?? []).map((child) => child.name));
 				for (const key of shapeKeys(action.input)) {
-					expect(declared.has(key), `${command.name} ${option.name}: option "${key}" が commands.json に無い`).toBe(true);
+					expect(declared.has(key), `${id}: option "${key}" が commands.json に無い`).toBe(true);
 				}
 			}
 		}
@@ -67,7 +83,10 @@ describe('commands.json と操作層の対応', () => {
 			check(command.name);
 			for (const option of command.options ?? []) {
 				check(option.name);
-				for (const child of option.options ?? []) check(child.name);
+				for (const child of option.options ?? []) {
+					check(child.name);
+					for (const leaf of child.options ?? []) check(leaf.name);
+				}
 			}
 		}
 	});

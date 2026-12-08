@@ -8,7 +8,10 @@ import { getGuildAgent } from '../agent/client';
 import { verifyDiscordSignature } from '../discord/verify';
 import { dispatch } from '../interactions/dispatch';
 import { InteractionResolutionError, resolveInteraction } from '../interactions/resolve';
-import type { Actor } from '../actions/types';
+import { getAction } from '../actions/registry';
+import { modalValues } from '../interactions/modal';
+import type { Actor, Reply } from '../actions/types';
+import { InteractionResponseType, InteractionType } from 'discord-api-types/v10';
 
 const ADMINISTRATOR = 1n << 3n;
 
@@ -47,14 +50,19 @@ async function processInteraction(env: Env, interaction: SupportedInteraction): 
 	stage('start', { type: interaction.type, guildId });
 
 	let components: Component[];
-	let actionId: string;
+	let actionId = 'unknown';
 	try {
-		const resolved = resolveInteraction(interaction);
+		let resolved = resolveInteraction(interaction);
+		// モーダル送信は `data.components` に値が入っているので、action の入力に開いて足す。
+		if (resolved.kind === 'action' && interaction.type === InteractionType.ModalSubmit) {
+			resolved = { ...resolved, input: { ...modalValues(interaction), ...resolved.input } };
+		}
 		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
 		stage('resolved', { actionId });
 
 		const reply = await dispatch({ env, guildId, actor: toActor(interaction), resolved, ledger, rest });
-		components = reply.components;
+		// modal は defer 後に返せないので、ここに来たら素のテキストに落とす。
+		components = reply.kind === 'reply' ? reply.components : [container([text('モーダルはこの経路では開けない。')])];
 		stage('action-ok', { actionId });
 	} catch (error) {
 		console.error('interaction failed', { interactionId: interaction.id, error: String(error) });
@@ -74,6 +82,53 @@ async function processInteraction(env: Env, interaction: SupportedInteraction): 
 			flags: MessageFlags.Ephemeral,
 		});
 		stage('edit-ok-plain');
+	}
+}
+
+/** コマンドの action がモーダル応答を宣言していたら、その actionId を返す。 */
+function peekModalAction(interaction: SupportedInteraction): string | null {
+	if (interaction.type !== InteractionType.ApplicationCommand) return null;
+	try {
+		const resolved = resolveInteraction(interaction);
+		if (resolved.kind !== 'action') return null;
+		const action = getAction(resolved.actionId);
+		return action?.response === 'modal' ? resolved.actionId : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * モーダルを返す。モーダルを返せない結果（権限不足・入力不正など）なら null を返し、
+ * 呼び出し側が通常の defer 経路に流す。
+ */
+async function answerWithModal(
+	env: Env,
+	interaction: SupportedInteraction,
+	actionId: string,
+): Promise<
+	| { type: InteractionResponseType.Modal; data: NonNullable<Extract<Reply, { kind: 'modal' }>['modal']> }
+	| { type: InteractionResponseType.ChannelMessageWithSource; data: unknown }
+	| null
+> {
+	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
+	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
+	const ledger = getGuildAgent(env, guildId);
+	const resolved = resolveInteraction(interaction);
+	try {
+		const reply = await dispatch({ env, guildId, actor: toActor(interaction), resolved, ledger, rest });
+		console.log('stage', 'modal-answer', { interactionId: interaction.id, actionId, kind: reply.kind });
+		if (reply.kind === 'modal') {
+			return { type: InteractionResponseType.Modal, data: reply.modal };
+		}
+		// モーダルの代わりに説明を返す（例: すでに登録済み）。
+		return { type: InteractionResponseType.ChannelMessageWithSource, data: v2Message(reply.components, { ephemeral: true }) };
+	} catch (error) {
+		console.error('modal answer failed', { interactionId: interaction.id, error: String(error) });
+		return {
+			type: InteractionResponseType.ChannelMessageWithSource,
+			data: v2Message(errorComponents(error), { ephemeral: true }),
+		};
 	}
 }
 
@@ -107,6 +162,14 @@ interactions.post('/', async (c) => {
 	const interaction = readInteraction(payload);
 	if (!interaction || !isSupportedInteraction(interaction)) {
 		return c.text('invalid interaction payload', 400);
+	}
+
+	// モーダルを開く action は defer できない（defer 後はモーダルを返せない）ので、
+	// ACK の前に実行して、そのまま type 9 を返す。この action は I/O を持たない前提。
+	const peeked = peekModalAction(interaction);
+	if (peeked) {
+		const answer = await answerWithModal(c.env, interaction, peeked);
+		if (answer) return c.json(answer);
 	}
 
 	// Discord は3秒以内の初回応答を要求する。DO も REST も待たずに先に ACK を返す。

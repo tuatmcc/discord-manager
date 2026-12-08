@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
-import type { APIMessageTopLevelComponent } from 'discord-api-types/v10';
+import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
 
 export type Actor = {
@@ -21,11 +21,28 @@ export type ActionContext = {
 	approval: { approvedBy: string } | null;
 };
 
-/** 操作の結果。描画は dispatcher が行う。 */
-export type Reply = { kind: 'reply'; components: APIMessageTopLevelComponent[] };
+/**
+ * 操作の結果。描画は dispatcher が行う。
+ *
+ * `modal` は「最初の応答としてモーダルを返す」ことを意味する。defer してからでは
+ * モーダルを開けないので、dispatcher ではなく interaction ハンドラが直接応答する。
+ */
+export type Reply =
+	| { kind: 'reply'; components: APIMessageTopLevelComponent[] }
+	| { kind: 'modal'; modal: APIModalInteractionResponseCallbackData };
 
-/** 即時実行せず、人間の承認を挟みたいとき。 */
-export type PendingRequest = { kind: 'pending'; summary: string };
+/**
+ * 即時実行せず、人間の承認を挟みたいとき。
+ *
+ * `actionId` / `input` を指定すると、承認時に「別の action」をその入力で実行する。
+ * 例: 入部モーダルの送信（member.submit）を、承認後に member.register として実行する。
+ */
+export type PendingRequest = {
+	kind: 'pending';
+	summary: string;
+	actionId?: string;
+	input?: Record<string, unknown>;
+};
 
 export type ActionResult = Reply | PendingRequest;
 
@@ -34,6 +51,11 @@ export type ActionDefinition<S extends z.ZodTypeAny> = {
 	id: string;
 	description: string;
 	permission: 'member' | 'admin';
+	/**
+	 * `modal` のときは defer せず、最初の応答としてモーダルを返す。
+	 * この action は I/O を持たない（3秒以内に応答する必要がある）。
+	 */
+	response?: 'defer' | 'modal';
 	input: S;
 	run(ctx: ActionContext, input: z.output<S>): Promise<ActionResult>;
 };

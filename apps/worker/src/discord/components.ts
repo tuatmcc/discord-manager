@@ -1,4 +1,4 @@
-import { ButtonStyle, ComponentType, MessageFlags, SeparatorSpacingSize } from 'discord-api-types/v10';
+import { ButtonStyle, ComponentType, MessageFlags, SeparatorSpacingSize, TextInputStyle } from 'discord-api-types/v10';
 import type {
 	APIActionRowComponent,
 	APIButtonComponentWithCustomId,
@@ -6,6 +6,9 @@ import type {
 	APIComponentInMessageActionRow,
 	APIContainerComponent,
 	APIMessageTopLevelComponent,
+	APIModalInteractionResponseCallbackComponent,
+	APIModalInteractionResponseCallbackData,
+	APITextInputComponent,
 	APISeparatorComponent,
 	APITextDisplayComponent,
 } from 'discord-api-types/v10';
@@ -116,4 +119,40 @@ function assertWithinLimits(components: (Component | ContainerChild)[]): void {
 		}
 	};
 	walk(components);
+}
+
+/** モーダルの1行（Action Row に Text Input を1つ入れる）。 */
+export function modalRow(input: APITextInputComponent): APIActionRowComponent<APITextInputComponent> {
+	return { type: ComponentType.ActionRow, components: [input] };
+}
+
+export function modalTextInput(params: {
+	customId: string;
+	label: string;
+	style?: TextInputStyle;
+	required?: boolean;
+	placeholder?: string;
+	value?: string;
+	minLength?: number;
+	maxLength?: number;
+}): APITextInputComponent {
+	return {
+		type: ComponentType.TextInput,
+		custom_id: params.customId,
+		label: params.label,
+		style: params.style ?? TextInputStyle.Short,
+		required: params.required ?? false,
+		...(params.placeholder === undefined ? {} : { placeholder: params.placeholder }),
+		...(params.value === undefined ? {} : { value: params.value }),
+		...(params.minLength === undefined ? {} : { min_length: params.minLength }),
+		...(params.maxLength === undefined ? {} : { max_length: params.maxLength }),
+	};
+}
+
+export function modal(
+	customId: string,
+	title: string,
+	rows: APIModalInteractionResponseCallbackComponent[],
+): APIModalInteractionResponseCallbackData {
+	return { custom_id: customId, title, components: rows };
 }

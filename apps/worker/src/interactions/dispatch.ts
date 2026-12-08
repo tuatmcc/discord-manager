@@ -68,8 +68,9 @@ async function runActionById(
 
 	if (result.kind === 'pending') {
 		const pending = await args.ledger.createPending({
-			actionId: action.id,
-			input: rawInput,
+			// 承認後に別の action を走らせたいことがある（入部申請 -> register など）。
+			actionId: result.actionId ?? action.id,
+			input: result.input ?? rawInput,
 			summary: result.summary,
 			requestedBy: args.actor.id,
 			ttlMs: PENDING_TTL_MS,
