@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import type { GuildAgentApi } from '../agent/api';
+import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from '../agent/types';
+import type { DiscordRest } from '../discord/rest';
+import type { Env } from '../env';
+import { defineAction } from '../actions/registry';
+import type { Actor } from '../actions/types';
+import { dispatch } from './dispatch';
+
+const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
+const member: Actor = { id: 'member', name: 'member', isAdmin: false };
+
+/** 台帳の代わりに使うメモリ実装。Durable Object の RPC 面だけを真似る。 */
+function fakeLedger(): GuildAgentApi {
+	const members = new Map<string, Member>();
+	const pending = new Map<string, PendingAction>();
+	const audits: AuditEntry[] = [];
+	return {
+		async listMembers() {
+			return [...members.values()];
+		},
+		async getMember(id) {
+			return members.get(id) ?? null;
+		},
+		async upsertMember(input: NewMember) {
+			const row: Member = {
+				discordId: input.discordId,
+				displayName: input.displayName,
+				realName: input.realName ?? null,
+				studentId: input.studentId ?? null,
+				grade: input.grade ?? null,
+				status: input.status ?? 'pending',
+				joinedAt: input.joinedAt ?? Date.now(),
+				approvedAt: null,
+				consentAt: input.consentAt ?? null,
+				source: input.source ?? null,
+				updatedAt: Date.now(),
+			};
+			members.set(row.discordId, row);
+			return row;
+		},
+		async setMemberStatus(id, status) {
+			const row = members.get(id);
+			if (!row) return null;
+			const next = { ...row, status };
+			members.set(id, next);
+			return next;
+		},
+		async countByGrade() {
+			return [];
+		},
+		async createPending(input) {
+			const row: PendingAction = {
+				id: `pa_${pending.size + 1}`,
+				actionId: input.actionId,
+				input: input.input,
+				summary: input.summary,
+				requestedBy: input.requestedBy,
+				requestedAt: Date.now(),
+				expiresAt: Date.now() + 60_000,
+				state: 'open',
+				resolvedBy: null,
+				resolvedAt: null,
+			};
+			pending.set(row.id, row);
+			return row;
+		},
+		async getPending(id) {
+			return pending.get(id) ?? null;
+		},
+		async listPending() {
+			return [...pending.values()];
+		},
+		async resolvePending(id, state: PendingState, resolvedBy) {
+			const row = pending.get(id);
+			if (!row) return null;
+			const next = { ...row, state, resolvedBy, resolvedAt: Date.now() };
+			pending.set(id, next);
+			return next;
+		},
+		async recordAudit(entry) {
+			audits.push(entry);
+		},
+		async listAudit() {
+			return [];
+		},
+	};
+}
+
+const testEnv = {} as Env;
+const testRest = {} as DiscordRest;
+
+defineAction({
+	id: 'test.needsApproval',
+	description: 'test',
+	permission: 'member',
+	input: z.object({ target: z.string() }),
+	async run(ctx, input) {
+		if (ctx.approval === null) return { kind: 'pending', summary: `${input.target} を処理する` };
+		return { kind: 'reply', components: [{ type: 10, content: `approved by ${ctx.approval.approvedBy}` }] };
+	},
+});
+
+defineAction({
+	id: 'test.adminOnly',
+	description: 'test',
+	permission: 'admin',
+	input: z.object({ grade: z.coerce.number().int() }),
+	async run() {
+		return { kind: 'reply', components: [] };
+	},
+});
+
+type AnyComponent = { type: number; content?: string; components?: AnyComponent[] };
+
+function firstText(components: AnyComponent[]): string {
+	for (const component of components) {
+		if (component.type === 10 && component.content) return component.content;
+		if (component.components) {
+			const nested = firstText(component.components);
+			if (nested) return nested;
+		}
+	}
+	return '';
+}
+
+describe('dispatch', () => {
+	it('権限が足りない action は実行しない', async () => {
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.adminOnly', input: { grade: '2' } },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		expect(firstText(reply.components)).toContain('管理者権限');
+	});
+
+	it('zod で弾いたら実行しない', async () => {
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'test.adminOnly', input: { grade: 'nope' } },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		expect(firstText(reply.components)).toContain('入力が不正');
+	});
+
+	it('pending を返すと承認ボタンつきの応答になる', async () => {
+		const ledger = fakeLedger();
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.needsApproval', input: { target: 'okazu' } },
+			ledger,
+			rest: testRest,
+		});
+		expect(firstText(reply.components)).toContain('承認待ち');
+		const pending = await ledger.listPending();
+		expect(pending).toHaveLength(1);
+		expect(pending[0]?.summary).toBe('okazu を処理する');
+	});
+
+	it('承認すると元の action が approval つきで再実行される', async () => {
+		const ledger = fakeLedger();
+		const created = await ledger.createPending({
+			actionId: 'test.needsApproval',
+			input: { target: 'okazu' },
+			summary: 'okazu を処理する',
+			requestedBy: member.id,
+		});
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'pending', verb: 'approve', pendingId: created.id },
+			ledger,
+			rest: testRest,
+		});
+		expect(firstText(reply.components)).toBe('approved by admin');
+		expect((await ledger.getPending(created.id))?.state).toBe('approved');
+	});
+
+	it('却下すると action は走らない', async () => {
+		const ledger = fakeLedger();
+		const created = await ledger.createPending({
+			actionId: 'test.needsApproval',
+			input: { target: 'okazu' },
+			summary: 'okazu を処理する',
+			requestedBy: member.id,
+		});
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'pending', verb: 'deny', pendingId: created.id },
+			ledger,
+			rest: testRest,
+		});
+		expect(firstText(reply.components)).toContain('却下');
+		expect((await ledger.getPending(created.id))?.state).toBe('denied');
+	});
+
+	it('未登録の action id は通知だけ返す', async () => {
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'nope', input: {} },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		expect(firstText(reply.components)).toContain('登録されていない');
+	});
+});
