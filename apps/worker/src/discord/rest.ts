@@ -49,7 +49,9 @@ export class DiscordRest {
 
 	async request<T>(method: string, path: string, body?: unknown): Promise<T> {
 		for (let attempt = 1; attempt <= this.#maxAttempts; attempt += 1) {
-			const response = await this.#fetcher(`${API_BASE}${path}`, {
+			// `this.#fetcher(...)` で呼ぶと `this` が DiscordRest になり、workerd の fetch が
+			// "Illegal invocation" で落ちる。グローバルに束縛して呼ぶ。
+			const response = await this.#fetcher.call(globalThis, `${API_BASE}${path}`, {
 				method,
 				headers: {
 					Authorization: `Bot ${this.#token}`,

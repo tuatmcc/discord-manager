@@ -29,6 +29,9 @@ app.use('/api/*', async (c, next) => {
 
 app.route('/api', api);
 
+// 未定義の /api は SPA フォールバックに落とさず JSON で 404 を返す
+app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
+
 // それ以外は dashboard の静的アセットへ。runWorkerFirst + notFoundHandling:
 // single-page-application なので、ファイルが無ければ index.html が返る。
 app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));
