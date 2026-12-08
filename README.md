@@ -82,6 +82,9 @@ cf workers secrets update DISCORD_BOT_TOKEN --worker discord-manager --type secr
 
 補足:
 
+- lint / fmt は npm の devDependency で固定している（`.oxlintrc.json` / `.oxfmtrc.json`）。
+  devShell にも nixpkgs の `oxlint` / `oxfmt` を入れてあるが、`pnpm install` 済みなら
+  `node_modules/.bin` 側が優先される（バージョン差で整形結果が変わらないように）。
 - `wrangler` は **cf のビルド（バンドラ）としてだけ** devDependency に残している。CLI としては使わない。
 - `Env` 型は `cloudflare.config.ts` の `env` から推論される（`cf workers types`）。手書きの型定義は無い。
   そのため `pnpm typecheck` の前に型生成が要る（`postinstall` で自動、CI も install 直後に生成される）。

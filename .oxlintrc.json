@@ -1,6 +1,23 @@
 {
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"ignorePatterns": [".cloudflare/**", "coverage/**"],
+	"plugins": ["typescript", "unicorn", "oxc", "import"],
 	"options": {
-		"typeAware": true
-	}
+		"typeAware": true,
+		"maxWarnings": 0
+	},
+	"rules": {
+		"no-console": "off",
+		"typescript/no-floating-promises": "error",
+		"typescript/no-explicit-any": "error",
+		"import/no-cycle": "error"
+	},
+	"overrides": [
+		{
+			"files": ["scripts/**/*.ts", "src/**/*.test.ts"],
+			"env": {
+				"node": true
+			}
+		}
+	]
 }

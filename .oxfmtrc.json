@@ -4,5 +4,5 @@
 	"singleQuote": true,
 	"semi": true,
 	"useTabs": true,
-	"ignorePatterns": ["flake.lock"]
+	"ignorePatterns": [".cloudflare/**", "coverage/**", "flake.lock"]
 }
