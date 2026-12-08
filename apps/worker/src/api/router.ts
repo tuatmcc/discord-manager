@@ -19,6 +19,11 @@ export const api = new Hono<{ Variables: { ledger: GuildAgentApi } }>()
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
+	.get('/pending', async (c) => {
+		// 承認 UI（dashboard）。個人情報は summary に入れない方針なので、そのまま返す。
+		const pending = await c.get('ledger').listPending('open');
+		return c.json({ pending });
+	})
 	.get('/members', async (c) => {
 		const status = c.req.query('status');
 		const gradeRaw = c.req.query('grade');

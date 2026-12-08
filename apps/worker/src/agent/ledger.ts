@@ -225,6 +225,19 @@ export function writeSetting(db: SqlDatabase, key: string, value: string, now: n
 	);
 }
 
+export function clearSetting(db: SqlDatabase, key: string): void {
+	db.exec('DELETE FROM guild_settings WHERE key = ?', key);
+}
+
+/** 学年 -> ロールの対応を書く。`readSettings` が拾うキー名に合わせる。 */
+export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now: number = Date.now()): void {
+	writeSetting(db, `${SETTINGS_KEYS.gradeRolePrefix}${grade}`, roleId, now);
+}
+
+export function clearGradeRole(db: SqlDatabase, grade: number): void {
+	clearSetting(db, `${SETTINGS_KEYS.gradeRolePrefix}${grade}`);
+}
+
 // --- 年度ごとの履歴 ---
 
 export function listYearRecords(db: SqlDatabase, fiscalYear: number): YearRecord[] {

@@ -1,7 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { resolveGrade, fiscalYearOf } from './grade';
 import * as ledger from './ledger';
+import { diffGradeRoles } from './role-sync';
+import { planRollover } from './rollover';
+import { queueCounts, queueRoleDiff, runRoleQueueOnce, nextDueDelay } from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
+import { DiscordRest } from '../discord/rest';
 import type {
 	AuditEntry,
 	GuildSettings,
@@ -16,6 +20,8 @@ import type {
 import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** キューの最初の一歩までの待ち（interaction の応答を待たせないための小休止）。 */
+const ROLE_START_DELAY_MS = 500;
 
 type PendingRow = {
 	id: string;
@@ -56,6 +62,8 @@ export class GuildAgent extends DurableObject<Env> {
 		super(ctx, env);
 		void ctx.blockConcurrencyWhile(async () => {
 			migrate(this.db());
+			// デプロイで isolate が落ちても、未処理のロールジョブは拾い直す。
+			if (nextDueDelay(this.db()) !== null) await this.scheduleAlarm(1_000);
 		});
 	}
 
@@ -136,6 +144,74 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.readSettings(db);
 	}
 
+	setGradeRole(grade: number, roleId: string): GuildSettings {
+		const db = this.db();
+		ledger.setGradeRole(db, grade, roleId);
+		return ledger.readSettings(db);
+	}
+
+	clearGradeRole(grade: number): GuildSettings {
+		const db = this.db();
+		ledger.clearGradeRole(db, grade);
+		return ledger.readSettings(db);
+	}
+
+	// --- ロール付与キュー ---
+
+	private async scheduleAlarm(delayMs: number): Promise<void> {
+		const at = Date.now() + Math.max(0, delayMs);
+		const current = await this.ctx.storage.getAlarm();
+		// すでに近い時刻の alarm があれば、それを後ろにずらさない。
+		if (current !== null && current <= at) return;
+		await this.ctx.storage.setAlarm(at);
+	}
+
+	/**
+	 * 台帳の学年と実際のロールを突き合わせ、差分をキューに積む。
+	 * 実送信は alarm が 1件ずつ行う（ギルド単位で直列・レート制限つき）。
+	 */
+	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {
+		const member = this.getMember(discordId);
+		if (!member) return { queued: 0 };
+
+		const settings = ledger.readSettings(this.db());
+		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		let actualRoleIds: string[] = [];
+		try {
+			const discordMember = await rest.getMember(this.env.DISCORD_GUILD_ID, discordId);
+			actualRoleIds = discordMember.roles;
+		} catch (error) {
+			// まだギルドに居ない / 退出済みならロールの話はできない。
+			if ((error as { status?: number }).status === 404) return { queued: 0 };
+			throw error;
+		}
+
+		// 在籍（active）だけが学年ロールを持つ。承認待ちの間は付与しない。
+		const expectedGrade = member.status === 'active' ? member.grade : null;
+		const drift = diffGradeRoles({ grade: expectedGrade, settings, actualRoleIds });
+		const queued = queueRoleDiff(this.db(), { discordId, missing: drift.missing, unexpected: drift.unexpected });
+		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		return { queued };
+	}
+
+	roleQueueStatus(): { queued: number; done: number; failed: number } {
+		return queueCounts(this.db());
+	}
+
+	/** ロールキューを1件進める。次のジョブがあれば alarm を引き直す。 */
+	async alarm(): Promise<void> {
+		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		const result = await runRoleQueueOnce({
+			db: this.db(),
+			guildId: this.env.DISCORD_GUILD_ID,
+			rest,
+		});
+		for (const job of result.processed) {
+			console.log('role queue', job.op, { discordId: job.discordId, roleId: job.roleId, ok: job.ok, error: job.error });
+		}
+		if (result.nextDelayMs !== null) await this.ctx.storage.setAlarm(Date.now() + result.nextDelayMs);
+	}
+
 	// --- 年度ごとの履歴 ---
 
 	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {
@@ -159,6 +235,67 @@ export class GuildAgent extends DurableObject<Env> {
 			count += 1;
 		}
 		return { fiscalYear: year, count };
+	}
+
+	/** dry-run と同じ計画を、実際に台帳へ適用する。 */
+	async applyRollover(targetYear: number): Promise<{
+		targetYear: number;
+		promoted: number;
+		graduated: number;
+		unknown: number;
+		queuedRoles: number;
+	}> {
+		const db = this.db();
+		const settings = ledger.readSettings(db);
+		const plan = planRollover(this.listMembers(), settings, targetYear);
+		const now = Date.now();
+
+		for (const promotion of plan.promotions) {
+			ledger.upsertYearRecord(db, {
+				discordId: promotion.discordId,
+				fiscalYear: targetYear,
+				grade: promotion.to,
+				status: 'active',
+				note: null,
+				recordedAt: now,
+			});
+		}
+
+		for (const graduate of plan.graduates) {
+			ledger.setMemberStatus(db, graduate.discordId, 'left');
+			ledger.upsertYearRecord(db, {
+				discordId: graduate.discordId,
+				fiscalYear: targetYear,
+				grade: graduate.grade,
+				status: 'left',
+				note: '卒業',
+				recordedAt: now,
+			});
+		}
+
+		// ロールは「新しい学年を付けて、古い学年を外す」。実送信は alarm が直列に行う。
+		let queued = 0;
+		const swap = (discordId: string, from: number | null, to: number | null) => {
+			const fromRole = from === null ? undefined : settings.gradeRoleIds[from];
+			const toRole = to === null ? undefined : settings.gradeRoleIds[to];
+			if (fromRole && fromRole !== toRole) {
+				queued += queueRoleDiff(db, { discordId, missing: [], unexpected: [fromRole] });
+			}
+			if (toRole && toRole !== fromRole) {
+				queued += queueRoleDiff(db, { discordId, missing: [toRole], unexpected: [] });
+			}
+		};
+		for (const promotion of plan.promotions) swap(promotion.discordId, promotion.from, promotion.to);
+		for (const graduate of plan.graduates) swap(graduate.discordId, graduate.grade, null);
+		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+
+		return {
+			targetYear,
+			promoted: plan.promotions.length,
+			graduated: plan.graduates.length,
+			unknown: plan.unknown.length,
+			queuedRoles: queued,
+		};
 	}
 
 	listYearRecords(fiscalYear: number): YearRecord[] {

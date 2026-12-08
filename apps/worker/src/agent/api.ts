@@ -27,8 +27,25 @@ export type GuildAgentApi = {
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;
+	/** 学年 -> ロールの対応を設定する。 */
+	setGradeRole(grade: number, roleId: string): Promise<GuildSettings>;
+	/** 学年 -> ロールの対応を消す。 */
+	clearGradeRole(grade: number): Promise<GuildSettings>;
+
+	/** 台帳と実際のロールを突き合わせ、差分をロールキューに積む。積んだ件数を返す。 */
+	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
+	/** キューの状態（管理者向けの可視化用）。 */
+	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number }>;
 
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
+	/** 学年更新を適用する（dry-run は action 側で planRollover を呼ぶ）。 */
+	applyRollover(targetYear: number): Promise<{
+		targetYear: number;
+		promoted: number;
+		graduated: number;
+		unknown: number;
+		queuedRoles: number;
+	}>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
 
 	createPending(input: {

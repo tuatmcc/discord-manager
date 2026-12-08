@@ -14,6 +14,7 @@ import {
 	upsertYearRecord,
 	writeSetting,
 } from './ledger';
+import { MIGRATIONS } from './schema';
 import { currentSchemaVersion, migrate, type SqlDatabase } from './sql';
 import { testDatabase } from './test-db';
 
@@ -26,12 +27,12 @@ beforeEach(() => {
 
 describe('migrate', () => {
 	it('最新バージョンまで適用する', () => {
-		expect(currentSchemaVersion(db)).toBe(1);
+		expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
 	});
 
 	it('二度流しても壊れない', () => {
 		expect(() => migrate(db)).not.toThrow();
-		expect(currentSchemaVersion(db)).toBe(1);
+		expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
 	});
 });
 

@@ -83,4 +83,24 @@ export const MIGRATIONS: Migration[] = [
 			'CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)',
 		],
 	},
+	{
+		version: 2,
+		statements: [
+			// ロール付与はレート制限があるので、ギルド単位で直列に流すキューを持つ。
+			`CREATE TABLE IF NOT EXISTS role_jobs (
+				id         TEXT PRIMARY KEY,
+				discord_id TEXT NOT NULL,
+				role_id    TEXT NOT NULL,
+				op         TEXT NOT NULL,
+				state      TEXT NOT NULL DEFAULT 'queued',
+				attempts   INTEGER NOT NULL DEFAULT 0,
+				not_before INTEGER NOT NULL,
+				last_error TEXT,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_role_jobs_due ON role_jobs(state, not_before)`,
+			`CREATE INDEX IF NOT EXISTS idx_role_jobs_member ON role_jobs(discord_id, role_id, op, state)`,
+		],
+	},
 ];
