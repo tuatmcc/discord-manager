@@ -1,32 +1,52 @@
 # 現状（2026-12-09 未明時点）
 
-オーナーが寝ている間に進めた分のまとめ。
+夜間に進めた分のまとめ。Discord への通知は一切送っていない（意図的に未実装）。
 
-## できていること
+## コマンド
 
-- 台帳（Durable Object / SQLite）: 部員・個人情報の分離、学年の導出、年度履歴、監査ログ
-- スラッシュコマンド: `/member apply|whoami|list|register|pending|roles|sync_roles|grade_role`, `/year snapshot|rollover`
-- 入部フロー: `/member apply` のモーダル → 承認待ち → `/member pending` の承認ボタン → `member.register` 実行 → 学年ロールをキューに積む
-- ロール付与: `role_jobs` キュー + DO alarm。1ティック1件・1.2秒間隔で直列に送る（429 は `DiscordRet` が retry_after を待つ）
-- 学年更新: `/year rollover` で試算 → 承認 → 適用（年度レコード・卒業処理・ロール付け替え）
-- 学年ロール設定: `/member grade_role show|set|clear`
-- dashboard: Discord OAuth（identify + ギルド管理者判定）、セッション Cookie、`/api` はセッション or 共有トークン
-- 学年不明・マッピング未設定を「ずれは無い」と言い切らない `/member roles`
+`/member`
 
-## 未設定・オーナーの作業が要るもの
+- `apply` … 入部申請モーダルを開く（表示名・入学年度・本名・学籍番号・同意）
+- `whoami` … 自分の登録内容（ephemeral）
+- `list [grade] [status]` … 部員一覧
+- `register user display_name [enrolled_year] [grade] [full_name] [student_id] [activate]` … 直接登録
+- `leave user` … 退部にする（学年ロールも外す）
+- `grade user [grade]` … 学年の上書き設定 / 解除
+- `pending` … 承認待ち一覧（承認ボタンつき）
+- `roles check [user]` … 台帳の学年とロールのずれ（判定不能なら理由を出す）
+- `roles show` … 学年→ロールの対応
+- `roles set grade:N role:@…` … 対応づけ
+- `roles clear grade:N` … 対応を消す
+- `sync_roles [user]` … 台帳に合わせてロールを付け替える（キューに積む）
 
-1. `DISCORD_CLIENT_SECRET`（Discord Developer Portal → OAuth2 → Client Secret）
-   - 未設定の間は `/auth/login` が 503 を返す（プレースホルダ `not-configured` が入っている）
-   - 設定: `cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text`
-2. Discord Developer Portal の OAuth2 → Redirects に
-   `https://discord-manager.tuatmcc-com.workers.dev/auth/callback` を登録
-3. `SESSION_SECRET` は生成済みで登録済み（30日ほどで替える前提の運用にするとよい）
-4. ギルドへの通知（承認依頼のチャンネル投稿）は意図的に未実装。実装する場合は
-   `member.submit` から承認メッセージを投稿し、`pending.approve` のボタンをそこに置く
+`/year`
+
+- `snapshot [fiscal_year]` … 今年度の学年を履歴に記録
+- `rollover [fiscal_year]` … 翌年度の学年更新を試算 → 承認 → 適用
+
+## 仕組み
+
+- 入部フロー: `apply` モーダル → `member.submit` が承認待ちを積む（承認時に `member.register` が走る）
+- 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の `POST /api/pending/:id/approve|deny`
+  はセッションの管理者として dispatch を通す
+- ロール付与は `role_jobs` キュー + DO alarm（1ティック1件・1.2秒間隔、404 は即失敗、他はバックオフ再試行）
+- 学年更新は `planRollover` が導出（卒業判定だけ上限なしで計算）→ 承認 → 年度レコード・卒業処理・ロール付け替え
+- dashboard 認証は Discord OAuth（identify + ギルド管理者判定）＋ HMAC 署名セッション Cookie
+
+## オーナーの作業が要るもの
+
+1. `DISCORD_CLIENT_SECRET`（Developer Portal → OAuth2）。未設定の間 `/auth/login` は 503
+   `cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text`
+   （デプロイを通すためプレースホルダ `not-configured` が入っている）
+2. OAuth2 の Redirects に `https://discord-manager.tuatmcc-com.workers.dev/auth/callback`
+3. 実 Discord でのロール付与はまだ1件も流していない（`/member sync_roles` で確認できる）
+4. 通知（承認依頼のチャンネル投稿）は未実装。実装するなら `member.submit` から承認ボタン付きで投稿する
+5. dashboard からの学年ロール編集画面は未着手（コマンドを正とする方針）
 
 ## 落とし穴メモ
 
-- action の入力は Discord のオプション名に合わせて snake_case（Discord は小文字のみ許可）
+- オプション名は Discord の制約で snake_case（小文字のみ）
 - サブコマンドの値は `data.options[0].options`、グループはさらに1段深い
-- モーダルは defer 後に返せないので `response: 'modal'` の action だけ ACK 前に実行する
-- `deriveGrade` は maxGrade で頭打ちになるので、卒業判定は上限なしで計算する
+- モーダルは defer 後は返せないので `response: 'modal'` の action だけ ACK 前に実行する（I/O 禁止）
+- `deriveGrade` は maxGrade で頭打ち。卒業判定は上限なしで計算する
+- `ApiType` に Cloudflare の `Env` を持ち込むと dashboard の typecheck が壊れるので、書き込み系 API は `app.ts` 側に置く
