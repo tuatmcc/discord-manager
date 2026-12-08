@@ -4,7 +4,7 @@ import { defineAction } from './registry';
 import { container, separator, text, truncate } from '../discord/components';
 import type { Reply } from './types';
 import type { MemberView } from '../agent/types';
-import { diffGradeRoles } from '../agent/role-sync';
+import { describeRoleDrift, diffGradeRoles } from '../agent/role-sync';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
 
@@ -90,11 +90,13 @@ export const memberRegister = defineAction({
 			profile,
 		});
 
-		return memberReply(
-			['登録した。', describeMember(member), Object.keys(profile).length > 0 ? `個人情報: ${Object.keys(profile).join(', ')}` : '']
-				.filter(Boolean)
-				.join('\n'),
-		);
+		const lines = ['登録した。', describeMember(member)];
+		if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
+		// 学年が決まらないと /member roles が判定できないので、その場で知らせる。
+		if (member.grade === null) {
+			lines.push('※ 学年が決まらない（enrolled_year も grade も未指定）。`/member roles` はずれを判定できない。');
+		}
+		return memberReply(lines.join('\n'));
 	},
 });
 
@@ -112,16 +114,7 @@ export const memberRoles = defineAction({
 		const discordMember = (await ctx.rest.getMember(ctx.guildId, userId)) as APIGuildMember;
 		const drift = diffGradeRoles({ grade: detail.member.grade, settings, actualRoleIds: discordMember.roles });
 
-		const lines = [
-			`**<@${userId}>** ${detail.member.grade === null ? '学年不明' : `${detail.member.grade}年`}`,
-			`期待ロール: ${drift.expectedRoleId === null ? '(なし)' : `<@&${drift.expectedRoleId}>`}`,
-		];
-		if (drift.inSync) {
-			lines.push('ずれは無い。');
-		} else {
-			if (drift.missing.length > 0) lines.push(`付いていない: ${drift.missing.map((id) => `<@&${id}>`).join(', ')}`);
-			if (drift.unexpected.length > 0) lines.push(`余分に付いている: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}`);
-		}
-		return memberReply(lines.join('\n'));
+		const facts = { enrolledYear: detail.member.enrolledYear, gradeOverride: detail.member.gradeOverride };
+		return memberReply(describeRoleDrift({ userId, drift, facts }).join('\n'));
 	},
 });
