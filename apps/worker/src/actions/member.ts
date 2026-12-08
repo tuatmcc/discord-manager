@@ -112,7 +112,7 @@ export const memberRegister = defineAction({
 });
 
 export const memberRoles = defineAction({
-	id: 'member.roles',
+	id: 'member.roles.check',
 	description: '台帳の学年と実際のロールのずれを確認する',
 	permission: 'admin',
 	input: z.object({ user: snowflake.optional() }),

@@ -90,10 +90,10 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 
 	if (drift.blocker === 'unknown-grade') {
 		lines.push('学年が決まっていないので、ずれの有無は判定できない。');
-		lines.push('`/member register` で enrolled_year を入れるか、grade を上書きしてくれ。');
+		lines.push('`/member register` で enrolled_year を入れるか、grade を上書きしてくれ（`/member roles check` で再確認できる）。');
 	} else if (drift.blocker === 'no-mapping') {
 		lines.push(`${drift.grade}年 のロールが guild_settings に未登録なので、ずれの有無は判定できない。`);
-		lines.push('学年→ロールの対応を登録すれば比較できる。');
+		lines.push('`/member roles set grade:N role:@…` で対応を登録すれば比較できる。');
 	} else if (drift.inSync) {
 		lines.push('ずれは無い。');
 	} else {

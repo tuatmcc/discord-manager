@@ -7,8 +7,8 @@ import { ButtonStyle } from 'discord-api-types/v10';
 /**
  * 学年 -> ロールの対応づけ。
  *
- * これが未設定だと `/member roles` は「ずれ」を判定できないので、設定手段をここに置く。
- * 個人情報は扱わない。
+ * これが未設定だと `/member roles check` は「ずれ」を判定できないので、設定手段をここに置く。
+ * 個人情報は扱わない。ダッシュボードの設定画面は後追いで、まずコマンドを正とする。
  */
 
 function reply(body: string): Reply {
@@ -29,7 +29,7 @@ function describeSettings(settings: { maxGrade: number; fiscalStartMonth: number
 }
 
 export const gradeRoleShow = defineAction({
-	id: 'member.grade_role.show',
+	id: 'member.roles.show',
 	description: '学年ロールの対応を表示する',
 	permission: 'admin',
 	input: z.object({}),
@@ -39,7 +39,7 @@ export const gradeRoleShow = defineAction({
 });
 
 export const gradeRoleSet = defineAction({
-	id: 'member.grade_role.set',
+	id: 'member.roles.set',
 	description: '学年にロールを対応づける',
 	permission: 'admin',
 	input: z.object({
@@ -50,7 +50,7 @@ export const gradeRoleSet = defineAction({
 		const settings = await ctx.ledger.setGradeRole(input.grade, input.role);
 		await ctx.ledger.recordAudit({
 			actorId: ctx.actor.id,
-			action: 'member.grade_role.set',
+			action: 'member.roles.set',
 			target: String(input.grade),
 			detail: { roleId: input.role },
 		});
@@ -59,13 +59,13 @@ export const gradeRoleSet = defineAction({
 });
 
 export const gradeRoleClear = defineAction({
-	id: 'member.grade_role.clear',
+	id: 'member.roles.clear',
 	description: '学年とロールの対応を消す',
 	permission: 'admin',
 	input: z.object({ grade: z.coerce.number().int().min(1).max(10) }),
 	async run(ctx, input) {
 		const settings = await ctx.ledger.clearGradeRole(input.grade);
-		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.grade_role.clear', target: String(input.grade) });
+		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.roles.clear', target: String(input.grade) });
 		return reply(`**${input.grade}年** の対応を消した。\n${describeSettings(settings)}`);
 	},
 });
