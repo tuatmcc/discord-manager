@@ -5,7 +5,7 @@ import { DiscordRest } from './rest';
  * workerd は `fetch` を `this` が globalThis でない状態で呼ぶと
  * "Illegal invocation" で落ちる。プロパティ経由で呼んでも壊れないことを固定する。
  */
-function strictFetch(this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+function strictFetch(this: unknown, _input: RequestInfo | URL, _init?: RequestInit): Promise<Response> {
 	if (this !== globalThis) throw new TypeError('Illegal invocation: function called with incorrect `this` reference.');
 	return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
 }
