@@ -34,6 +34,28 @@ describe('migrate', () => {
 		expect(() => migrate(db)).not.toThrow();
 		expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
 	});
+
+	it('v1 のデータを保ったまま v2 に上げられる（本番の既存台帳）', () => {
+		const fresh = testDatabase();
+		// v1 までを手で流す
+		fresh.exec('CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+		for (const migration of MIGRATIONS.filter((item) => item.version <= 1)) {
+			for (const statement of migration.statements) fresh.exec(statement);
+		}
+		fresh.exec(`INSERT INTO schema_meta (key, value) VALUES ('schema_version', '1')`);
+		fresh.exec(
+			`INSERT INTO members (discord_id, display_name, status, enrolled_year, updated_at) VALUES ('u1', 'OKAZU', 'active', 2024, 0)`,
+		);
+		expect(currentSchemaVersion(fresh)).toBe(1);
+
+		migrate(fresh);
+		expect(currentSchemaVersion(fresh)).toBe(MIGRATIONS.at(-1)?.version);
+		// 既存データは消えない
+		expect(getMember(fresh, 'u1')?.displayName).toBe('OKAZU');
+		// 新しいテーブルが生えている
+		expect(() => fresh.exec('SELECT id FROM role_jobs WHERE state = ?', 'queued').toArray()).not.toThrow();
+		fresh.close();
+	});
 });
 
 describe('台帳と個人情報の分離', () => {
