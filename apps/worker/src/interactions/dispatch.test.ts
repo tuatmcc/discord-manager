@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
-import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from '../agent/types';
+import type { AuditEntry, Member, MemberView, NewMember, PendingAction, PendingState } from '../agent/types';
+import { defaultSettings } from '../agent/ledger';
 import type { DiscordRest } from '../discord/rest';
 import { defineAction } from '../actions/registry';
 import type { Actor } from '../actions/types';
@@ -12,9 +13,18 @@ const member: Actor = { id: 'member', name: 'member', isAdmin: false };
 
 /** 台帳の代わりに使うメモリ実装。Durable Object の RPC 面だけを真似る。 */
 function fakeLedger(): GuildAgentApi {
-	const members = new Map<string, Member>();
+	const members = new Map<string, MemberView>();
+	const profiles = new Map<string, Record<string, string | null>>();
 	const pending = new Map<string, PendingAction>();
 	const audits: AuditEntry[] = [];
+	const settings = defaultSettings();
+
+	const view = (member: Member): MemberView => ({
+		...member,
+		grade: member.gradeOverride ?? 1,
+		gradeSource: member.gradeOverride === null ? 'unknown' : 'override',
+	});
+
 	return {
 		async listMembers() {
 			return [...members.values()];
@@ -22,31 +32,56 @@ function fakeLedger(): GuildAgentApi {
 		async getMember(id) {
 			return members.get(id) ?? null;
 		},
+		async getMemberDetail(id) {
+			const member = members.get(id);
+			return member ? { member, profile: profiles.get(id) ?? {}, history: [] } : null;
+		},
 		async upsertMember(input: NewMember) {
 			const row: Member = {
 				discordId: input.discordId,
 				displayName: input.displayName,
-				realName: input.realName ?? null,
-				studentId: input.studentId ?? null,
-				grade: input.grade ?? null,
 				status: input.status ?? 'pending',
+				enrolledYear: input.enrolledYear ?? null,
+				gradeOverride: input.gradeOverride ?? null,
 				joinedAt: input.joinedAt ?? Date.now(),
 				approvedAt: null,
+				leftAt: null,
 				consentAt: input.consentAt ?? null,
 				source: input.source ?? null,
 				updatedAt: Date.now(),
 			};
-			members.set(row.discordId, row);
-			return row;
+			const member = view(row);
+			members.set(member.discordId, member);
+			if (input.profile) profiles.set(member.discordId, { ...input.profile });
+			return member;
 		},
 		async setMemberStatus(id, status) {
-			const row = members.get(id);
-			if (!row) return null;
-			const next = { ...row, status };
+			const member = members.get(id);
+			if (!member) return null;
+			const next = { ...member, status };
+			members.set(id, next);
+			return next;
+		},
+		async setGradeOverride(id, grade) {
+			const member = members.get(id);
+			if (!member) return null;
+			const next = { ...member, gradeOverride: grade };
 			members.set(id, next);
 			return next;
 		},
 		async countByGrade() {
+			return [];
+		},
+		async getSettings() {
+			return settings;
+		},
+		async setSetting() {
+			return settings;
+		},
+		async snapshotYear(fiscalYear = 2026) {
+			return { fiscalYear, count: members.size };
+		},
+		async listYearRecords() {
 			return [];
 		},
 		async createPending(input) {

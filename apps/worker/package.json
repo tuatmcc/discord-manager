@@ -12,7 +12,7 @@
 		"postinstall": "cf workers types",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.scripts.json",
 		"register:commands": "node scripts/register-commands.ts"
 	},
 	"dependencies": {

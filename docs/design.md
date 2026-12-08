@@ -29,6 +29,44 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 - `apps/dashboard/` — 管理画面の雛形。`hc<ApiType>` で API を叩く。ビルド成果物は worker の
   静的アセットとして同梱され、本番も dev も同じオリジンで配信される
 
+## データモデル
+
+台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する
+（`apps/worker/src/agent/schema.ts` → `src/agent/sql.ts` の `migrate()`）。
+
+| テーブル                        | 役割                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `members`                       | Discord に紐づく台帳。表示名・状態・入学年度・学年の上書きだけ。**個人情報は持たない** |
+| `member_profile_fields`         | 個人情報。`(discord_id, field_key, value)` の縦持ちで、項目追加にスキーマ変更が不要    |
+| `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                     |
+| `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.max`, `grade.role.<n>`）                      |
+| `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                     |
+
+### 学年の導出と上書き
+
+- 年度は **JST の4月始まり**（`fiscalYearOf()`）。`2026-03-31 23:59 JST` は 2025年度
+- 学年 = `fiscalYear - enrolledYear + 1`。入学前は null、上限は `grade.max`（既定 4）で頭打ち
+- `members.grade_override` があればそちらを優先し、`gradeSource: 'override'` として返す
+- 留年・院生は上書きで扱う（導出ロジックに例外を持ち込まない）
+
+### 年度ごとの履歴
+
+`year.snapshot`（管理者）が在籍中の部員の学年を `member_year_records` に upsert する。
+同じ年度の再実行は上書き、`note` は渡さなければ維持。年度を跨いだ比較は
+`/api/years/:fiscalYear` と `/api/members/:id` の `history` で見る。
+
+### ロールと台帳のずれ検出
+
+`diffGradeRoles()` が純粋関数。`guild_settings` の `grade.role.<n>` を期待値として、
+実際の Discord ロール（REST で取得）と比較して `missing` / `unexpected` を返す。
+学年ロール以外（運営・OB など）は対象外。`member.roles`（管理者）から単体で確認できる。
+
+### 個人情報の扱い
+
+- 台帳（`members`）と個人情報（`member_profile_fields`）を分けるので、一覧系のクエリが PII を触らない
+- `/api` は既定でマスク（`岡***`）。値を出す導線は Discord OAuth のセッションと管理者判定を入れてから
+- `member.whoami` は本人にだけ返す（ephemeral）ので、ここでは本人の値をそのまま出す
+
 ## 確認した仕様（要点）
 
 ### Cloudflare Agents SDK

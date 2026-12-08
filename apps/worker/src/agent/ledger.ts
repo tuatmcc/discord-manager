@@ -1,0 +1,260 @@
+import type { Member, MemberStatus, NewMember, ProfileField, ProfileFields, GuildSettings, YearRecord } from './types';
+import { DEFAULT_FISCAL_START_MONTH, DEFAULT_MAX_GRADE } from './grade';
+import type { SqlDatabase } from './sql';
+
+type MemberRow = {
+	discord_id: string;
+	display_name: string;
+	status: string;
+	enrolled_year: number | null;
+	grade_override: number | null;
+	joined_at: number | null;
+	approved_at: number | null;
+	left_at: number | null;
+	consent_at: number | null;
+	source: string | null;
+	updated_at: number;
+};
+
+type ProfileRow = { field_key: string; value: string | null; updated_at: number };
+
+type YearRow = {
+	discord_id: string;
+	fiscal_year: number;
+	grade: number | null;
+	status: string;
+	note: string | null;
+	recorded_at: number;
+};
+
+function toMember(row: MemberRow): Member {
+	return {
+		discordId: row.discord_id,
+		displayName: row.display_name,
+		status: row.status as MemberStatus,
+		enrolledYear: row.enrolled_year,
+		gradeOverride: row.grade_override,
+		joinedAt: row.joined_at,
+		approvedAt: row.approved_at,
+		leftAt: row.left_at,
+		consentAt: row.consent_at,
+		source: row.source,
+		updatedAt: row.updated_at,
+	};
+}
+
+function toYearRecord(row: YearRow): YearRecord {
+	return {
+		discordId: row.discord_id,
+		fiscalYear: row.fiscal_year,
+		grade: row.grade,
+		status: row.status as MemberStatus,
+		note: row.note,
+		recordedAt: row.recorded_at,
+	};
+}
+
+// --- 台帳 ---
+
+export function listMembers(db: SqlDatabase, filter: { status?: string; enrolledYear?: number } = {}): Member[] {
+	const clauses: string[] = [];
+	const params: unknown[] = [];
+	if (filter.status) {
+		clauses.push('status = ?');
+		params.push(filter.status);
+	}
+	if (filter.enrolledYear !== undefined) {
+		clauses.push('enrolled_year = ?');
+		params.push(filter.enrolledYear);
+	}
+	const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+	return db
+		.exec<MemberRow>(`SELECT * FROM members ${where} ORDER BY enrolled_year DESC NULLS LAST, display_name`, ...params)
+		.toArray()
+		.map(toMember);
+}
+
+export function getMember(db: SqlDatabase, discordId: string): Member | null {
+	const row = db.exec<MemberRow>('SELECT * FROM members WHERE discord_id = ?', discordId).toArray()[0];
+	return row ? toMember(row) : null;
+}
+
+/**
+ * 台帳を登録・更新する。
+ *
+ * `gradeOverride` は undefined なら既存値を残し、null を渡すと解除する。
+ */
+export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Date.now()): Member {
+	const existing = getMember(db, input.discordId);
+	const status = input.status ?? existing?.status ?? 'pending';
+	const approvedAt = status === 'active' ? (existing?.approvedAt ?? now) : (existing?.approvedAt ?? null);
+
+	db.exec(
+		`INSERT INTO members (
+			discord_id, display_name, status, enrolled_year, grade_override,
+			joined_at, approved_at, left_at, consent_at, source, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(discord_id) DO UPDATE SET
+			display_name   = excluded.display_name,
+			status         = excluded.status,
+			enrolled_year  = COALESCE(excluded.enrolled_year, members.enrolled_year),
+			grade_override = CASE WHEN ? THEN excluded.grade_override ELSE members.grade_override END,
+			joined_at      = COALESCE(members.joined_at, excluded.joined_at),
+			approved_at    = excluded.approved_at,
+			left_at        = CASE WHEN excluded.status = 'left' THEN ? ELSE members.left_at END,
+			consent_at     = COALESCE(excluded.consent_at, members.consent_at),
+			source         = COALESCE(excluded.source, members.source),
+			updated_at     = excluded.updated_at`,
+		input.discordId,
+		input.displayName,
+		status,
+		input.enrolledYear ?? null,
+		input.gradeOverride ?? null,
+		input.joinedAt ?? existing?.joinedAt ?? now,
+		approvedAt,
+		status === 'left' ? now : null,
+		input.consentAt ?? null,
+		input.source ?? null,
+		now,
+		input.gradeOverride === undefined ? 0 : 1,
+		now,
+	);
+
+	for (const [key, value] of Object.entries(input.profile ?? {})) {
+		setProfileField(db, input.discordId, key, value, now);
+	}
+
+	const member = getMember(db, input.discordId);
+	if (!member) throw new Error('member upsert failed');
+	return member;
+}
+
+export function setMemberStatus(db: SqlDatabase, discordId: string, status: MemberStatus, now: number = Date.now()): Member | null {
+	const approvedAt = status === 'active' ? now : null;
+	const leftAt = status === 'left' ? now : null;
+	db.exec(
+		`UPDATE members SET status = ?, approved_at = COALESCE(?, approved_at), left_at = COALESCE(?, left_at), updated_at = ?
+		 WHERE discord_id = ?`,
+		status,
+		approvedAt,
+		leftAt,
+		now,
+		discordId,
+	);
+	return getMember(db, discordId);
+}
+
+export function setGradeOverride(db: SqlDatabase, discordId: string, grade: number | null, now: number = Date.now()): Member | null {
+	db.exec('UPDATE members SET grade_override = ?, updated_at = ? WHERE discord_id = ?', grade, now, discordId);
+	return getMember(db, discordId);
+}
+
+// --- 個人情報 ---
+
+export function getProfileFields(db: SqlDatabase, discordId: string): ProfileField[] {
+	return db
+		.exec<ProfileRow>('SELECT field_key, value, updated_at FROM member_profile_fields WHERE discord_id = ? ORDER BY field_key', discordId)
+		.toArray()
+		.map((row) => ({ key: row.field_key, value: row.value, updatedAt: row.updated_at }));
+}
+
+export function getProfile(db: SqlDatabase, discordId: string): ProfileFields {
+	const fields: ProfileFields = {};
+	for (const field of getProfileFields(db, discordId)) fields[field.key] = field.value;
+	return fields;
+}
+
+export function setProfileField(db: SqlDatabase, discordId: string, key: string, value: string | null, now: number = Date.now()): void {
+	if (value === null) {
+		db.exec('DELETE FROM member_profile_fields WHERE discord_id = ? AND field_key = ?', discordId, key);
+		return;
+	}
+	db.exec(
+		`INSERT INTO member_profile_fields (discord_id, field_key, value, updated_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT(discord_id, field_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		discordId,
+		key,
+		value,
+		now,
+	);
+}
+
+// --- 設定 ---
+
+export const SETTINGS_KEYS = {
+	fiscalStartMonth: 'fiscal.start_month',
+	maxGrade: 'grade.max',
+	gradeRolePrefix: 'grade.role.',
+} as const;
+
+export function defaultSettings(): GuildSettings {
+	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, maxGrade: DEFAULT_MAX_GRADE, gradeRoleIds: {} };
+}
+
+export function readSettings(db: SqlDatabase): GuildSettings {
+	const settings = defaultSettings();
+	const rows = db.exec<{ key: string; value: string }>('SELECT key, value FROM guild_settings').toArray();
+
+	for (const row of rows) {
+		if (row.key === SETTINGS_KEYS.fiscalStartMonth) {
+			const month = Number(row.value);
+			if (Number.isInteger(month) && month >= 1 && month <= 12) settings.fiscalStartMonth = month;
+			continue;
+		}
+		if (row.key === SETTINGS_KEYS.maxGrade) {
+			const max = Number(row.value);
+			if (Number.isInteger(max) && max > 0) settings.maxGrade = max;
+			continue;
+		}
+		if (row.key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) {
+			const grade = Number(row.key.slice(SETTINGS_KEYS.gradeRolePrefix.length));
+			if (Number.isInteger(grade) && grade > 0) settings.gradeRoleIds[grade] = row.value;
+		}
+	}
+
+	return settings;
+}
+
+export function writeSetting(db: SqlDatabase, key: string, value: string, now: number = Date.now()): void {
+	db.exec(
+		`INSERT INTO guild_settings (key, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		key,
+		value,
+		now,
+	);
+}
+
+// --- 年度ごとの履歴 ---
+
+export function listYearRecords(db: SqlDatabase, fiscalYear: number): YearRecord[] {
+	return db
+		.exec<YearRow>('SELECT * FROM member_year_records WHERE fiscal_year = ? ORDER BY grade NULLS LAST, discord_id', fiscalYear)
+		.toArray()
+		.map(toYearRecord);
+}
+
+export function getMemberHistory(db: SqlDatabase, discordId: string): YearRecord[] {
+	return db
+		.exec<YearRow>('SELECT * FROM member_year_records WHERE discord_id = ? ORDER BY fiscal_year DESC', discordId)
+		.toArray()
+		.map(toYearRecord);
+}
+
+export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: number = Date.now()): void {
+	db.exec(
+		`INSERT INTO member_year_records (discord_id, fiscal_year, grade, status, note, recorded_at)
+		 VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(discord_id, fiscal_year) DO UPDATE SET
+			grade = excluded.grade,
+			status = excluded.status,
+			note = COALESCE(excluded.note, member_year_records.note),
+			recorded_at = excluded.recorded_at`,
+		record.discordId,
+		record.fiscalYear,
+		record.grade,
+		record.status,
+		record.note,
+		record.recordedAt || now,
+	);
+}

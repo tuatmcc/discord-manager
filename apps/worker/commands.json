@@ -4,7 +4,14 @@
 		"description": "部員情報",
 		"options": [
 			{ "type": 1, "name": "whoami", "description": "自分の登録情報を表示する" },
-			{ "type": 1, "name": "list", "description": "部員一覧を表示する（管理者のみ）" }
+			{ "type": 1, "name": "list", "description": "部員一覧を表示する（管理者のみ）" },
+			{ "type": 1, "name": "register", "description": "部員を登録する（管理者のみ）" },
+			{ "type": 1, "name": "roles", "description": "学年とロールのずれを確認する（管理者のみ）" }
 		]
+	},
+	{
+		"name": "year",
+		"description": "年度の管理",
+		"options": [{ "type": 1, "name": "snapshot", "description": "今年度の学年を履歴に記録する（管理者のみ）" }]
 	}
 ]

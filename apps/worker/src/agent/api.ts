@@ -1,4 +1,14 @@
-import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from './types';
+import type {
+	AuditEntry,
+	GuildSettings,
+	Member,
+	MemberDetail,
+	MemberView,
+	NewMember,
+	PendingAction,
+	PendingState,
+	YearRecord,
+} from './types';
 
 /**
  * 台帳（Durable Object）の呼び出し面。
@@ -7,11 +17,19 @@ import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from 
  * DurableObjectStub の都合に引きずられるので、境界をここで切っておく。
  */
 export type GuildAgentApi = {
-	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
-	getMember(discordId: string): Promise<Member | null>;
-	upsertMember(input: NewMember): Promise<Member>;
-	setMemberStatus(discordId: string, status: Member['status']): Promise<Member | null>;
+	listMembers(filter?: { status?: string; grade?: number }): Promise<MemberView[]>;
+	getMember(discordId: string): Promise<MemberView | null>;
+	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
+	upsertMember(input: NewMember): Promise<MemberView>;
+	setMemberStatus(discordId: string, status: Member['status']): Promise<MemberView | null>;
+	setGradeOverride(discordId: string, grade: number | null): Promise<MemberView | null>;
 	countByGrade(): Promise<{ grade: number | null; count: number }[]>;
+
+	getSettings(): Promise<GuildSettings>;
+	setSetting(key: string, value: string): Promise<GuildSettings>;
+
+	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
+	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
 
 	createPending(input: {
 		actionId: string;

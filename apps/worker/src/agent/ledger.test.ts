@@ -1,0 +1,171 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+	defaultSettings,
+	getMember,
+	getMemberHistory,
+	getProfile,
+	listMembers,
+	listYearRecords,
+	readSettings,
+	setGradeOverride,
+	setMemberStatus,
+	setProfileField,
+	upsertMember,
+	upsertYearRecord,
+	writeSetting,
+} from './ledger';
+import { currentSchemaVersion, migrate, type SqlDatabase } from './sql';
+import { testDatabase } from './test-db';
+
+let db: SqlDatabase & { close(): void };
+
+beforeEach(() => {
+	db = testDatabase();
+	migrate(db);
+});
+
+describe('migrate', () => {
+	it('最新バージョンまで適用する', () => {
+		expect(currentSchemaVersion(db)).toBe(1);
+	});
+
+	it('二度流しても壊れない', () => {
+		expect(() => migrate(db)).not.toThrow();
+		expect(currentSchemaVersion(db)).toBe(1);
+	});
+});
+
+describe('台帳と個人情報の分離', () => {
+	it('members は個人情報を持たず、値は別テーブルに入る', () => {
+		const member = upsertMember(db, {
+			discordId: 'u1',
+			displayName: 'okazu',
+			enrolledYear: 2024,
+			profile: { full_name: '岡図 太郎', student_id: '1234567' },
+		});
+
+		// 台帳側には個人情報の列が無い
+		expect(Object.keys(member)).not.toContain('realName');
+		expect(Object.keys(member)).not.toContain('fullName');
+
+		// 個人情報は項目名 + 値で別に持つ
+		expect(getProfile(db, 'u1')).toEqual({ full_name: '岡図 太郎', student_id: '1234567' });
+	});
+
+	it('項目は後から足せる', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
+		setProfileField(db, 'u1', 'email', 'okazu@example.com');
+		expect(getProfile(db, 'u1')).toEqual({ email: 'okazu@example.com' });
+
+		setProfileField(db, 'u1', 'email', null);
+		expect(getProfile(db, 'u1')).toEqual({});
+	});
+});
+
+describe('upsertMember', () => {
+	it('学年の上書きは undefined なら維持、null で解除', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', gradeOverride: 3 });
+		expect(getMember(db, 'u1')?.gradeOverride).toBe(3);
+
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
+		expect(getMember(db, 'u1')?.gradeOverride).toBe(3);
+
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', gradeOverride: null });
+		expect(getMember(db, 'u1')?.gradeOverride).toBeNull();
+	});
+
+	it('入学年度は与えなければ維持する', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', enrolledYear: 2024 });
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
+		expect(getMember(db, 'u1')?.enrolledYear).toBe(2024);
+	});
+
+	it('status を active にすると approved_at が入る', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
+		expect(getMember(db, 'u1')?.approvedAt).not.toBeNull();
+	});
+
+	it('left にすると left_at が入る', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
+		setMemberStatus(db, 'u1', 'left');
+		expect(getMember(db, 'u1')?.leftAt).not.toBeNull();
+	});
+
+	it('一覧は入学年度の新しい順', () => {
+		upsertMember(db, { discordId: 'a', displayName: 'A', enrolledYear: 2023 });
+		upsertMember(db, { discordId: 'b', displayName: 'B', enrolledYear: 2025 });
+		expect(listMembers(db).map((m) => m.discordId)).toEqual(['b', 'a']);
+	});
+
+	it('status で絞れる', () => {
+		upsertMember(db, { discordId: 'a', displayName: 'A', status: 'active' });
+		upsertMember(db, { discordId: 'b', displayName: 'B', status: 'pending' });
+		expect(listMembers(db, { status: 'active' }).map((m) => m.discordId)).toEqual(['a']);
+	});
+
+	it('setGradeOverride で上書きできる', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
+		expect(setGradeOverride(db, 'u1', 2)?.gradeOverride).toBe(2);
+		expect(setGradeOverride(db, 'u1', null)?.gradeOverride).toBeNull();
+		expect(setGradeOverride(db, 'missing', 1)).toBeNull();
+	});
+});
+
+describe('guild_settings', () => {
+	it('未設定なら既定値', () => {
+		expect(readSettings(db)).toEqual(defaultSettings());
+	});
+
+	it('key/value で保存して読み出せる', () => {
+		writeSetting(db, 'fiscal.start_month', '4');
+		writeSetting(db, 'grade.max', '6');
+		writeSetting(db, 'grade.role.1', 'r1');
+		writeSetting(db, 'grade.role.2', 'r2');
+		writeSetting(db, 'unknown.key', 'ignored');
+
+		expect(readSettings(db)).toEqual({
+			fiscalStartMonth: 4,
+			maxGrade: 6,
+			gradeRoleIds: { 1: 'r1', 2: 'r2' },
+		});
+	});
+
+	it('不正な値は既定値に戻す', () => {
+		writeSetting(db, 'fiscal.start_month', '0');
+		writeSetting(db, 'grade.max', 'x');
+		expect(readSettings(db)).toEqual(defaultSettings());
+	});
+});
+
+describe('年度ごとの履歴', () => {
+	const record = (overrides: Partial<Parameters<typeof upsertYearRecord>[1]> = {}) => ({
+		discordId: 'u1',
+		fiscalYear: 2026,
+		grade: 3,
+		status: 'active' as const,
+		note: null,
+		recordedAt: 1,
+		...overrides,
+	});
+
+	it('同じ年度の記録は上書きされる（1人1年度1行）', () => {
+		upsertYearRecord(db, record({ grade: 2 }));
+		upsertYearRecord(db, record({ grade: 3 }));
+
+		const rows = listYearRecords(db, 2026);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]?.grade).toBe(3);
+	});
+
+	it('note は渡さなければ残る', () => {
+		upsertYearRecord(db, record({ note: '初回' }));
+		upsertYearRecord(db, record({ grade: 4 }));
+		expect(listYearRecords(db, 2026)[0]?.note).toBe('初回');
+	});
+
+	it('人の履歴を年度の新しい順で返す', () => {
+		upsertYearRecord(db, record({ fiscalYear: 2025, grade: 2 }));
+		upsertYearRecord(db, record({ fiscalYear: 2026, grade: 3 }));
+		expect(getMemberHistory(db, 'u1').map((r) => r.fiscalYear)).toEqual([2026, 2025]);
+	});
+});

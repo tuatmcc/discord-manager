@@ -6,31 +6,80 @@ export const MemberStatus = {
 
 export type MemberStatus = (typeof MemberStatus)[keyof typeof MemberStatus];
 
+/**
+ * 台帳の本体。Discord に紐づく最小限の情報だけを持つ。
+ *
+ * 本名や学籍番号などの個人情報はここに入れない（`member_profile_fields` に項目名 + 値で置く）。
+ */
 export type Member = {
 	discordId: string;
 	displayName: string;
-	/** 本名。LLM / MCP に渡すときは既定でマスクする。 */
-	realName: string | null;
-	studentId: string | null;
-	grade: number | null;
 	status: MemberStatus;
+	/** 入学年度（西暦、年度は4月始まり）。学年はここから導出する。 */
+	enrolledYear: number | null;
+	/** 学年の手動上書き。null なら導出値。 */
+	gradeOverride: number | null;
 	joinedAt: number | null;
 	approvedAt: number | null;
+	leftAt: number | null;
 	consentAt: number | null;
 	source: string | null;
 	updatedAt: number;
 };
 
+/** 個人情報の1項目。値は文字列で持つ（数値や日付も文字列）。 */
+export type ProfileField = {
+	key: string;
+	value: string | null;
+	updatedAt: number;
+};
+
+export type ProfileFields = Record<string, string | null>;
+
+export type GradeSource = 'derived' | 'override' | 'unknown';
+
+/** 台帳 + 個人情報 + 履歴。個人情報を含むので、返す先は限定する。 */
+export type MemberDetail = {
+	member: MemberView;
+	profile: ProfileFields;
+	history: YearRecord[];
+};
+
+/** 台帳 + その時点の学年。API と UI はこれを見る。 */
+export type MemberView = Member & {
+	grade: number | null;
+	gradeSource: GradeSource;
+};
+
+/** ギルドの設定。`guild_settings` に key/value で保存する。 */
+export type GuildSettings = {
+	fiscalStartMonth: number;
+	maxGrade: number;
+	/** 学年 -> Discord ロール ID */
+	gradeRoleIds: Record<number, string>;
+};
+
+/** 年度ごとのスナップショット。 */
+export type YearRecord = {
+	discordId: string;
+	fiscalYear: number;
+	grade: number | null;
+	status: MemberStatus;
+	note: string | null;
+	recordedAt: number;
+};
+
 export type NewMember = {
 	discordId: string;
 	displayName: string;
-	realName?: string | null;
-	studentId?: string | null;
-	grade?: number | null;
 	status?: MemberStatus;
+	enrolledYear?: number | null;
+	gradeOverride?: number | null;
 	joinedAt?: number | null;
 	consentAt?: number | null;
 	source?: string | null;
+	/** 個人情報はここには入れず、profile に項目名 + 値で渡す。 */
+	profile?: ProfileFields;
 };
 
 export const PendingState = {

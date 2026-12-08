@@ -1,23 +1,21 @@
 import { DurableObject } from 'cloudflare:workers';
-import { SCHEMA_STATEMENTS } from './schema';
-import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from './types';
+import { resolveGrade, fiscalYearOf } from './grade';
+import * as ledger from './ledger';
+import { migrate, type SqlDatabase } from './sql';
+import type {
+	AuditEntry,
+	GuildSettings,
+	Member,
+	MemberDetail,
+	MemberView,
+	NewMember,
+	PendingAction,
+	PendingState,
+	YearRecord,
+} from './types';
 import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-type MemberRow = {
-	discord_id: string;
-	display_name: string;
-	real_name: string | null;
-	student_id: string | null;
-	grade: number | null;
-	status: string;
-	joined_at: number | null;
-	approved_at: number | null;
-	consent_at: number | null;
-	source: string | null;
-	updated_at: number;
-};
 
 type PendingRow = {
 	id: string;
@@ -31,22 +29,6 @@ type PendingRow = {
 	resolved_by: string | null;
 	resolved_at: number | null;
 };
-
-function toMember(row: MemberRow): Member {
-	return {
-		discordId: row.discord_id,
-		displayName: row.display_name,
-		realName: row.real_name,
-		studentId: row.student_id,
-		grade: row.grade,
-		status: row.status as Member['status'],
-		joinedAt: row.joined_at,
-		approvedAt: row.approved_at,
-		consentAt: row.consent_at,
-		source: row.source,
-		updatedAt: row.updated_at,
-	};
-}
 
 function toPending(row: PendingRow): PendingAction {
 	return {
@@ -73,93 +55,114 @@ export class GuildAgent extends DurableObject<Env> {
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
 		void ctx.blockConcurrencyWhile(async () => {
-			this.migrate();
+			migrate(this.db());
 		});
 	}
 
-	private migrate(): void {
-		for (const statement of SCHEMA_STATEMENTS) {
-			this.ctx.storage.sql.exec(statement);
-		}
+	private db(): SqlDatabase {
+		// DO の SqlStorage は exec の戻りがカーソル。この台帳が使う範囲だけの型に寄せる。
+		return this.ctx.storage.sql as unknown as SqlDatabase;
+	}
+
+	private view(member: Member, settings: GuildSettings, now: Date): MemberView {
+		const { grade, source } = resolveGrade(member, now, settings);
+		return { ...member, grade, gradeSource: source };
 	}
 
 	// --- 台帳 ---
 
-	listMembers(filter: { status?: string; grade?: number } = {}): Member[] {
-		const clauses: string[] = [];
-		const params: unknown[] = [];
-		if (filter.status) {
-			clauses.push('status = ?');
-			params.push(filter.status);
-		}
-		if (filter.grade !== undefined) {
-			clauses.push('grade = ?');
-			params.push(filter.grade);
-		}
-		const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-		const rows = this.ctx.storage.sql
-			.exec<MemberRow>(`SELECT * FROM members ${where} ORDER BY grade NULLS LAST, display_name`, ...params)
-			.toArray();
-		return rows.map(toMember);
+	listMembers(filter: { status?: string; grade?: number } = {}): MemberView[] {
+		const db = this.db();
+		const settings = ledger.readSettings(db);
+		const now = new Date();
+		return ledger
+			.listMembers(db, { status: filter.status })
+			.map((member) => this.view(member, settings, now))
+			.filter((view) => filter.grade === undefined || view.grade === filter.grade);
 	}
 
-	getMember(discordId: string): Member | null {
-		const row = this.ctx.storage.sql.exec<MemberRow>('SELECT * FROM members WHERE discord_id = ?', discordId).toArray()[0];
-		return row ? toMember(row) : null;
+	getMember(discordId: string): MemberView | null {
+		const db = this.db();
+		const member = ledger.getMember(db, discordId);
+		return member ? this.view(member, ledger.readSettings(db), new Date()) : null;
 	}
 
-	upsertMember(input: NewMember): Member {
-		const now = Date.now();
-		const status = input.status ?? 'pending';
-		this.ctx.storage.sql.exec(
-			`INSERT INTO members (discord_id, display_name, real_name, student_id, grade, status, joined_at, approved_at, consent_at, source, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT(discord_id) DO UPDATE SET
-				display_name = excluded.display_name,
-				real_name    = COALESCE(excluded.real_name, members.real_name),
-				student_id   = COALESCE(excluded.student_id, members.student_id),
-				grade        = COALESCE(excluded.grade, members.grade),
-				status       = excluded.status,
-				joined_at    = COALESCE(excluded.joined_at, members.joined_at),
-				consent_at   = COALESCE(excluded.consent_at, members.consent_at),
-				source       = COALESCE(excluded.source, members.source),
-				updated_at   = excluded.updated_at`,
-			input.discordId,
-			input.displayName,
-			input.realName ?? null,
-			input.studentId ?? null,
-			input.grade ?? null,
-			status,
-			input.joinedAt ?? now,
-			status === 'active' ? now : null,
-			input.consentAt ?? null,
-			input.source ?? null,
-			now,
-		);
-		const member = this.getMember(input.discordId);
-		if (!member) throw new Error('upsert failed');
-		return member;
+	getMemberDetail(discordId: string): MemberDetail | null {
+		const db = this.db();
+		const member = ledger.getMember(db, discordId);
+		if (!member) return null;
+		return {
+			member: this.view(member, ledger.readSettings(db), new Date()),
+			profile: ledger.getProfile(db, discordId),
+			history: ledger.getMemberHistory(db, discordId),
+		};
 	}
 
-	setMemberStatus(discordId: string, status: Member['status']): Member | null {
-		const now = Date.now();
-		const approvedAt = status === 'active' ? now : null;
-		this.ctx.storage.sql.exec(
-			'UPDATE members SET status = ?, approved_at = COALESCE(?, approved_at), updated_at = ? WHERE discord_id = ?',
-			status,
-			approvedAt,
-			now,
-			discordId,
-		);
-		return this.getMember(discordId);
+	upsertMember(input: NewMember): MemberView {
+		const db = this.db();
+		const member = ledger.upsertMember(db, input);
+		return this.view(member, ledger.readSettings(db), new Date());
+	}
+
+	setMemberStatus(discordId: string, status: Member['status']): MemberView | null {
+		const db = this.db();
+		const member = ledger.setMemberStatus(db, discordId, status);
+		return member ? this.view(member, ledger.readSettings(db), new Date()) : null;
+	}
+
+	setGradeOverride(discordId: string, grade: number | null): MemberView | null {
+		const db = this.db();
+		const member = ledger.setGradeOverride(db, discordId, grade);
+		return member ? this.view(member, ledger.readSettings(db), new Date()) : null;
 	}
 
 	countByGrade(): { grade: number | null; count: number }[] {
-		return this.ctx.storage.sql
-			.exec<{ grade: number | null; count: number }>(
-				`SELECT grade, COUNT(*) AS count FROM members WHERE status = 'active' GROUP BY grade ORDER BY grade NULLS LAST`,
-			)
-			.toArray();
+		const counts = new Map<number | null, number>();
+		for (const member of this.listMembers({ status: 'active' })) {
+			counts.set(member.grade, (counts.get(member.grade) ?? 0) + 1);
+		}
+		return [...counts.entries()].map(([grade, count]) => ({ grade, count })).sort((a, b) => (a.grade ?? 99) - (b.grade ?? 99));
+	}
+
+	// --- 設定 ---
+
+	getSettings(): GuildSettings {
+		return ledger.readSettings(this.db());
+	}
+
+	setSetting(key: string, value: string): GuildSettings {
+		const db = this.db();
+		ledger.writeSetting(db, key, value);
+		return ledger.readSettings(db);
+	}
+
+	// --- 年度ごとの履歴 ---
+
+	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {
+		const db = this.db();
+		const settings = ledger.readSettings(db);
+		const now = new Date();
+		const year = fiscalYear ?? fiscalYearOf(now, settings.fiscalStartMonth);
+
+		let count = 0;
+		for (const member of ledger.listMembers(db)) {
+			if (member.status === 'left') continue;
+			const { grade } = resolveGrade(member, now, settings);
+			ledger.upsertYearRecord(db, {
+				discordId: member.discordId,
+				fiscalYear: year,
+				grade,
+				status: member.status,
+				note: null,
+				recordedAt: Date.now(),
+			});
+			count += 1;
+		}
+		return { fiscalYear: year, count };
+	}
+
+	listYearRecords(fiscalYear: number): YearRecord[] {
+		return ledger.listYearRecords(this.db(), fiscalYear);
 	}
 
 	// --- 承認待ち ---

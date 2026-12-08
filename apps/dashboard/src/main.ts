@@ -1,4 +1,5 @@
 import { api } from './api';
+import type { MemberView } from '@worker/agent/types';
 
 function renderSummary(counts: { grade: number | null; count: number }[], pending: number): void {
 	const target = document.querySelector('#summary');
@@ -19,13 +20,24 @@ function renderSummary(counts: { grade: number | null; count: number }[], pendin
 	}
 }
 
-function renderMembers(members: { discordId: string; displayName: string; grade: number | null; status: string }[]): void {
+function gradeLabel(member: MemberView): string {
+	if (member.grade === null) return '-';
+	return member.gradeSource === 'override' ? `${member.grade}年（上書き）` : `${member.grade}年`;
+}
+
+function renderMembers(members: MemberView[]): void {
 	const body = document.querySelector('#members tbody');
 	if (!body) return;
 	body.innerHTML = '';
 	for (const member of members) {
 		const tr = document.createElement('tr');
-		for (const value of [member.discordId, member.displayName, member.grade === null ? '-' : `${member.grade}年`, member.status]) {
+		const values = [
+			member.displayName,
+			gradeLabel(member),
+			member.enrolledYear === null ? '-' : `${member.enrolledYear}年度`,
+			member.status,
+		];
+		for (const value of values) {
 			const td = document.createElement('td');
 			td.textContent = value;
 			tr.append(td);

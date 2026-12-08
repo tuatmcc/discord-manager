@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { GuildAgentApi } from '../agent/api';
+import { maskProfile } from '../agent/privacy';
 
 /**
  * ダッシュボード向けの JSON API。
@@ -7,11 +8,16 @@ import type { GuildAgentApi } from '../agent/api';
  * 台帳は `ledger` 変数で受け取る（app.ts のミドルウェアが入れる）。こうしておくと
  * このファイルが Cloudflare 固有の型に依存せず、dashboard 側が `hc<ApiType>` で
  * 型だけを import できる。
+ *
+ * 個人情報はここでは返さない（`/members/:id` はマスク済みの値だけ）。
  */
 export const api = new Hono<{ Variables: { ledger: GuildAgentApi } }>()
 	.get('/summary', async (c) => {
 		const [counts, pending] = await Promise.all([c.get('ledger').countByGrade(), c.get('ledger').listPending('open')]);
 		return c.json({ counts, pending: pending.length });
+	})
+	.get('/settings', async (c) => {
+		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
 	.get('/members', async (c) => {
 		const status = c.req.query('status');
@@ -24,20 +30,20 @@ export const api = new Hono<{ Variables: { ledger: GuildAgentApi } }>()
 		return c.json({ members });
 	})
 	.get('/members/:discordId', async (c) => {
-		const member = await c.get('ledger').getMember(c.req.param('discordId'));
-		if (!member) return c.json({ error: 'not found' }, 404);
-		return c.json({ member });
+		const detail = await c.get('ledger').getMemberDetail(c.req.param('discordId'));
+		if (!detail) return c.json({ error: 'not found' }, 404);
+		return c.json({
+			member: detail.member,
+			// 値はマスクする。項目名と有無だけ返す。
+			profile: maskProfile(detail.profile),
+			history: detail.history,
+		});
 	})
-	.get('/pending', async (c) => {
-		const pending = await c.get('ledger').listPending('open');
-		return c.json({ pending });
-	})
-	.get('/audit', async (c) => {
-		const limitRaw = c.req.query('limit');
-		const limit = limitRaw === undefined ? 20 : Number(limitRaw);
-		if (Number.isNaN(limit)) return c.json({ error: 'limit must be a number' }, 400);
-		const entries = await c.get('ledger').listAudit(limit);
-		return c.json({ entries });
+	.get('/years/:fiscalYear', async (c) => {
+		const fiscalYear = Number(c.req.param('fiscalYear'));
+		if (!Number.isInteger(fiscalYear)) return c.json({ error: 'fiscalYear must be an integer' }, 400);
+		const records = await c.get('ledger').listYearRecords(fiscalYear);
+		return c.json({ fiscalYear, records });
 	});
 
 export type ApiType = typeof api;

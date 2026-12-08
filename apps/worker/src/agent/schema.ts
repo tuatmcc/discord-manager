@@ -1,44 +1,86 @@
 /**
- * Durable Object の SQLite スキーマ。
+ * Durable Object の SQLite スキーマ（バージョン付き）。
  *
- * 台帳の真実の源はここ（DO SQLite）。D1 は必要になったら読み取り専用ミラーとして足す。
+ * 台帳の真実の源はここ。D1 は必要になったら読み取り専用ミラーとして足す。
+ *
+ * 設計:
+ * - `members` は Discord に紐づく台帳だけ。個人情報は持たない
+ * - `member_profile_fields` が個人情報。項目名 + 値の縦持ちにして、項目の追加にスキーマ変更を要さない
+ * - `member_year_records` は年度ごとのスナップショット
+ * - `guild_settings` はギルド設定（年度開始月、学年上限、学年ロール）
  */
-export const SCHEMA_STATEMENTS: string[] = [
-	`CREATE TABLE IF NOT EXISTS members (
-		discord_id   TEXT PRIMARY KEY,
-		display_name TEXT NOT NULL,
-		real_name    TEXT,
-		student_id   TEXT,
-		grade        INTEGER,
-		status       TEXT NOT NULL DEFAULT 'pending',
-		joined_at    INTEGER,
-		approved_at  INTEGER,
-		consent_at   INTEGER,
-		source       TEXT,
-		updated_at   INTEGER NOT NULL
-	)`,
-	`CREATE TABLE IF NOT EXISTS pending_actions (
-		id           TEXT PRIMARY KEY,
-		action_id    TEXT NOT NULL,
-		input_json   TEXT NOT NULL,
-		summary      TEXT NOT NULL,
-		requested_by TEXT NOT NULL,
-		requested_at INTEGER NOT NULL,
-		expires_at   INTEGER NOT NULL,
-		state        TEXT NOT NULL DEFAULT 'open',
-		resolved_by  TEXT,
-		resolved_at  INTEGER
-	)`,
-	`CREATE TABLE IF NOT EXISTS audit_log (
-		id          TEXT PRIMARY KEY,
-		at          INTEGER NOT NULL,
-		actor_id    TEXT NOT NULL,
-		action      TEXT NOT NULL,
-		target      TEXT,
-		detail_json TEXT
-	)`,
-	`CREATE INDEX IF NOT EXISTS idx_members_grade ON members(grade)`,
-	`CREATE INDEX IF NOT EXISTS idx_members_status ON members(status)`,
-	`CREATE INDEX IF NOT EXISTS idx_pending_state ON pending_actions(state)`,
-	`CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)`,
+export type Migration = {
+	version: number;
+	statements: string[];
+};
+
+export const MIGRATIONS: Migration[] = [
+	{
+		version: 1,
+		statements: [
+			// v0 の members は個人情報を直接持っていた。未リリースなので作り直す。
+			'DROP TABLE IF EXISTS members',
+			`CREATE TABLE members (
+				discord_id     TEXT PRIMARY KEY,
+				display_name   TEXT NOT NULL,
+				status         TEXT NOT NULL DEFAULT 'pending',
+				enrolled_year  INTEGER,
+				grade_override INTEGER,
+				joined_at      INTEGER,
+				approved_at    INTEGER,
+				left_at        INTEGER,
+				consent_at     INTEGER,
+				source         TEXT,
+				updated_at     INTEGER NOT NULL
+			)`,
+			`CREATE TABLE member_profile_fields (
+				discord_id TEXT NOT NULL,
+				field_key  TEXT NOT NULL,
+				value      TEXT,
+				updated_at INTEGER NOT NULL,
+				PRIMARY KEY (discord_id, field_key),
+				FOREIGN KEY (discord_id) REFERENCES members(discord_id) ON DELETE CASCADE
+			)`,
+			`CREATE TABLE member_year_records (
+				discord_id  TEXT NOT NULL,
+				fiscal_year INTEGER NOT NULL,
+				grade       INTEGER,
+				status      TEXT NOT NULL,
+				note        TEXT,
+				recorded_at INTEGER NOT NULL,
+				PRIMARY KEY (discord_id, fiscal_year)
+			)`,
+			`CREATE TABLE guild_settings (
+				key        TEXT PRIMARY KEY,
+				value      TEXT NOT NULL,
+				updated_at INTEGER NOT NULL
+			)`,
+			`CREATE TABLE IF NOT EXISTS pending_actions (
+				id           TEXT PRIMARY KEY,
+				action_id    TEXT NOT NULL,
+				input_json   TEXT NOT NULL,
+				summary      TEXT NOT NULL,
+				requested_by TEXT NOT NULL,
+				requested_at INTEGER NOT NULL,
+				expires_at   INTEGER NOT NULL,
+				state        TEXT NOT NULL DEFAULT 'open',
+				resolved_by  TEXT,
+				resolved_at  INTEGER
+			)`,
+			`CREATE TABLE IF NOT EXISTS audit_log (
+				id          TEXT PRIMARY KEY,
+				at          INTEGER NOT NULL,
+				actor_id    TEXT NOT NULL,
+				action      TEXT NOT NULL,
+				target      TEXT,
+				detail_json TEXT
+			)`,
+			'CREATE INDEX idx_members_status ON members(status)',
+			'CREATE INDEX idx_members_enrolled_year ON members(enrolled_year)',
+			'CREATE INDEX idx_profile_key ON member_profile_fields(field_key)',
+			'CREATE INDEX idx_year_records_year ON member_year_records(fiscal_year)',
+			'CREATE INDEX IF NOT EXISTS idx_pending_state ON pending_actions(state)',
+			'CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)',
+		],
+	},
 ];

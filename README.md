@@ -29,6 +29,10 @@ apps/worker/
 │   ├── routes/interactions.ts#   署名検証 → defer → 編集
 │   ├── actions/              #   操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
 │   ├── agent/                #   台帳 Durable Object（1ギルド1インスタンス）
+│   │   ├── schema.ts         #     バージョン付きマイグレーション
+│   │   ├── ledger.ts         #     台帳・個人情報・設定・年度履歴のクエリ
+│   │   ├── grade.ts          #     学年の導出（JST 4月始まり）と上書き
+│   │   └── role-sync.ts      #     ロールと台帳のずれ検出
 │   ├── discord/              #   署名検証・Components v2・REST（型は discord-api-types）
 │   └── interactions/         #   interaction → action id、action 実行・承認フロー
 └── scripts/register-commands.ts
@@ -152,6 +156,18 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 `uses:` を足したり消したり依存を上げたりしたら `gh actions-lock` を実行して、workflow と
 `actions.lock` を一緒にコミットする。CI の `lockfile` ジョブが `--verify` で
 「lock と workflow のズレ」と「upstream でタグが動いていないか」を確認する。
+
+## データモデル
+
+- `members` — Discord に紐づく台帳（表示名・状態・入学年度・学年の上書き）。個人情報は持たない
+- `member_profile_fields` — 個人情報。`(discord_id, field_key, value)` の縦持ち
+- `member_year_records` — 年度ごとのスナップショット（`year.snapshot` で記録）
+- `guild_settings` — `fiscal.start_month` / `grade.max` / `grade.role.<n>`
+
+学年は「JST 4月始まりの年度 − 入学年度 + 1」で導出し、`grade_override` があれば優先する。
+詳細は [docs/design.md](docs/design.md) の「データモデル」。
+
+コマンドは `/member whoami|list|register|roles` と `/year snapshot`（管理者のみ）。
 
 ## API と dashboard
 
