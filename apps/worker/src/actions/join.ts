@@ -59,12 +59,9 @@ export const memberApply = defineAction({
 	permission: 'member',
 	response: 'modal',
 	input: z.object({}),
-	async run(ctx) {
-		// すでに部員ならモーダルを出さずに説明する（I/O はここでは増やさない）。
-		const existing = await ctx.ledger.getMember(ctx.actor.id);
-		if (existing?.status === 'active') {
-			return reply(`<@${ctx.actor.id}> はすでに部員として登録されている。変更は管理者に伝えてくれ。`);
-		}
+	async run() {
+		// 3秒以内にモーダルを返す必要があるので、ここでは台帳を引かない（I/O なし）。
+		// すでに部員かどうかは送信時（member.submit）に判定する。
 		return { kind: 'modal', modal: joinModal() };
 	},
 });
