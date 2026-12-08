@@ -62,3 +62,49 @@ td {
 	color: #c0392b;
 	grid-column: 1 / -1;
 }
+
+.bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 1rem;
+}
+
+.bar h1 {
+	margin: 0;
+}
+
+.session {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.9rem;
+}
+
+.session button {
+	font: inherit;
+	padding: 0.2rem 0.6rem;
+	cursor: pointer;
+}
+
+.button {
+	display: inline-block;
+	padding: 0.5rem 1rem;
+	border: 1px solid currentColor;
+	border-radius: 6px;
+	text-decoration: none;
+	color: inherit;
+}
+
+#summary,
+#settings {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 0.2rem 1rem;
+}
+
+#summary dd,
+#settings dd {
+	margin: 0;
+}

@@ -1,8 +1,59 @@
 import { api } from './api';
 import type { MemberView } from '@worker/agent/types';
 
+type Settings = { fiscalStartMonth: number; maxGrade: number; gradeRoleIds: Record<string, string> };
+
+function el<T extends HTMLElement>(selector: string): T | null {
+	return document.querySelector<T>(selector);
+}
+
+function message(text: string): void {
+	const notice = el<HTMLParagraphElement>('#notice');
+	if (!notice) return;
+	notice.textContent = text;
+}
+
+/** URL の `?login=` は /auth/callback からの戻り。理由を日本語で出す。 */
+function loginNotice(): void {
+	const reason = new URLSearchParams(location.search).get('login');
+	const messages: Record<string, string> = {
+		unconfigured: 'Discord ログインの設定（CLIENT_SECRET / SESSION_SECRET）がまだ入っていない。',
+		state: 'ログインの state が一致しなかった。もう一度試してくれ。',
+		forbidden: 'このギルドの管理者ではないため入れない。',
+		error: 'ログインに失敗した。時間を置いてもう一度試してくれ。',
+	};
+	if (reason) message(messages[reason] ?? 'ログインできなかった。');
+}
+
+function showAuth(): void {
+	el<HTMLElement>('#auth-section')?.removeAttribute('hidden');
+	el<HTMLElement>('#app')?.setAttribute('hidden', '');
+}
+
+function showApp(): void {
+	el<HTMLElement>('#auth-section')?.setAttribute('hidden', '');
+	el<HTMLElement>('#app')?.removeAttribute('hidden');
+}
+
+function renderSession(name: string | null): void {
+	const target = el<HTMLDivElement>('#session');
+	if (!target) return;
+	target.textContent = '';
+	if (!name) return;
+	const label = document.createElement('span');
+	label.textContent = name;
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.textContent = 'ログアウト';
+	button.addEventListener('click', async () => {
+		await fetch('/auth/logout', { method: 'POST', credentials: 'include' });
+		location.reload();
+	});
+	target.append(label, button);
+}
+
 function renderSummary(counts: { grade: number | null; count: number }[], pending: number): void {
-	const target = document.querySelector('#summary');
+	const target = el<HTMLDListElement>('#summary');
 	if (!target) return;
 	const total = counts.reduce((sum, row) => sum + row.count, 0);
 	target.innerHTML = '';
@@ -20,13 +71,32 @@ function renderSummary(counts: { grade: number | null; count: number }[], pendin
 	}
 }
 
+function renderSettings(settings: Settings): void {
+	const target = el<HTMLDListElement>('#settings');
+	if (!target) return;
+	target.innerHTML = '';
+	const grades = Object.keys(settings.gradeRoleIds).sort((a, b) => Number(a) - Number(b));
+	const rows: [string, string][] = [
+		['年度開始月', `${settings.fiscalStartMonth}月`],
+		['学年上限', `${settings.maxGrade}年`],
+		['学年ロール', grades.length === 0 ? '未設定（/member grade_role set で設定する）' : grades.map((grade) => `${grade}年`).join(' / ')],
+	];
+	for (const [label, value] of rows) {
+		const dt = document.createElement('dt');
+		dt.textContent = label;
+		const dd = document.createElement('dd');
+		dd.textContent = value;
+		target.append(dt, dd);
+	}
+}
+
 function gradeLabel(member: MemberView): string {
 	if (member.grade === null) return '-';
 	return member.gradeSource === 'override' ? `${member.grade}年（上書き）` : `${member.grade}年`;
 }
 
 function renderMembers(members: MemberView[]): void {
-	const body = document.querySelector('#members tbody');
+	const body = el<HTMLTableSectionElement>('#members tbody');
 	if (!body) return;
 	body.innerHTML = '';
 	for (const member of members) {
@@ -47,7 +117,7 @@ function renderMembers(members: MemberView[]): void {
 }
 
 function showError(error: unknown): void {
-	const target = document.querySelector('#summary');
+	const target = el<HTMLDListElement>('#summary');
 	if (!target) return;
 	target.textContent = '';
 	const dd = document.createElement('dd');
@@ -57,17 +127,27 @@ function showError(error: unknown): void {
 }
 
 async function load(): Promise<void> {
-	try {
-		const [summary, members] = await Promise.all([api.summary.$get(), api.members.$get()]);
-		if (!summary.ok) throw new Error(`summary: ${summary.status} ${summary.statusText}`);
-		if (!members.ok) throw new Error(`members: ${members.status} ${members.statusText}`);
-		const summaryBody = await summary.json();
-		const membersBody = await members.json();
-		renderSummary(summaryBody.counts, summaryBody.pending);
-		renderMembers(membersBody.members);
-	} catch (error) {
-		showError(error);
+	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
+	renderSession(me.authenticated ? (me.user?.name ?? '') : null);
+
+	const [summary, members, settings] = await Promise.all([api.summary.$get(), api.members.$get(), api.settings.$get()]);
+	if (summary.status === 401 || members.status === 401) {
+		showAuth();
+		return;
 	}
+	if (!summary.ok) throw new Error(`summary: ${summary.status} ${summary.statusText}`);
+	if (!members.ok) throw new Error(`members: ${members.status}`);
+	if (!settings.ok) throw new Error(`settings: ${settings.status}`);
+
+	const summaryBody = await summary.json();
+	const membersBody = await members.json();
+	const settingsBody = await settings.json();
+
+	showApp();
+	renderSummary(summaryBody.counts, summaryBody.pending);
+	renderMembers(membersBody.members);
+	renderSettings(settingsBody.settings as Settings);
 }
 
-void load();
+loginNotice();
+void load().catch(showError);

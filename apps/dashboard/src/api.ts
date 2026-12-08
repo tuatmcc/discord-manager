@@ -6,9 +6,10 @@ import type { ApiType } from '@worker/api/router';
  *
  * `ApiType` は worker の `src/api/router.ts` から型だけを import しているので、
  * ルートを変えると dashboard 側が型エラーになる。
+ *
+ * 認証は Discord OAuth のセッション Cookie。同じ origin で配っているので
+ * `credentials: 'include'` だけで乗る。
  */
-const token = import.meta.env.VITE_API_TOKEN;
-
 export const api = hc<ApiType>(import.meta.env.VITE_API_BASE ?? '', {
-	headers: token ? { authorization: `Bearer ${token}` } : {},
+	init: { credentials: 'include' },
 });

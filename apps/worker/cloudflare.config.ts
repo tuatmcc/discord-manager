@@ -33,7 +33,11 @@ export default defineConfig({
 			DISCORD_GUILD_ID: bindings.text('967510601578446941'),
 			DISCORD_PUBLIC_KEY: bindings.secret(),
 			DISCORD_BOT_TOKEN: bindings.secret(),
-			// dashboard の /api を守る仮のトークン（Discord OAuth のセッションに置き換える）
+			// dashboard の Discord OAuth（identify だけ）。未設定なら /auth/login が 503 を返す。
+			DISCORD_CLIENT_SECRET: bindings.secret(),
+			// セッション Cookie の HMAC 鍵。未設定なら OAuth ログインは無効。
+			SESSION_SECRET: bindings.secret(),
+			// スクリプト用の共有トークン（人が使う経路は OAuth セッション）
 			DASHBOARD_TOKEN: bindings.secret(),
 			GUILD_AGENT: bindings.durableObject({
 				worker,

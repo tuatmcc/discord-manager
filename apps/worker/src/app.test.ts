@@ -48,9 +48,10 @@ describe('app', () => {
 		expect(response.status).toBe(200);
 	});
 
-	it('/api はトークン未設定なら 503、不一致なら 401', async () => {
+	it('/api はセッションもトークンも無ければ 401', async () => {
 		const unset = await app.request('/api/members', undefined, {} as Env, executionCtx);
-		expect(unset.status).toBe(503);
+		expect(unset.status).toBe(401);
+		await expect(unset.json()).resolves.toMatchObject({ login: '/auth/login' });
 
 		const mismatch = await app.request(
 			'/api/members',
@@ -59,5 +60,42 @@ describe('app', () => {
 			executionCtx,
 		);
 		expect(mismatch.status).toBe(401);
+	});
+
+	it('セッション Cookie が正しければ /api を通る', async () => {
+		const { signSession } = await import('./auth/session');
+		const token = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 });
+		const env = {
+			SESSION_SECRET: 'test-secret',
+			GUILD_AGENT: {
+				idFromName: (name: string) => name,
+				get: () => ({ listMembers: async () => [], countByGrade: async () => [], listPending: async () => [] }),
+			},
+		} as unknown as Env;
+
+		const response = await app.request('/api/members', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ members: [] });
+	});
+
+	it('/auth/login は設定が無ければ 503 で理由を返す', async () => {
+		const response = await app.request('/auth/login', undefined, {} as Env, executionCtx);
+		expect(response.status).toBe(503);
+		await expect(response.json()).resolves.toMatchObject({ error: 'discord oauth is not configured' });
+	});
+
+	it('/auth/login は設定があれば Discord へリダイレクトする', async () => {
+		const response = await app.request(
+			'https://example.com/auth/login',
+			undefined,
+			{ DISCORD_APPLICATION_ID: 'app', DISCORD_CLIENT_SECRET: 'sec', SESSION_SECRET: 'sess' } as unknown as Env,
+			executionCtx,
+		);
+		expect(response.status).toBe(302);
+		const location = response.headers.get('location') ?? '';
+		expect(location.startsWith('https://discord.com/oauth2/authorize?')).toBe(true);
+		expect(location).toContain('client_id=app');
+		expect(location).toContain('redirect_uri=https%3A%2F%2Fexample.com%2Fauth%2Fcallback');
+		expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=');
 	});
 });

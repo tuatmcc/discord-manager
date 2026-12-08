@@ -8,26 +8,40 @@
 	</head>
 	<body>
 		<main>
-			<h1>discord-manager</h1>
-			<p class="note">雛形。台帳の読み取りのみ（書き込み・Discord ログインは未実装）。</p>
-			<section>
-				<h2>サマリ</h2>
-				<dl id="summary"><dd>loading…</dd></dl>
+			<header class="bar">
+				<h1>discord-manager</h1>
+				<div id="session" class="session"></div>
+			</header>
+			<p id="notice" class="note"></p>
+			<section id="auth-section" hidden>
+				<h2>ログイン</h2>
+				<p class="note">このダッシュボードはギルドの管理者だけが使える。Discord でログインしてくれ。</p>
+				<a class="button" href="/auth/login">Discord でログイン</a>
 			</section>
-			<section>
-				<h2>部員</h2>
-				<table id="members">
-					<thead>
-						<tr>
-							<th>名前</th>
-							<th>学年</th>
-							<th>入学年度</th>
-							<th>状態</th>
-						</tr>
-					</thead>
-					<tbody></tbody>
-				</table>
-			</section>
+			<div id="app" hidden>
+				<section>
+					<h2>サマリ</h2>
+					<dl id="summary"><dd>loading…</dd></dl>
+				</section>
+				<section>
+					<h2>設定</h2>
+					<dl id="settings"><dd>loading…</dd></dl>
+				</section>
+				<section>
+					<h2>部員</h2>
+					<table id="members">
+						<thead>
+							<tr>
+								<th>名前</th>
+								<th>学年</th>
+								<th>入学年度</th>
+								<th>状態</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+				</section>
+			</div>
 		</main>
 		<script type="module" src="/src/main.ts"></script>
 	</body>
