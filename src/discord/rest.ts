@@ -1,0 +1,85 @@
+const API_BASE = 'https://discord.com/api/v10';
+
+export class DiscordApiError extends Error {
+	constructor(
+		readonly status: number,
+		readonly path: string,
+		readonly body: string,
+	) {
+		super(`discord api ${status} ${path}: ${body.slice(0, 500)}`);
+		this.name = 'DiscordApiError';
+	}
+}
+
+type RestOptions = {
+	token: string;
+	fetcher?: typeof fetch;
+	sleep?: (ms: number) => Promise<void>;
+	/** 429 を含めた最大試行回数。 */
+	maxAttempts?: number;
+};
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * 最小限の Discord REST クライアント。
+ *
+ * 注意:
+ * - レート制限の数値は非公開なので、`X-RateLimit-*` ヘッダを読む前提で組む（今は 429 の retry_after だけ見ている）
+ * - ロール付与のようなギルド単位の書き込みは、呼び出し側で直列化する（GuildAgent 経由にする）
+ */
+export class DiscordRest {
+	readonly #token: string;
+	readonly #fetcher: typeof fetch;
+	readonly #sleep: (ms: number) => Promise<void>;
+	readonly #maxAttempts: number;
+
+	constructor(options: RestOptions) {
+		this.#token = options.token;
+		this.#fetcher = options.fetcher ?? fetch;
+		this.#sleep = options.sleep ?? defaultSleep;
+		this.#maxAttempts = options.maxAttempts ?? 3;
+	}
+
+	async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+		for (let attempt = 1; attempt <= this.#maxAttempts; attempt += 1) {
+			const response = await this.#fetcher(`${API_BASE}${path}`, {
+				method,
+				headers: {
+					Authorization: `Bot ${this.#token}`,
+					'Content-Type': 'application/json',
+				},
+				body: body === undefined ? undefined : JSON.stringify(body),
+			});
+
+			if (response.status === 429) {
+				const info = (await response.json().catch(() => ({ retry_after: 1 }))) as { retry_after?: number };
+				await this.#sleep(Math.ceil((info.retry_after ?? 1) * 1000));
+				continue;
+			}
+			if (!response.ok) {
+				throw new DiscordApiError(response.status, path, await response.text());
+			}
+			if (response.status === 204) return undefined as T;
+			return (await response.json()) as T;
+		}
+		throw new DiscordApiError(429, path, 'rate limited');
+	}
+
+	/** deferred した interaction の最初の応答を編集する。 */
+	editOriginalInteractionResponse<T = unknown>(applicationId: string, interactionToken: string, payload: unknown): Promise<T> {
+		return this.request<T>('PATCH', `/webhooks/${applicationId}/${interactionToken}/messages/@original`, payload);
+	}
+
+	addMemberRole(guildId: string, userId: string, roleId: string): Promise<unknown> {
+		return this.request('PUT', `/guilds/${guildId}/members/${userId}/roles/${roleId}`);
+	}
+
+	removeMemberRole(guildId: string, userId: string, roleId: string): Promise<unknown> {
+		return this.request('DELETE', `/guilds/${guildId}/members/${userId}/roles/${roleId}`);
+	}
+
+	getMember<T = unknown>(guildId: string, userId: string): Promise<T> {
+		return this.request<T>('GET', `/guilds/${guildId}/members/${userId}`);
+	}
+}

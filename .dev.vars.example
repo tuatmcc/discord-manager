@@ -1,0 +1,4 @@
+# Discord Developer Portal -> General Information -> Public Key
+DISCORD_PUBLIC_KEY=
+# Discord Developer Portal -> Bot -> Token（レート制限を避けるため bot は 1 トークンだけ使う）
+DISCORD_BOT_TOKEN=

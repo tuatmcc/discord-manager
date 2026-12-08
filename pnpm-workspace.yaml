@@ -1,0 +1,7 @@
+# pnpm 11 は build script の許可をここで管理する
+packages:
+  - .
+
+allowBuilds:
+  esbuild: true
+  workerd: true

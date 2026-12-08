@@ -1,0 +1,122 @@
+import { getAction } from '../actions/registry';
+import type { Actor, Reply } from '../actions/types';
+import type { GuildAgentApi } from '../agent/api';
+import type { PendingAction } from '../agent/types';
+import { ButtonStyle, actionRow, container, text, textButton, truncate } from '../discord/components';
+import type { DiscordRest } from '../discord/rest';
+import type { Env } from '../env';
+import { encodeComponentId, type ResolvedInteraction } from './resolve';
+
+const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type DispatchArgs = {
+	env: Env;
+	guildId: string;
+	actor: Actor;
+	resolved: ResolvedInteraction;
+	ledger: GuildAgentApi;
+	rest: DiscordRest;
+};
+
+function notice(body: string): Reply {
+	return { kind: 'reply', components: [container([text(truncate(body))])] };
+}
+
+function pendingView(pending: PendingAction): Reply {
+	const body = ['**承認待ち**', pending.summary, `action: \`${pending.actionId}\``, `申請者: <@${pending.requestedBy}>`].join('\n');
+	const buttons = actionRow([
+		textButton(encodeComponentId('pending.approve', pending.id), '承認', ButtonStyle.Success),
+		textButton(encodeComponentId('pending.deny', pending.id), '却下', ButtonStyle.Danger),
+	]);
+	return { kind: 'reply', components: [container([text(truncate(body)), buttons])] };
+}
+
+async function runActionById(
+	args: DispatchArgs,
+	actionId: string,
+	rawInput: Record<string, unknown>,
+	approval: { approvedBy: string } | null,
+): Promise<Reply> {
+	const action = getAction(actionId);
+	if (!action) return notice(`action \`${actionId}\` は登録されていない。`);
+
+	if (action.permission === 'admin' && !args.actor.isAdmin) {
+		return notice('この操作には管理者権限が要る。');
+	}
+
+	const parsed = action.input.safeParse(rawInput);
+	if (!parsed.success) {
+		return notice(
+			`入力が不正。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
+		);
+	}
+
+	const result = await action.run(
+		{
+			env: args.env,
+			guildId: args.guildId,
+			actor: args.actor,
+			ledger: args.ledger,
+			rest: args.rest,
+			approval,
+		},
+		parsed.data,
+	);
+
+	if (result.kind === 'pending') {
+		const pending = await args.ledger.createPending({
+			actionId: action.id,
+			input: rawInput,
+			summary: result.summary,
+			requestedBy: args.actor.id,
+			ttlMs: PENDING_TTL_MS,
+		});
+		return pendingView(pending);
+	}
+	return result;
+}
+
+async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
+	if (!args.actor.isAdmin) return notice('この操作には管理者権限が要る。');
+
+	const pending = await args.ledger.getPending(pendingId);
+	if (!pending) return notice('対象の申請が見つからない。');
+	if (pending.state !== 'open') return notice(`この申請はすでに \`${pending.state}\` になっている。`);
+	if (pending.expiresAt < Date.now()) {
+		await args.ledger.resolvePending(pendingId, 'expired', args.actor.id);
+		return notice('この申請は期限切れ。');
+	}
+
+	if (verb === 'deny') {
+		await args.ledger.resolvePending(pendingId, 'denied', args.actor.id);
+		await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
+		return notice('却下した。');
+	}
+
+	await args.ledger.resolvePending(pendingId, 'approved', args.actor.id);
+	await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
+	return runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
+}
+
+/** interaction を action に解決して実行する。ここが操作層の入口。 */
+export async function dispatch(args: DispatchArgs): Promise<Reply> {
+	const { resolved } = args;
+
+	try {
+		if (resolved.kind === 'pending') {
+			return await handlePending(args, resolved.verb, resolved.pendingId);
+		}
+
+		const reply = await runActionById(args, resolved.actionId, resolved.input, null);
+		await args.ledger.recordAudit({
+			actorId: args.actor.id,
+			action: resolved.actionId,
+			detail: { input: resolved.input },
+		});
+		return reply;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('dispatch failed', { actionId: resolved.kind === 'action' ? resolved.actionId : resolved.verb, message });
+		return notice(`処理に失敗した。\n\`${message}\``);
+	}
+}

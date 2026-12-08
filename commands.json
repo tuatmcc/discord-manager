@@ -1,0 +1,10 @@
+[
+	{
+		"name": "member",
+		"description": "部員情報",
+		"options": [
+			{ "type": 1, "name": "whoami", "description": "自分の登録情報を表示する" },
+			{ "type": 1, "name": "list", "description": "部員一覧を表示する（管理者のみ）" }
+		]
+	}
+]
