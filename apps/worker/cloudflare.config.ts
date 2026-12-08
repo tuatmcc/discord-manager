@@ -29,8 +29,8 @@ export default defineConfig({
 	worker: {
 		...worker,
 		env: {
-			DISCORD_APPLICATION_ID: bindings.text('000000000000000000'),
-			DISCORD_GUILD_ID: bindings.text('000000000000000000'),
+			DISCORD_APPLICATION_ID: bindings.text('1579856792328999015'),
+			DISCORD_GUILD_ID: bindings.text('967510601578446941'),
 			DISCORD_PUBLIC_KEY: bindings.secret(),
 			DISCORD_BOT_TOKEN: bindings.secret(),
 			// dashboard の /api を守る仮のトークン（Discord OAuth のセッションに置き換える）
