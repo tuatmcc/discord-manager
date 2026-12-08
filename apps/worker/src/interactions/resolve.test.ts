@@ -9,7 +9,11 @@ const base = {
 	token: 't',
 	version: 1,
 	guild_id: 'g',
-	member: { user: { id: 'u', username: 'okazu', discriminator: '0', avatar: null, global_name: 'OKAZU' }, roles: [], permissions: '0' },
+	member: {
+		user: { id: 'u', username: 'okazu', discriminator: '0', avatar: null, global_name: 'OKAZU' },
+		roles: [],
+		permissions: '0',
+	},
 	app_permissions: '0',
 	locale: 'ja',
 	entitlements: [],
@@ -17,6 +21,7 @@ const base = {
 	attachment_size_limit: 26214400,
 } as const;
 
+/** 実際に Discord が送ってくる形（data.options[0].options に値が入る）をそのまま再現する。 */
 function command(name: string, options?: unknown[]): APIApplicationCommandInteraction {
 	return {
 		...base,
@@ -44,29 +49,85 @@ function modal(customId: string): APIModalSubmitInteraction {
 }
 
 describe('resolveInteraction', () => {
-	it('サブコマンドを action id に変換する', () => {
-		const resolved = resolveInteraction(command('member', [{ type: 1, name: 'whoami', options: [] }]));
-		expect(resolved).toEqual({ kind: 'action', actionId: 'member.whoami', input: {} });
+	it('サブコマンドの options（1段深い）から値を読む', () => {
+		// /member register user:@x display_name:OKAZU enrolled_year:2024 full_name:岡図 activate:true
+		const resolved = resolveInteraction(
+			command('member', [
+				{
+					type: 1,
+					name: 'register',
+					options: [
+						{ type: 6, name: 'user', value: '111111111111111111' },
+						{ type: 3, name: 'display_name', value: 'OKAZU' },
+						{ type: 4, name: 'enrolled_year', value: 2024 },
+						{ type: 3, name: 'full_name', value: '岡図' },
+						{ type: 5, name: 'activate', value: true },
+					],
+				},
+			]),
+		);
+		expect(resolved).toEqual({
+			kind: 'action',
+			actionId: 'member.register',
+			input: {
+				user: '111111111111111111',
+				display_name: 'OKAZU',
+				enrolled_year: 2024,
+				full_name: '岡図',
+				activate: true,
+			},
+		});
 	});
 
-	it('オプション値を input に平坦化する', () => {
-		const resolved = resolveInteraction(command('member', [{ type: 1, name: 'list', options: [{ type: 4, name: 'grade', value: 2 }] }]));
-		expect(resolved).toEqual({ kind: 'action', actionId: 'member.list', input: { grade: 2 } });
+	it('サブコマンドグループはさらに1段深い（data.options[0].options[0].options）', () => {
+		const resolved = resolveInteraction(
+			command('member', [
+				{
+					type: 2,
+					name: 'admin',
+					options: [
+						{
+							type: 1,
+							name: 'register',
+							options: [{ type: 6, name: 'user', value: '222222222222222222' }],
+						},
+					],
+				},
+			]),
+		);
+		expect(resolved).toEqual({
+			kind: 'action',
+			actionId: 'member.admin.register',
+			input: { user: '222222222222222222' },
+		});
 	});
 
-	it('サブコマンドがない場合はコマンド名がそのまま action id', () => {
-		const resolved = resolveInteraction(command('member'));
-		expect(resolved).toEqual({ kind: 'action', actionId: 'member', input: {} });
+	it('オプション無しのサブコマンドは input が空', () => {
+		expect(resolveInteraction(command('member', [{ type: 1, name: 'whoami', options: [] }]))).toEqual({
+			kind: 'action',
+			actionId: 'member.whoami',
+			input: {},
+		});
+	});
+
+	it('サブコマンドが無ければコマンド名がそのまま action id', () => {
+		expect(resolveInteraction(command('member'))).toEqual({ kind: 'action', actionId: 'member', input: {} });
 	});
 
 	it('承認ボタンを pending に解決する', () => {
-		const resolved = resolveInteraction(component(encodeComponentId('pending.approve', 'pa_123')));
-		expect(resolved).toEqual({ kind: 'pending', verb: 'approve', pendingId: 'pa_123' });
+		expect(resolveInteraction(component(encodeComponentId('pending.approve', 'pa_123')))).toEqual({
+			kind: 'pending',
+			verb: 'approve',
+			pendingId: 'pa_123',
+		});
 	});
 
 	it('モーダル送信も同じ規則で解決する', () => {
-		const resolved = resolveInteraction(modal(encodeComponentId('member.register', 'pa_1')));
-		expect(resolved).toEqual({ kind: 'action', actionId: 'member.register', input: { id: 'pa_1' } });
+		expect(resolveInteraction(modal(encodeComponentId('member.register', 'pa_1')))).toEqual({
+			kind: 'action',
+			actionId: 'member.register',
+			input: { id: 'pa_1' },
+		});
 	});
 
 	it('未知の custom_id は落とす', () => {

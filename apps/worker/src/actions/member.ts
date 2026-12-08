@@ -66,22 +66,23 @@ export const memberRegister = defineAction({
 	permission: 'admin',
 	input: z.object({
 		user: snowflake,
-		displayName: z.string().min(1).max(100),
-		enrolledYear: z.coerce.number().int().min(2000).max(2100).optional(),
+		display_name: z.string().min(1).max(100),
+		// コマンドのオプション名（Discord は小文字のみ許可）に合わせる
+		enrolled_year: z.coerce.number().int().min(2000).max(2100).optional(),
 		grade: z.coerce.number().int().min(1).max(10).optional(),
-		fullName: z.string().min(1).max(100).optional(),
-		studentId: z.string().min(1).max(50).optional(),
+		full_name: z.string().min(1).max(100).optional(),
+		student_id: z.string().min(1).max(50).optional(),
 		activate: z.boolean().optional(),
 	}),
 	async run(ctx, input) {
 		const profile: Record<string, string> = {};
-		if (input.fullName !== undefined) profile.full_name = input.fullName;
-		if (input.studentId !== undefined) profile.student_id = input.studentId;
+		if (input.full_name !== undefined) profile.full_name = input.full_name;
+		if (input.student_id !== undefined) profile.student_id = input.student_id;
 
 		const member = await ctx.ledger.upsertMember({
 			discordId: input.user,
-			displayName: input.displayName,
-			enrolledYear: input.enrolledYear ?? null,
+			displayName: input.display_name,
+			enrolledYear: input.enrolled_year ?? null,
 			gradeOverride: input.grade ?? undefined,
 			status: input.activate ? 'active' : undefined,
 			consentAt: Object.keys(profile).length > 0 ? Date.now() : null,

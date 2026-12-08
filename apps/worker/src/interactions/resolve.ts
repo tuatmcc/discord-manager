@@ -24,10 +24,37 @@ export function encodeComponentId(actionId: string, arg: string): string {
 	return `${COMPONENT_ID_PREFIX}:${actionId}:${arg}`;
 }
 
-type SubCommandOption = APIApplicationCommandInteractionDataSubcommandOption | APIApplicationCommandInteractionDataSubcommandGroupOption;
+type SubCommandGroupOption = APIApplicationCommandInteractionDataSubcommandGroupOption;
+type SubCommandOption = APIApplicationCommandInteractionDataSubcommandOption;
+type SubCommandOptionWithChildren = SubCommandOption | SubCommandGroupOption;
 
-function isSubCommand(option: APIApplicationCommandInteractionDataOption): option is SubCommandOption {
+function isSubCommand(option: APIApplicationCommandInteractionDataOption): option is SubCommandOptionWithChildren {
 	return option.type === ApplicationCommandOptionType.Subcommand || option.type === ApplicationCommandOptionType.SubcommandGroup;
+}
+
+/**
+ * `data.options` からサブコマンドを取り出す。
+ *
+ * Discord の形は `data.options[0].options`（サブコマンド）、
+ * サブコマンドグループなら `data.options[0].options[0].options` ともう1段深い。
+ * 実際の値は必ず「サブコマンドの options」に入っているので、そこまで降りてから読む。
+ */
+function findSubcommand(
+	options: APIApplicationCommandInteractionDataOption[] | undefined,
+): { groupName?: string; sub: SubCommandOption } | undefined {
+	for (const option of options ?? []) {
+		if (option.type === ApplicationCommandOptionType.SubcommandGroup) {
+			const sub = (option.options ?? []).find(
+				(candidate): candidate is SubCommandOption => candidate.type === ApplicationCommandOptionType.Subcommand,
+			);
+			if (sub) return { groupName: option.name, sub };
+			continue;
+		}
+		if (option.type === ApplicationCommandOptionType.Subcommand) {
+			return { sub: option };
+		}
+	}
+	return undefined;
 }
 
 function flattenOptions(options: APIApplicationCommandInteractionDataOption[] | undefined): Record<string, unknown> {
@@ -44,9 +71,10 @@ export function resolveInteraction(interaction: SupportedInteraction): ResolvedI
 		const { name } = interaction.data;
 		// options は chat input にしか無い。user/message コマンドは name だけで解決する。
 		const options = 'options' in interaction.data ? interaction.data.options : undefined;
-		const sub = (options ?? []).find((option) => option.type === ApplicationCommandOptionType.Subcommand);
-		if (sub) {
-			return { kind: 'action', actionId: `${name}.${sub.name}`, input: flattenOptions(sub.options) };
+		const found = findSubcommand(options);
+		if (found) {
+			const actionId = found.groupName ? `${name}.${found.groupName}.${found.sub.name}` : `${name}.${found.sub.name}`;
+			return { kind: 'action', actionId, input: flattenOptions(found.sub.options) };
 		}
 		return { kind: 'action', actionId: name, input: flattenOptions(options) };
 	}
