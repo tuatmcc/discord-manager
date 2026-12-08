@@ -1,6 +1,11 @@
 # AGENTS.md
 
 - コミットの前には `pnpm fmt` と `pnpm lint`（と `pnpm typecheck` と `pnpm test`）をしてネ☆
+- CLI は `wrangler` ではなく `cf`。設定は `cloudflare.config.ts`（`wrangler.jsonc` は無い）。
+  `wrangler` は cf のバンドラとして devDependency に残っているだけで、直接叩かない。
+- `Env` は `cloudflare.config.ts` から生成される（`pnpm types` → `.cloudflare/types/index.d.ts`）。
+  手書きの binding 型を足さない。型が無いと言われたら `pnpm types` を先に走らせる。
+- Discord API の型は `discord-api-types` から取る。自前で interface を書かない。
 - 操作は `src/actions/` に集約する。スラッシュコマンド・ボタン・MCP・LLM ツールから同じ action を呼ぶこと。
 - `src/agent/` には決定論的な処理だけを置く。LLM 呼び出しや自然言語の解釈を混ぜない。
 - 台帳の真実の源は Durable Object の SQLite。D1 を足すなら読み取り専用ミラーにする。

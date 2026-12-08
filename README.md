@@ -1,15 +1,17 @@
 # discord-manager
 
 部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。
+CLI は `cf`（Cloudflare CLI）。プロジェクト設定は `cloudflare.config.ts`。
 
 設計と落とし穴は [docs/design.md](docs/design.md)。
 
 ## 構成
 
 ```
+cloudflare.config.ts          # Worker / bindings / exports（Env 型はここから推論される）
+commands.json                 # スラッシュコマンド定義（action id と対応）
 src/
 ├── index.ts                  # Worker entry（/discord/interactions, /health）
-├── env.ts
 ├── actions/                  # 操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
 │   ├── registry.ts           #   defineAction / getAction
 │   ├── member.ts             #   member.whoami / member.list
@@ -19,11 +21,11 @@ src/
 │   ├── api.ts                #   操作層から見た呼び出し面
 │   ├── schema.ts
 │   └── client.ts
-├── discord/                  # Discord まわり
+├── discord/                  # Discord まわり（型は discord-api-types）
 │   ├── verify.ts             #   Ed25519 署名検証
-│   ├── protocol.ts           #   interaction の型・flag・defer 応答
+│   ├── protocol.ts           #   interaction の読み取り・defer 応答
 │   ├── components.ts         #   Components v2 ビルダー（40個/4000字/5ボタンの制約つき）
-│   └── rest.ts               #   REST クライアント（429 対応）
+│   └── rest.ts               #   REST クライアント（Routes で URL を組み立てる）
 ├── interactions/
 │   ├── resolve.ts            #   interaction → action id
 │   ├── dispatch.ts           #   action 実行・承認フロー
@@ -35,16 +37,16 @@ src/
 
 ```sh
 direnv allow          # flake.nix の devShell（node 24 + pnpm）
-pnpm install
+pnpm install          # postinstall で型（.cloudflare/types）も生成される
 cp .dev.vars.example .dev.vars   # DISCORD_PUBLIC_KEY / DISCORD_BOT_TOKEN を埋める
-pnpm dev
+pnpm dev              # cf dev
 ```
 
-`wrangler.jsonc` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
+`cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
 ### Discord 側
 
-1. Developer Portal でアプリを作り、Public Key と Bot Token を `.dev.vars` に入れる
+1. Developer Portal でアプリを作り、Public Key と Bot Token を用意する
 2. Interactions Endpoint URL に `https://<worker>/discord/interactions` を設定
 3. スラッシュコマンドを登録する
 
@@ -53,17 +55,36 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 ```
 
 コマンドの定義は [commands.json](commands.json)。action id はコマンド名 + サブコマンド名
-（`/member whoami` → `member.whoami`）で対応する。
+（`/member whoami` → `member.whoami`）で対応する。この対応は `src/commands.test.ts` が検証する。
+
+### secrets
+
+ローカルは `.dev.vars`（`cf dev` が読む）。本番は `cf` で登録する。
+
+```sh
+cf workers secrets update DISCORD_PUBLIC_KEY --worker discord-manager --type secret_text
+cf workers secrets update DISCORD_BOT_TOKEN --worker discord-manager --type secret_text
+```
 
 ## スクリプト
 
-| command                  | 内容           |
-| ------------------------ | -------------- |
-| `pnpm dev`               | ローカル起動   |
-| `pnpm test`              | vitest         |
-| `pnpm typecheck`         | tsc --noEmit   |
-| `pnpm fmt` / `pnpm lint` | oxfmt / oxlint |
-| `pnpm deploy`            | デプロイ       |
+| command                  | 内容                                                          |
+| ------------------------ | ------------------------------------------------------------- |
+| `pnpm dev`               | `cf dev`（ローカル起動。`.dev.vars` を読む）                  |
+| `pnpm build`             | `cf build`（Build Output を `.cloudflare/output/v1/` に書く） |
+| `pnpm deploy`            | `cf deploy`                                                   |
+| `pnpm deploy:dry-run`    | ビルドと検証だけしてアップロードしない                        |
+| `pnpm types`             | `cf workers types`（`Env` と runtime 型を生成）               |
+| `pnpm test`              | vitest                                                        |
+| `pnpm typecheck`         | `tsc`（src と cloudflare.config.ts / scripts を別設定で）     |
+| `pnpm fmt` / `pnpm lint` | oxfmt / oxlint                                                |
+| `pnpm register:commands` | スラッシュコマンド登録                                        |
+
+補足:
+
+- `wrangler` は **cf のビルド（バンドラ）としてだけ** devDependency に残している。CLI としては使わない。
+- `Env` 型は `cloudflare.config.ts` の `env` から推論される（`cf workers types`）。手書きの型定義は無い。
+  そのため `pnpm typecheck` の前に型生成が要る（`postinstall` で自動、CI も install 直後に生成される）。
 
 ## 操作を足す
 
@@ -83,6 +104,12 @@ export const memberRegister = defineAction({
 
 即時実行せず人間の承認を挟みたいときは `{ kind: 'pending', summary }` を返す。
 台帳に申請が積まれ、承認/却下ボタンつきのメッセージが返る。
+
+## CI / デプロイ
+
+- `.github/workflows/ci.yml`: fmt / lint / typecheck / test / build
+- `.github/workflows/deploy.yml`: PR では build と `cf deploy --prebuilt --dry-run`、main への push で `cf deploy --prebuilt`
+- リポジトリ secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する
 
 ## まだ無いもの
 

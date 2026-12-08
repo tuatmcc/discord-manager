@@ -1,3 +1,10 @@
+import { Routes } from 'discord-api-types/v10';
+import type {
+	APIGuildMember,
+	RESTPatchAPIWebhookWithTokenMessageJSONBody,
+	RESTPatchAPIWebhookWithTokenMessageResult,
+} from 'discord-api-types/v10';
+
 const API_BASE = 'https://discord.com/api/v10';
 
 export class DiscordApiError extends Error {
@@ -24,7 +31,6 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 /**
  * 最小限の Discord REST クライアント。
  *
- * 注意:
  * - レート制限の数値は非公開なので、`X-RateLimit-*` ヘッダを読む前提で組む（今は 429 の retry_after だけ見ている）
  * - ロール付与のようなギルド単位の書き込みは、呼び出し側で直列化する（GuildAgent 経由にする）
  */
@@ -67,19 +73,23 @@ export class DiscordRest {
 	}
 
 	/** deferred した interaction の最初の応答を編集する。 */
-	editOriginalInteractionResponse<T = unknown>(applicationId: string, interactionToken: string, payload: unknown): Promise<T> {
-		return this.request<T>('PATCH', `/webhooks/${applicationId}/${interactionToken}/messages/@original`, payload);
+	editOriginalInteractionResponse(
+		applicationId: string,
+		interactionToken: string,
+		payload: RESTPatchAPIWebhookWithTokenMessageJSONBody,
+	): Promise<RESTPatchAPIWebhookWithTokenMessageResult> {
+		return this.request('PATCH', Routes.webhookMessage(applicationId, interactionToken, '@original'), payload);
 	}
 
-	addMemberRole(guildId: string, userId: string, roleId: string): Promise<unknown> {
-		return this.request('PUT', `/guilds/${guildId}/members/${userId}/roles/${roleId}`);
+	addMemberRole(guildId: string, userId: string, roleId: string): Promise<void> {
+		return this.request('PUT', Routes.guildMemberRole(guildId, userId, roleId));
 	}
 
-	removeMemberRole(guildId: string, userId: string, roleId: string): Promise<unknown> {
-		return this.request('DELETE', `/guilds/${guildId}/members/${userId}/roles/${roleId}`);
+	removeMemberRole(guildId: string, userId: string, roleId: string): Promise<void> {
+		return this.request('DELETE', Routes.guildMemberRole(guildId, userId, roleId));
 	}
 
-	getMember<T = unknown>(guildId: string, userId: string): Promise<T> {
-		return this.request<T>('GET', `/guilds/${guildId}/members/${userId}`);
+	getMember(guildId: string, userId: string): Promise<APIGuildMember> {
+		return this.request('GET', Routes.guildMember(guildId, userId));
 	}
 }

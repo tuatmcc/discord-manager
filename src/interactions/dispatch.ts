@@ -2,9 +2,9 @@ import { getAction } from '../actions/registry';
 import type { Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction } from '../agent/types';
-import { ButtonStyle, actionRow, container, text, textButton, truncate } from '../discord/components';
+import { ButtonStyle } from 'discord-api-types/v10';
+import { actionRow, container, text, textButton, truncate } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import type { Env } from '../env';
 import { encodeComponentId, type ResolvedInteraction } from './resolve';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;

@@ -1,0 +1,36 @@
+import { bindings, defineConfig, defineWorker, exports } from 'cf/config';
+import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
+
+/**
+ * 台帳の Durable Object を自分自身に bind するので、いったん worker 定義を作ってから env で参照する。
+ * こうすると `bindings.durableObject({ worker })` が GuildAgent の型まで推論してくれる。
+ */
+const worker = defineWorker({
+	name: 'discord-manager',
+	compatibilityDate: '2026-09-25',
+	entrypoint,
+	observability: {
+		enabled: true,
+	},
+	exports: {
+		GuildAgent: exports.durableObject({
+			storage: 'sqlite',
+		}),
+	},
+});
+
+export default defineConfig({
+	worker: {
+		...worker,
+		env: {
+			DISCORD_APPLICATION_ID: bindings.text('000000000000000000'),
+			DISCORD_GUILD_ID: bindings.text('000000000000000000'),
+			DISCORD_PUBLIC_KEY: bindings.secret(),
+			DISCORD_BOT_TOKEN: bindings.secret(),
+			GUILD_AGENT: bindings.durableObject({
+				worker,
+				exportName: 'GuildAgent',
+			}),
+		},
+	},
+});

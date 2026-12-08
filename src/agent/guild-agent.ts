@@ -1,5 +1,4 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Env } from '../env';
 import { SCHEMA_STATEMENTS } from './schema';
 import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from './types';
 import { newId } from '../lib/id';

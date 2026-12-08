@@ -1,70 +1,58 @@
-import { z } from 'zod';
+import { InteractionResponseType, InteractionType, MessageFlags } from 'discord-api-types/v10';
+import type {
+	APIApplicationCommandInteraction,
+	APIInteraction,
+	APIInteractionResponseDeferredChannelMessageWithSource,
+	APIInteractionResponseDeferredMessageUpdate,
+	APIInteractionResponsePong,
+	APIMessageComponentInteraction,
+	APIModalSubmitInteraction,
+} from 'discord-api-types/v10';
 
-export const InteractionType = {
-	Ping: 1,
-	ApplicationCommand: 2,
-	MessageComponent: 3,
-	Autocomplete: 4,
-	ModalSubmit: 5,
-} as const;
+/** この bot が扱う interaction。それ以外（autocomplete など）は受け付けない。 */
+export type SupportedInteraction = APIApplicationCommandInteraction | APIMessageComponentInteraction | APIModalSubmitInteraction;
 
-export const InteractionResponseType = {
-	Pong: 1,
-	ChannelMessageWithSource: 4,
-	DeferredChannelMessageWithSource: 5,
-	DeferredUpdateMessage: 6,
-} as const;
+export const PONG: APIInteractionResponsePong = { type: InteractionResponseType.Pong };
 
-export const MessageFlags = {
-	Ephemeral: 1 << 6,
-	/** Components v2。これを付けたメッセージは content / embeds が使えず、後から外せない。 */
-	IsComponentsV2: 1 << 15,
-} as const;
+export function isPing(payload: unknown): boolean {
+	return typeof payload === 'object' && payload !== null && (payload as { type?: unknown }).type === InteractionType.Ping;
+}
 
-export const ApplicationCommandOptionType = {
-	SubCommand: 1,
-	SubCommandGroup: 2,
-	String: 3,
-	Integer: 4,
-	Boolean: 5,
-	User: 6,
-	Channel: 7,
-	Role: 8,
-} as const;
+/**
+ * 署名検証済みの body を interaction として読む。
+ *
+ * 中身は Discord が作ったものなので形は信頼できる。ここで確認するのは
+ * 「interaction として扱うのに必要なフィールドがあるか」だけ。
+ */
+export function readInteraction(payload: unknown): APIInteraction | null {
+	if (typeof payload !== 'object' || payload === null) return null;
+	const record = payload as Record<string, unknown>;
+	if (typeof record.id !== 'string') return null;
+	if (typeof record.application_id !== 'string') return null;
+	if (typeof record.token !== 'string') return null;
+	if (typeof record.type !== 'number') return null;
+	return payload as APIInteraction;
+}
 
-const UserSchema = z.object({
-	id: z.string(),
-	username: z.string(),
-	global_name: z.string().nullish(),
-});
+export function isSupportedInteraction(interaction: APIInteraction): interaction is SupportedInteraction {
+	switch (interaction.type) {
+		case InteractionType.ApplicationCommand:
+		case InteractionType.MessageComponent:
+		case InteractionType.ModalSubmit:
+			return true;
+		default:
+			return false;
+	}
+}
 
-export const InteractionSchema = z.object({
-	id: z.string(),
-	application_id: z.string(),
-	type: z.number().int(),
-	token: z.string(),
-	guild_id: z.string().optional(),
-	channel_id: z.string().optional(),
-	member: z
-		.object({
-			user: UserSchema,
-			permissions: z.string().optional(),
-			roles: z.array(z.string()).default([]),
-		})
-		.optional(),
-	user: UserSchema.optional(),
-	data: z.record(z.string(), z.unknown()).optional(),
-});
-
-export type Interaction = z.infer<typeof InteractionSchema>;
-export type InteractionUser = z.infer<typeof UserSchema>;
-
-/** interaction の種類ごとに、3秒以内に返す ACK。 */
-export function deferredResponseFor(interaction: Interaction): { type: number; data?: unknown } {
+/** 3秒以内に返す ACK。処理本体は interaction token に対する edit で返す。 */
+export function deferredResponseFor(
+	interaction: SupportedInteraction,
+): APIInteractionResponseDeferredChannelMessageWithSource | APIInteractionResponseDeferredMessageUpdate {
 	if (interaction.type === InteractionType.MessageComponent) {
 		// 既存メッセージを後から edit する。ユーザーにはローディングを出さない。
-		return { type: InteractionResponseType.DeferredUpdateMessage };
+		return { type: InteractionResponseType.DeferredMessageUpdate };
 	}
-	// スラッシュコマンド / モーダル送信はとりあえず ephemeral で受ける。
+	// スラッシュコマンド / モーダル送信は ephemeral で受ける。
 	return { type: InteractionResponseType.DeferredChannelMessageWithSource, data: { flags: MessageFlags.Ephemeral } };
 }

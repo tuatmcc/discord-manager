@@ -2,10 +2,10 @@
 	"compilerOptions": {
 		"target": "es2024",
 		"lib": ["es2024"],
-		"module": "es2022",
+		"module": "esnext",
 		"moduleResolution": "Bundler",
 		"resolveJsonModule": true,
-		"types": ["@cloudflare/workers-types"],
+		"allowImportingTsExtensions": true,
 
 		"noEmit": true,
 		"isolatedModules": true,
@@ -17,5 +17,5 @@
 		"exactOptionalPropertyTypes": false,
 		"skipLibCheck": true
 	},
-	"include": ["src/**/*.ts"]
+	"include": [".cloudflare/types/index.d.ts", "cloudflare.config.ts", "src/**/*.ts"]
 }

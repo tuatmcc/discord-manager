@@ -1,5 +1,4 @@
 node_modules/
-.wrangler/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
@@ -7,3 +6,8 @@ node_modules/
 .tool-versions
 *.tsbuildinfo
 coverage/
+.wrangler/
+.cloudflare/
+.env
+.env.*
+!.env.example

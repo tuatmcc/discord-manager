@@ -1,4 +1,10 @@
-import { ApplicationCommandOptionType, InteractionType, type Interaction } from '../discord/protocol';
+import { ApplicationCommandOptionType, InteractionType } from 'discord-api-types/v10';
+import type {
+	APIApplicationCommandInteractionDataOption,
+	APIApplicationCommandInteractionDataSubcommandGroupOption,
+	APIApplicationCommandInteractionDataSubcommandOption,
+} from 'discord-api-types/v10';
+import type { SupportedInteraction } from '../discord/protocol';
 
 /** ボタン等の custom_id は `act:<actionId>:<arg>`。パラメータ本体は台帳側に持たせる。 */
 export const COMPONENT_ID_PREFIX = 'act';
@@ -18,40 +24,35 @@ export function encodeComponentId(actionId: string, arg: string): string {
 	return `${COMPONENT_ID_PREFIX}:${actionId}:${arg}`;
 }
 
-type RawOption = { type?: number; name?: string; value?: unknown; options?: RawOption[] };
+type SubCommandOption = APIApplicationCommandInteractionDataSubcommandOption | APIApplicationCommandInteractionDataSubcommandGroupOption;
 
-function flattenOptions(options: RawOption[] | undefined): Record<string, unknown> {
+function isSubCommand(option: APIApplicationCommandInteractionDataOption): option is SubCommandOption {
+	return option.type === ApplicationCommandOptionType.Subcommand || option.type === ApplicationCommandOptionType.SubcommandGroup;
+}
+
+function flattenOptions(options: APIApplicationCommandInteractionDataOption[] | undefined): Record<string, unknown> {
 	const input: Record<string, unknown> = {};
 	for (const option of options ?? []) {
-		if (!option.name) continue;
-		if (option.type === ApplicationCommandOptionType.SubCommand || option.type === ApplicationCommandOptionType.SubCommandGroup) {
-			continue;
-		}
+		if (isSubCommand(option)) continue;
 		input[option.name] = option.value;
 	}
 	return input;
 }
 
-function findSubCommand(options: RawOption[] | undefined): RawOption | undefined {
-	return (options ?? []).find((option) => option.type === ApplicationCommandOptionType.SubCommand);
-}
-
-export function resolveInteraction(interaction: Interaction): ResolvedInteraction {
-	const data = interaction.data;
-
+export function resolveInteraction(interaction: SupportedInteraction): ResolvedInteraction {
 	if (interaction.type === InteractionType.ApplicationCommand) {
-		const name = typeof data?.name === 'string' ? data.name : undefined;
-		if (!name) throw new InteractionResolutionError('command name がない');
-		const sub = findSubCommand(data?.options as RawOption[] | undefined);
-		if (sub?.name) {
+		const { name } = interaction.data;
+		// options は chat input にしか無い。user/message コマンドは name だけで解決する。
+		const options = 'options' in interaction.data ? interaction.data.options : undefined;
+		const sub = (options ?? []).find((option) => option.type === ApplicationCommandOptionType.Subcommand);
+		if (sub) {
 			return { kind: 'action', actionId: `${name}.${sub.name}`, input: flattenOptions(sub.options) };
 		}
-		return { kind: 'action', actionId: name, input: flattenOptions(data?.options as RawOption[] | undefined) };
+		return { kind: 'action', actionId: name, input: flattenOptions(options) };
 	}
 
 	if (interaction.type === InteractionType.MessageComponent || interaction.type === InteractionType.ModalSubmit) {
-		const customId = typeof data?.custom_id === 'string' ? data.custom_id : undefined;
-		if (!customId) throw new InteractionResolutionError('custom_id がない');
+		const customId = interaction.data.custom_id;
 		const [prefix, actionId, arg] = customId.split(':');
 		if (prefix !== COMPONENT_ID_PREFIX || !actionId) {
 			throw new InteractionResolutionError(`未知の custom_id: ${customId}`);
@@ -63,5 +64,6 @@ export function resolveInteraction(interaction: Interaction): ResolvedInteractio
 		return { kind: 'action', actionId, input: arg ? { id: arg } : {} };
 	}
 
-	throw new InteractionResolutionError(`未対応の interaction type: ${interaction.type}`);
+	// 型の上では到達しないが、実行時に想定外の形が来たらここで落とす。
+	throw new InteractionResolutionError('未対応の interaction');
 }

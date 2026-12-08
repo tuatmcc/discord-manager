@@ -1,4 +1,3 @@
-import type { Env } from '../env';
 import type { GuildAgent } from './guild-agent';
 import type { GuildAgentApi } from './api';
 

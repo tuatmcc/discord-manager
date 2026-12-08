@@ -8,6 +8,8 @@
  */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { Routes } from 'discord-api-types/v10';
+import type { RESTPutAPIApplicationGuildCommandsJSONBody, RESTPutAPIApplicationGuildCommandsResult } from 'discord-api-types/v10';
 
 const applicationId = process.env.DISCORD_APPLICATION_ID;
 const guildId = process.env.DISCORD_GUILD_ID;
@@ -19,9 +21,9 @@ if (!applicationId || !guildId || !token) {
 }
 
 const manifestPath = fileURLToPath(new URL('../commands.json', import.meta.url));
-const commands = JSON.parse(await readFile(manifestPath, 'utf8'));
+const commands = JSON.parse(await readFile(manifestPath, 'utf8')) as RESTPutAPIApplicationGuildCommandsJSONBody;
 
-const response = await fetch(`https://discord.com/api/v10/applications/${applicationId}/guilds/${guildId}/commands`, {
+const response = await fetch(`https://discord.com/api/v10${Routes.applicationGuildCommands(applicationId, guildId)}`, {
 	method: 'PUT',
 	headers: {
 		Authorization: `Bot ${token}`,
@@ -35,5 +37,5 @@ if (!response.ok) {
 	process.exit(1);
 }
 
-const registered = await response.json();
+const registered = (await response.json()) as RESTPutAPIApplicationGuildCommandsResult;
 console.log(`${registered.length} 件のコマンドを登録した`);

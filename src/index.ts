@@ -1,4 +1,3 @@
-import type { Env } from './env';
 import { handleInteractionRequest } from './interactions/handle';
 
 export { GuildAgent } from './agent/guild-agent';

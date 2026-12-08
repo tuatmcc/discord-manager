@@ -18,12 +18,13 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 
 ## このリポジトリで先に作ったもの
 
+- `cloudflare.config.ts` — Worker / bindings / exports の定義。`Env` 型もここから推論される
 - `src/actions/` — 操作層。`defineAction` で登録し、zod で入力検証、`permission` で権限、実行は `dispatch` 経由
 - `src/agent/guild-agent.ts` — 台帳 Durable Object。1ギルド1インスタンス（`idFromName('guild:'+guildId)`）
   - `members` / `pending_actions` / `audit_log` の3テーブル
   - 決定論的な処理だけを置く。LLM を挟む処理はここに入れない
 - `src/interactions/` — 署名検証 → 3秒以内の defer → 台帳/操作層 → `@original` の edit
-- `src/discord/` — REST クライアント、Components v2 ビルダー、interaction の型
+- `src/discord/` — REST クライアント、Components v2 ビルダー、interaction の読み取り（型は discord-api-types）
 
 ## 確認した仕様（要点）
 

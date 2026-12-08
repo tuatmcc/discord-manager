@@ -1,8 +1,7 @@
 import type { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
-import type { Component } from '../discord/components';
+import type { APIMessageTopLevelComponent } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
-import type { Env } from '../env';
 
 export type Actor = {
 	id: string;
@@ -23,7 +22,7 @@ export type ActionContext = {
 };
 
 /** 操作の結果。描画は dispatcher が行う。 */
-export type Reply = { kind: 'reply'; components: Component[] };
+export type Reply = { kind: 'reply'; components: APIMessageTopLevelComponent[] };
 
 /** 即時実行せず、人間の承認を挟みたいとき。 */
 export type PendingRequest = { kind: 'pending'; summary: string };

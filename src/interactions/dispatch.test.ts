@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
 import type { AuditEntry, Member, NewMember, PendingAction, PendingState } from '../agent/types';
 import type { DiscordRest } from '../discord/rest';
-import type { Env } from '../env';
 import { defineAction } from '../actions/registry';
 import type { Actor } from '../actions/types';
 import { dispatch } from './dispatch';
