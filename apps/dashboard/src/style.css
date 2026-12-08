@@ -108,3 +108,27 @@ td {
 #settings dd {
 	margin: 0;
 }
+
+#pending td {
+	vertical-align: top;
+	padding: 0.4rem 0.6rem;
+}
+
+#pending .summary-text {
+	white-space: pre-wrap;
+}
+
+#pending .actions {
+	white-space: nowrap;
+}
+
+#pending button {
+	font: inherit;
+	padding: 0.2rem 0.7rem;
+	cursor: pointer;
+	margin-right: 0.3rem;
+}
+
+#pending .approve {
+	font-weight: 600;
+}

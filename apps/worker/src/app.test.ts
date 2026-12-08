@@ -78,6 +78,39 @@ describe('app', () => {
 		await expect(response.json()).resolves.toEqual({ members: [] });
 	});
 
+	it('承認 API はセッションが無ければ 401', async () => {
+		const response = await app.request('/api/pending/pa_1/approve', { method: 'POST' }, {} as Env, executionCtx);
+		expect(response.status).toBe(401);
+	});
+
+	it('承認 API はセッションがあれば dispatch を通る（対象が無ければ通知）', async () => {
+		const { signSession } = await import('./auth/session');
+		const token = await signSession('test-secret', { userId: 'admin', name: 'admin', exp: Date.now() + 60_000 });
+		const env = {
+			SESSION_SECRET: 'test-secret',
+			DISCORD_BOT_TOKEN: 'dummy',
+			DISCORD_GUILD_ID: 'g',
+			GUILD_AGENT: {
+				idFromName: (name: string) => name,
+				get: () => ({
+					getPending: async () => null,
+					recordAudit: async () => {},
+				}),
+			},
+		} as unknown as Env;
+
+		const response = await app.request(
+			'/api/pending/pa_missing/approve',
+			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { ok: boolean; message: string };
+		expect(body.ok).toBe(true);
+		expect(body.message).toContain('見つからない');
+	});
+
 	it('/auth/login は設定が無ければ 503 で理由を返す', async () => {
 		const response = await app.request('/auth/login', undefined, {} as Env, executionCtx);
 		expect(response.status).toBe(503);

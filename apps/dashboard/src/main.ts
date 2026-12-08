@@ -2,6 +2,7 @@ import { api } from './api';
 import type { MemberView } from '@worker/agent/types';
 
 type Settings = { fiscalStartMonth: number; maxGrade: number; gradeRoleIds: Record<string, string> };
+type PendingAction = { id: string; actionId: string; summary: string; requestedBy: string; expiresAt: number };
 
 function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
@@ -90,6 +91,51 @@ function renderSettings(settings: Settings): void {
 	}
 }
 
+async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
+	const response = await fetch(`/api/pending/${id}/${verb}`, { method: 'POST', credentials: 'include' });
+	const body = (await response.json()) as { ok?: boolean; message?: string };
+	message(body.message ?? (response.ok ? '処理した。' : `失敗した（${response.status}）`));
+	await load();
+}
+
+function renderPending(pending: PendingAction[]): void {
+	const body = el<HTMLTableSectionElement>('#pending tbody');
+	if (!body) return;
+	body.innerHTML = '';
+	if (pending.length === 0) {
+		const tr = document.createElement('tr');
+		const td = document.createElement('td');
+		td.colSpan = 2;
+		td.textContent = '承認待ちは無い。';
+		tr.append(td);
+		body.append(tr);
+		return;
+	}
+	for (const item of pending) {
+		const tr = document.createElement('tr');
+		const summary = document.createElement('td');
+		summary.textContent = item.summary;
+		summary.className = 'summary-text';
+		const actions = document.createElement('td');
+		actions.className = 'actions';
+
+		for (const verb of ['approve', 'deny'] as const) {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.textContent = verb === 'approve' ? '承認' : '却下';
+			button.className = verb === 'approve' ? 'approve' : 'deny';
+			button.addEventListener('click', () => {
+				button.disabled = true;
+				void resolvePending(item.id, verb).catch(showError);
+			});
+			actions.append(button);
+		}
+
+		tr.append(summary, actions);
+		body.append(tr);
+	}
+}
+
 function gradeLabel(member: MemberView): string {
 	if (member.grade === null) return '-';
 	return member.gradeSource === 'override' ? `${member.grade}年（上書き）` : `${member.grade}年`;
@@ -130,7 +176,12 @@ async function load(): Promise<void> {
 	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
 	renderSession(me.authenticated ? (me.user?.name ?? '') : null);
 
-	const [summary, members, settings] = await Promise.all([api.summary.$get(), api.members.$get(), api.settings.$get()]);
+	const [summary, members, settings, pending] = await Promise.all([
+		api.summary.$get(),
+		api.members.$get(),
+		api.settings.$get(),
+		api.pending.$get(),
+	]);
 	if (summary.status === 401 || members.status === 401) {
 		showAuth();
 		return;
@@ -138,15 +189,18 @@ async function load(): Promise<void> {
 	if (!summary.ok) throw new Error(`summary: ${summary.status} ${summary.statusText}`);
 	if (!members.ok) throw new Error(`members: ${members.status}`);
 	if (!settings.ok) throw new Error(`settings: ${settings.status}`);
+	if (!pending.ok) throw new Error(`pending: ${pending.status}`);
 
 	const summaryBody = await summary.json();
 	const membersBody = await members.json();
 	const settingsBody = await settings.json();
+	const pendingBody = await pending.json();
 
 	showApp();
 	renderSummary(summaryBody.counts, summaryBody.pending);
 	renderMembers(membersBody.members);
 	renderSettings(settingsBody.settings as Settings);
+	renderPending(pendingBody.pending as PendingAction[]);
 }
 
 loginNotice();

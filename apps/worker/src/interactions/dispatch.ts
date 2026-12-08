@@ -6,7 +6,7 @@ import type { Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction } from '../agent/types';
 import { ButtonStyle } from 'discord-api-types/v10';
-import { actionRow, container, text, textButton, truncate } from '../discord/components';
+import { actionRow, container, plainText, text, textButton, truncate } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { encodeComponentId, type ResolvedInteraction } from './resolve';
 
@@ -100,6 +100,21 @@ async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendi
 	await args.ledger.resolvePending(pendingId, 'approved', args.actor.id);
 	await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
 	return runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
+}
+
+/**
+ * 承認・却下を API（dashboard）から行うための入口。
+ *
+ * 表示は Components v2 ではなく素のテキストで返す。Discord に何も送らないので、
+ * dashboard から承認してもギルドに通知は飛ばない。
+ */
+export async function resolvePendingForApi(
+	args: DispatchArgs,
+	verb: 'approve' | 'deny',
+	pendingId: string,
+): Promise<{ ok: boolean; message: string }> {
+	const reply = await handlePending(args, verb, pendingId);
+	return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
 }
 
 /** interaction を action に解決して実行する。ここが操作層の入口。 */
