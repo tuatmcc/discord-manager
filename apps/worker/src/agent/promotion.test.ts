@@ -47,18 +47,14 @@ describe('DM のボタン', () => {
 		}
 	});
 
-	it('学部4 は留年・卒業も並べる（5個で1行）', () => {
-		expect(promotionOptions(4).map((option) => option.label)).toEqual([
-			'合ってる',
-			'学部4年のまま（留年）',
-			'卒業してOB・OG',
-			'違う',
-			'退部する',
-		]);
+	it('学部4 は 卒業してOB・OG / 留年してもう1年 / 違う（退部は出さない）', () => {
+		expect(promotionOptions(4).map((option) => option.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
+		expect(promotionOptions(4).some((option) => option.choice === 'leave')).toBe(false);
 	});
 
-	it('修士2 は留年・卒業を提示する（合ってるは出さない）', () => {
-		expect(promotionOptions(6).map((option) => option.label)).toEqual(['修士2年のまま（留年）', '卒業してOB・OG', '違う', '退部する']);
+	it('修士2 も同じ3つ（合ってる・退部は出さない）', () => {
+		expect(promotionOptions(6).map((option) => option.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
+		expect(promotionOptions(6).some((option) => option.choice === 'leave')).toBe(false);
 	});
 
 	it('OB/OG・学年不明は選択肢が無い', () => {
@@ -67,9 +63,8 @@ describe('DM のボタン', () => {
 	});
 
 	it('退部は danger、進級・卒業は primary', () => {
-		const options = promotionOptions(3);
-		expect(options.find((option) => option.choice === 'leave')?.style).toBe('danger');
-		expect(options.find((option) => option.choice === 'confirm')?.style).toBe('primary');
+		expect(promotionOptions(3).find((option) => option.choice === 'leave')?.style).toBe('danger');
+		expect(promotionOptions(3).find((option) => option.choice === 'confirm')?.style).toBe('primary');
 		expect(promotionOptions(4).find((option) => option.choice === 'graduate')?.style).toBe('primary');
 	});
 });
@@ -103,9 +98,14 @@ describe('提示どおりの回答', () => {
 	});
 
 	it('退部は学年を変えずに status を落とす', () => {
-		for (const grade of [1, 4, 6]) {
+		for (const grade of [1, 2, 3, 5]) {
 			expect(promotionOutcome(grade, 'leave')).toEqual({ grade, status: 'left', note: '退部' });
 		}
+	});
+
+	it('学部4・修士2 は退部を受け付けない（抜けるときは /member leave）', () => {
+		expect(promotionOutcome(4, 'leave')).toBeNull();
+		expect(promotionOutcome(6, 'leave')).toBeNull();
 	});
 
 	it('その他の選択は台帳に反映しない（管理者の承認待ち）', () => {
@@ -142,15 +142,15 @@ describe('DM の文面', () => {
 		expect(promotionPrompt(5)).toContain('来年度は 修士2年 になります');
 	});
 
-	it('学部4 は進学を既定にしつつ留年・卒業も案内する', () => {
+	it('学部4 は卒業か留年の2択を提示し、進学は「違う」から案内する', () => {
 		const body = promotionPrompt(4);
-		expect(body).toContain('来年度は 修士1年（大学院に進学）になります');
-		expect(body).toContain('「学部4年のまま（留年）」か「卒業してOB・OG」');
+		expect(body).toContain('「卒業してOB・OG」か「留年してもう1年」のどちらかです');
+		expect(body).toContain('大学院に進学する場合は「違う」から 修士1年 を選んでくれ。');
 	});
 
-	it('修士2 は留年か卒業を提示する', () => {
+	it('修士2 は卒業か留年の2択を提示する', () => {
 		const body = promotionPrompt(6);
-		expect(body).toContain('来年度は 修士2年のまま（留年）か、卒業して OB・OG です');
+		expect(body).toContain('「卒業してOB・OG」か「留年してもう1年」のどちらかです。合ってますか？');
 	});
 
 	it('リマインドは未回答であることを添える', () => {

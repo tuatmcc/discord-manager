@@ -40,24 +40,21 @@ export type PromotionOption = {
  * DM のボタン。
  *
  * - 学部1〜3・修士1: 合ってる / 違う / 退部する
- * - 学部4: 合ってる（修士1）/ 学部4年のまま（留年）/ 卒業してOB・OG / 違う / 退部する
- * - 修士2: 修士2年のまま（留年）/ 卒業してOB・OG / 違う / 退部する
+ * - 学部4・修士2: 卒業してOB・OG / 留年してもう1年 / 違う（退部は出さない。OB/OG になる学年なので）
  */
 export function promotionOptions(grade: number): PromotionOption[] {
 	if (!isPromotionTarget(grade)) return [];
+	const graduating = grade === 4 || grade === 6;
 	const options: PromotionOption[] = [];
-	if (nextPromotionGrade(grade) !== null) options.push({ choice: 'confirm', label: '合ってる', style: 'primary' });
 
-	if (grade === 4) {
-		options.push({ choice: 'stay', label: '学部4年のまま（留年）', style: 'secondary' });
+	if (!graduating) options.push({ choice: 'confirm', label: '合ってる', style: 'primary' });
+	if (graduating) {
 		options.push({ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' });
-	} else if (grade === 6) {
-		options.push({ choice: 'stay', label: '修士2年のまま（留年）', style: 'secondary' });
-		options.push({ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' });
+		options.push({ choice: 'stay', label: '留年してもう1年', style: 'secondary' });
 	}
 
 	options.push({ choice: 'correct', label: '違う', style: 'secondary' });
-	options.push({ choice: 'leave', label: '退部する', style: 'danger' });
+	if (!graduating) options.push({ choice: 'leave', label: '退部する', style: 'danger' });
 	return options;
 }
 
@@ -99,6 +96,8 @@ export function promotionOutcome(grade: number, choice: PromotionChoice): Promot
 			if (grade !== 4 && grade !== 6) return null;
 			return { grade: OB_OG_GRADE, status: 'active', note: '卒業' };
 		case 'leave':
+			// OB/OG になる学年（学部4・修士2）は退部を出していない。抜けるときは管理者が /member leave。
+			if (grade === 4 || grade === 6) return null;
 			return { grade, status: 'left', note: '退部' };
 		default:
 			return null;
@@ -116,17 +115,17 @@ export function formatJst(ms: number): string {
 
 /**
  * DM の本文。来年度の学年をこちらで計算して提示し、正しいかを聞く。
- * 学部4は進学を既定にしつつ留年・卒業も並べ、修士2は次が無いので留年・卒業を提示する。
+ * 学部4・修士2 は OB/OG になる学年なので「卒業」か「留年してもう1年」の2択を提示する。
  */
 export function promotionPrompt(grade: number, options: { reminder?: boolean } = {}): string {
 	const next = nextPromotionGrade(grade);
 	const lines: string[] = [];
-	if (next === null) {
-		lines.push(`来年度は ${gradeLabel(grade)}のまま（留年）か、卒業して OB・OG です。合ってますか？`);
+	if (grade === 6) {
+		lines.push('来年度は「卒業してOB・OG」か「留年してもう1年」のどちらかです。合ってますか？');
 	} else if (grade === 4) {
-		lines.push(`来年度は ${gradeLabel(next)}（大学院に進学）になります。合ってますか？`);
-		lines.push('進学しない場合は「学部4年のまま（留年）」か「卒業してOB・OG」を選んでくれ。');
-	} else {
+		lines.push('来年度は「卒業してOB・OG」か「留年してもう1年」のどちらかです。');
+		lines.push('大学院に進学する場合は「違う」から 修士1年 を選んでくれ。');
+	} else if (next !== null) {
 		lines.push(`来年度は ${gradeLabel(next)} になります。合ってますか？`);
 	}
 	if (options.reminder) lines.push('まだ回答が無い。期限を過ぎると据え置きになる。');
