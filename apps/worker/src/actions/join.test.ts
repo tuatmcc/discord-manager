@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ComponentType } from 'discord-api-types/v10';
-import type { APILabelComponent, APIStringSelectComponent } from 'discord-api-types/v10';
+import type { APIGuildMember, APILabelComponent, APIStringSelectComponent } from 'discord-api-types/v10';
 import type { GuildAgentApi } from '../agent/api';
 import type { MemberView } from '../agent/types';
 import type { DiscordRest } from '../discord/rest';
@@ -35,19 +35,46 @@ function activeMember(discordId: string): MemberView {
 	};
 }
 
-function context(options: { isAdmin?: boolean; existing?: MemberView | null; claimed?: boolean } = {}) {
+function guildMember(
+	userId: string,
+	options: { nick?: string | null; globalName?: string | null; username?: string } = {},
+): APIGuildMember {
+	return {
+		user: {
+			id: userId,
+			username: options.username ?? 'okazu',
+			global_name: options.globalName ?? null,
+		},
+		nick: options.nick ?? null,
+		roles: [],
+	} as unknown as APIGuildMember;
+}
+
+function context(
+	options: {
+		isAdmin?: boolean;
+		existing?: MemberView | null;
+		claimed?: boolean;
+		discordMember?: APIGuildMember;
+		restFails?: boolean;
+	} = {},
+) {
 	const getMember = vi.fn(async () => options.existing ?? null);
 	const claimModalToken = vi.fn(async () => options.claimed ?? true);
 	const ledger = { getMember, claimModalToken } as unknown as GuildAgentApi;
+	const restGetMember = vi.fn(async (_guildId: string, userId: string) => {
+		if (options.restFails) throw new Error('discord api 500');
+		return options.discordMember ?? guildMember(userId, { nick: 'OKAZU' });
+	});
 	const ctx: ActionContext = {
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: ACTOR, name: 'okazu', isAdmin: options.isAdmin ?? false },
 		ledger,
-		rest: {} as DiscordRest,
+		rest: { getMember: restGetMember } as unknown as DiscordRest,
 		approval: null,
 	};
-	return { ctx, getMember, claimModalToken };
+	return { ctx, getMember, claimModalToken, restGetMember };
 }
 
 function state(overrides: Partial<ApplyModalState> = {}): ApplyModalState {
@@ -56,6 +83,19 @@ function state(overrides: Partial<ApplyModalState> = {}): ApplyModalState {
 
 function payload(value: ApplyModalState): string {
 	return [value.user, value.issuedAt, value.nonce, value.mode === 'proxy' ? 'p' : 's'].join(':');
+}
+
+/** モーダルに載っている入力の custom_id（ActionRow / Label のどちらの形でも拾う）。 */
+function customIds(result: ReturnType<typeof applyModal>): string[] {
+	const ids: string[] = [];
+	for (const component of result.components) {
+		if (component.type === ComponentType.ActionRow) {
+			for (const inner of component.components) ids.push(inner.custom_id);
+		} else if (component.type === ComponentType.Label) {
+			ids.push((component as APILabelComponent).component.custom_id);
+		}
+	}
+	return ids;
 }
 
 function stringSelect(result: ReturnType<typeof applyModal>, customId: string): APIStringSelectComponent | undefined {
@@ -68,23 +108,25 @@ function stringSelect(result: ReturnType<typeof applyModal>, customId: string): 
 }
 
 describe('applyModal', () => {
-	it('本人の申請は同意欄つきで、カスタム ID に対象ユーザーと nonce を載せる', () => {
+	it('本人の申請は同意欄つきで、表示名はフォームで聞かない', () => {
 		const value = state();
 		const result = applyModal(value);
 		expect(result.title).toBe('入部申請');
-		expect(result.components).toHaveLength(5);
+		expect(result.components).toHaveLength(4);
 		expect(result.custom_id.startsWith('act:member.submit:')).toBe(true);
 		expect(result.custom_id.length).toBeLessThanOrEqual(100);
 		expect(parseApplyModalState(payload(value))).toEqual(value);
+		expect(customIds(result)).toEqual(['enrolled_year', 'full_name', 'student_id', 'consent']);
 		expect(stringSelect(result, 'grade')).toBeUndefined();
 	});
 
-	it('管理者の代理申請は register 側の学年 Select つきモーダルにする', () => {
+	it('管理者の代理申請は学年 Select つきで、表示名はフォームで聞かない', () => {
 		const value = state({ user: TARGET, mode: 'proxy' });
 		const result = applyModal(value);
 		expect(result.title).toBe('部員を登録');
-		expect(result.components).toHaveLength(5);
+		expect(result.components).toHaveLength(4);
 		expect(parseApplyModalState(payload(value))).toEqual(value);
+		expect(customIds(result)).toEqual(['enrolled_year', 'grade', 'full_name', 'student_id']);
 
 		const grade = stringSelect(result, 'grade');
 		expect(grade?.options).toHaveLength(10);
@@ -101,12 +143,13 @@ describe('applyModal', () => {
 });
 
 describe('member.apply', () => {
-	it('台帳を読まずに本人の申請モーダルを返す（3秒予算）', async () => {
-		const { ctx, getMember, claimModalToken } = context();
+	it('台帳も Discord も読まずに本人の申請モーダルを返す（3秒予算）', async () => {
+		const { ctx, getMember, claimModalToken, restGetMember } = context();
 		const reply = await memberApply.run(ctx, {});
 		expect(reply.kind).toBe('modal');
 		expect(getMember).not.toHaveBeenCalled();
 		expect(claimModalToken).not.toHaveBeenCalled();
+		expect(restGetMember).not.toHaveBeenCalled();
 		if (reply.kind !== 'modal') throw new Error('modal を期待した');
 		const parsed = parseApplyModalState(reply.modal.custom_id.split(':').slice(2).join(':'));
 		expect(parsed).toMatchObject({ user: ACTOR, mode: 'self' });
@@ -137,14 +180,12 @@ describe('member.submit', () => {
 	it('任意項目の空欄は未入力として扱う', () => {
 		const parsed = memberSubmit.input.parse({
 			id: payload(state()),
-			display_name: ' OKAZU ',
 			enrolled_year: '',
 			grade: '',
 			full_name: '',
 			student_id: '',
 			consent: ' はい ',
 		});
-		expect(parsed.display_name).toBe('OKAZU');
 		expect(parsed.enrolled_year).toBeUndefined();
 		expect(parsed.grade).toBeUndefined();
 		expect(parsed.full_name).toBeUndefined();
@@ -152,11 +193,12 @@ describe('member.submit', () => {
 		expect(parsed.consent).toBe('はい');
 	});
 
-	it('本人の申請は承認待ちを積み、nonce を消費する', async () => {
-		const { ctx, claimModalToken } = context();
+	it('本人の申請は承認待ちを積み、表示名は Discord のニックネームから取る', async () => {
+		const { ctx, claimModalToken, restGetMember } = context({
+			discordMember: guildMember(ACTOR, { nick: 'OKAZU', globalName: 'おかず' }),
+		});
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state()),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 			full_name: '岡図 太郎',
 			student_id: '1234567',
@@ -174,12 +216,33 @@ describe('member.submit', () => {
 			activate: true,
 		});
 		expect(result.summary).toContain(`入部申請: <@${ACTOR}>`);
+		expect(result.summary).toContain('表示名: OKAZU');
+		expect(restGetMember).toHaveBeenCalledWith('g', ACTOR);
 		expect(claimModalToken).toHaveBeenCalledWith('ma_test', APPLY_MODAL_TTL_MS);
+	});
+
+	it('ニックネームが無ければグローバル表示名 → ユーザー名の順で使う', async () => {
+		const named = context({ discordMember: guildMember(ACTOR, { globalName: 'おかず' }) });
+		const globalName = await memberSubmit.run(named.ctx, { id: payload(state()), enrolled_year: 2024, consent: 'はい' });
+		if (globalName.kind !== 'pending') throw new Error('pending を期待した');
+		expect(globalName.input).toMatchObject({ display_name: 'おかず' });
+
+		const unnamed = context({ discordMember: guildMember(ACTOR, {}) });
+		const username = await memberSubmit.run(unnamed.ctx, { id: payload(state()), enrolled_year: 2024, consent: 'はい' });
+		if (username.kind !== 'pending') throw new Error('pending を期待した');
+		expect(username.input).toMatchObject({ display_name: 'okazu' });
+	});
+
+	it('Discord から表示名を引けなくても、本人の申請は実行者名で積む', async () => {
+		const { ctx } = context({ restFails: true });
+		const result = await memberSubmit.run(ctx, { id: payload(state()), enrolled_year: 2024, consent: 'はい' });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		expect(result.input).toMatchObject({ user: ACTOR, display_name: 'okazu' });
 	});
 
 	it('同意が無い本人申請は積まない', async () => {
 		const { ctx, claimModalToken } = context();
-		const result = await memberSubmit.run(ctx, { id: payload(state()), display_name: 'OKAZU', enrolled_year: 2024 });
+		const result = await memberSubmit.run(ctx, { id: payload(state()), enrolled_year: 2024 });
 		expect(result.kind).toBe('reply');
 		expect(replyText(result)).toContain('同意が必要');
 		expect(claimModalToken).not.toHaveBeenCalled();
@@ -187,7 +250,7 @@ describe('member.submit', () => {
 
 	it('本人申請で入学年度が無いと積まない', async () => {
 		const { ctx, claimModalToken } = context();
-		const result = await memberSubmit.run(ctx, { id: payload(state()), display_name: 'OKAZU', consent: 'はい' });
+		const result = await memberSubmit.run(ctx, { id: payload(state()), consent: 'はい' });
 		expect(result.kind).toBe('reply');
 		expect(replyText(result)).toContain('入学年度');
 		expect(claimModalToken).not.toHaveBeenCalled();
@@ -198,7 +261,6 @@ describe('member.submit', () => {
 		const value = state({ issuedAt: Date.now() - APPLY_MODAL_TTL_MS - 1 });
 		const result = await memberSubmit.run(ctx, {
 			id: payload(value),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 			consent: 'はい',
 		});
@@ -210,7 +272,6 @@ describe('member.submit', () => {
 		const { ctx, claimModalToken } = context({ claimed: false });
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state()),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 			consent: 'はい',
 		});
@@ -222,7 +283,6 @@ describe('member.submit', () => {
 		const { ctx, claimModalToken } = context({ existing: activeMember(ACTOR) });
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state()),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 			consent: 'はい',
 		});
@@ -230,11 +290,13 @@ describe('member.submit', () => {
 		expect(claimModalToken).not.toHaveBeenCalled();
 	});
 
-	it('管理者の代理申請は対象ユーザーで承認待ちを積む', async () => {
-		const { ctx, claimModalToken } = context({ isAdmin: true });
+	it('管理者の代理申請は対象ユーザーの表示名で承認待ちを積む', async () => {
+		const { ctx, claimModalToken, restGetMember } = context({
+			isAdmin: true,
+			discordMember: guildMember(TARGET, { nick: 'OKAZU' }),
+		});
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state({ user: TARGET, mode: 'proxy' })),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 			grade: 3,
 		});
@@ -243,14 +305,21 @@ describe('member.submit', () => {
 		expect(result.input).toMatchObject({ user: TARGET, display_name: 'OKAZU', enrolled_year: 2024, grade: 3, activate: true });
 		expect(result.summary).toContain(`入部申請: <@${TARGET}>`);
 		expect(result.summary).toContain(`代理申請: <@${ACTOR}>`);
+		expect(restGetMember).toHaveBeenCalledWith('g', TARGET);
 		expect(claimModalToken).toHaveBeenCalledWith('ma_test', APPLY_MODAL_TTL_MS);
+	});
+
+	it('代理申請で対象の表示名を引けなければ積まない', async () => {
+		const { ctx, claimModalToken } = context({ isAdmin: true, restFails: true });
+		const result = await memberSubmit.run(ctx, { id: payload(state({ user: TARGET, mode: 'proxy' })), enrolled_year: 2024 });
+		expect(replyText(result)).toContain('表示名');
+		expect(claimModalToken).not.toHaveBeenCalled();
 	});
 
 	it('代理申請でも既存部員なら更新申請として積める', async () => {
 		const { ctx } = context({ isAdmin: true, existing: activeMember(TARGET) });
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state({ user: TARGET, mode: 'proxy' })),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 		});
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
@@ -261,7 +330,6 @@ describe('member.submit', () => {
 		const { ctx, claimModalToken } = context({ isAdmin: false });
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state({ user: TARGET, mode: 'proxy' })),
-			display_name: 'OKAZU',
 			enrolled_year: 2024,
 		});
 		expect(replyText(result)).toContain('管理者権限');

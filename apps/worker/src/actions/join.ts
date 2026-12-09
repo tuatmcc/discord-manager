@@ -17,7 +17,7 @@ import {
 import { encodeComponentId } from '../interactions/resolve';
 import { newId } from '../lib/id';
 import { REGISTER_EXECUTE_ACTION_ID } from './member';
-import type { Reply } from './types';
+import type { ActionContext, Reply } from './types';
 
 /**
  * 入部フロー。
@@ -29,6 +29,9 @@ import type { Reply } from './types';
  * 管理者は `user` オプションで対象を指定できる。その場合も申請を作るところまでで、
  * 登録の確定は承認を経由する。モーダルは register 側にあった nonce / TTL の仕組みを
  * 引き継ぎ、同じフォームの二重送信を台帳（DO）で弾く。
+ *
+ * 表示名（ハンドルネーム）はフォームでは聞かない。Discord のアカウント名
+ * （サーバーニックネームがあればそれ）を提出時に引いて台帳に載せる。
  */
 
 const APPLY_SUBMIT_ACTION_ID = 'member.submit';
@@ -78,17 +81,9 @@ const GRADE_OPTIONS = Array.from({ length: 10 }, (_, index) => {
 	return { label: `${grade}年`, value: String(grade) };
 });
 
-/** 本人の入部申請。個人情報の同意をモーダルで取る。 */
+/** 本人の入部申請。表示名は Discord から取るので、個人情報の同意だけモーダルで取る。 */
 export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
 	return modal(encodeApplyModalCustomId(state), '入部申請', [
-		modalRow(
-			modalTextInput({
-				customId: 'display_name',
-				label: 'ハンドルネーム（部内での表示名）',
-				required: true,
-				maxLength: 100,
-			}),
-		),
 		modalRow(
 			modalTextInput({
 				customId: 'enrolled_year',
@@ -116,7 +111,6 @@ export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
 /** 管理者による代理申請。register 側のモーダル（学年の上書きつき）を引き継ぐ。 */
 export function proxyApplyModal(state: ApplyModalState): ReturnType<typeof modal> {
 	return modal(encodeApplyModalCustomId(state), '部員を登録', [
-		modalLabel('ハンドルネーム（部内での表示名）', modalTextInput({ customId: 'display_name', required: true, maxLength: 100 })),
 		modalLabel('入学年度（西暦4桁・任意）', modalTextInput({ customId: 'enrolled_year', placeholder: '2026', minLength: 4, maxLength: 4 })),
 		modalLabel(
 			'学年（任意・上書き）',
@@ -167,7 +161,6 @@ export const memberApply = defineAction({
 
 const applySubmitInput = z.object({
 	id: z.string().min(1),
-	display_name: z.string().trim().min(1).max(100),
 	// 本人の申請では必須、代理申請では任意（register 側の挙動を残す）
 	enrolled_year: optionalYear,
 	grade: optionalGrade,
@@ -179,6 +172,24 @@ const applySubmitInput = z.object({
 function consented(value: string | undefined): boolean {
 	if (value === undefined) return false;
 	return ['はい', 'yes', 'true', '同意'].includes(value.toLowerCase());
+}
+
+/** 台帳に載せる表示名の上限（`member.register.execute` の入力と同じ）。 */
+const DISPLAY_NAME_MAX = 100;
+
+/**
+ * Discord の表示名を引く。サーバーニックネーム → グローバル表示名 → ユーザー名の順。
+ * 引けなければ null（呼び出し側がフォールバックやエラーを決める）。
+ */
+async function discordDisplayName(ctx: ActionContext, userId: string): Promise<string | null> {
+	try {
+		const member = await ctx.rest.getMember(ctx.guildId, userId);
+		const name = (member.nick ?? member.user.global_name ?? member.user.username).trim();
+		return name === '' ? null : name.slice(0, DISPLAY_NAME_MAX);
+	} catch (error) {
+		console.error('failed to resolve display name from discord', { userId, error: String(error) });
+		return null;
+	}
 }
 
 export const memberSubmit = defineAction({
@@ -220,6 +231,14 @@ export const memberSubmit = defineAction({
 			return reply('すでに部員として登録されている。内容の変更は管理者に伝えてくれ。');
 		}
 
+		// 表示名はフォームで聞かない。本人なら interaction の実行者名にフォールバックできる。
+		const displayName = (await discordDisplayName(ctx, state.user)) ?? (state.mode === 'self' ? ctx.actor.name : null);
+		if (displayName === null) {
+			return reply(
+				'対象ユーザーの表示名を Discord から取得できなかった。ギルドに参加しているか確認して、もう一度 `/member apply` からやり直してくれ。',
+			);
+		}
+
 		// register 側から移した二重送信防止。同じフォームの2回目以降はここで止まる。
 		const claimed = await ctx.ledger.claimModalToken(state.nonce, APPLY_MODAL_TTL_MS);
 		if (!claimed) {
@@ -229,7 +248,7 @@ export const memberSubmit = defineAction({
 		const profile = [input.full_name ? '本名' : null, input.student_id ? '学籍番号' : null].filter(Boolean).join(' / ');
 		const summary = [
 			`${existing?.status === 'active' ? '部員情報の更新申請' : '入部申請'}: <@${state.user}>`,
-			`表示名: ${input.display_name}`,
+			`表示名: ${displayName}`,
 			`入学年度: ${input.enrolled_year ?? '未指定'}`,
 			...(input.grade === undefined ? [] : [`学年: ${input.grade}年（上書き）`]),
 			profile ? `個人情報: ${profile}` : '個人情報: なし',
@@ -241,7 +260,7 @@ export const memberSubmit = defineAction({
 			actionId: REGISTER_EXECUTE_ACTION_ID,
 			input: {
 				user: state.user,
-				display_name: input.display_name,
+				display_name: displayName,
 				...(input.enrolled_year === undefined ? {} : { enrolled_year: input.enrolled_year }),
 				...(input.grade === undefined ? {} : { grade: input.grade }),
 				...(input.full_name === undefined ? {} : { full_name: input.full_name }),
