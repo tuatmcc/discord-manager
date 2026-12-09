@@ -1,9 +1,18 @@
 import { api } from './api';
+import { compactTime, formatJst, gradeText, statusText } from './format';
 import type { MemberView } from '@worker/agent/types';
+import type { RoleJobView } from '@worker/agent/role-queue';
 
 type Settings = { fiscalStartMonth: number; gradeRoleIds: Record<string, string> };
 type PendingAction = { id: string; actionId: string; summary: string; requestedBy: string; expiresAt: number };
 type QueueStatus = { queued: number; done: number; failed: number };
+
+const REFRESH_INTERVAL_MS = 30_000;
+const GRADE_CHOICES: (number | null)[] = [1, 2, 3, 4, 5, 6, 10, null];
+const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '完了', failed: '失敗' };
+
+let members: MemberView[] = [];
+let inFlight: Promise<void> | null = null;
 
 function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
@@ -66,22 +75,34 @@ function renderSession(name: string | null): void {
 	target.append(label, button);
 }
 
-function renderSummary(counts: { grade: number | null; count: number }[], pending: number): void {
+function appendRow(target: HTMLDListElement, label: string, value: string, className?: string): void {
+	const dt = document.createElement('dt');
+	dt.textContent = label;
+	const dd = document.createElement('dd');
+	dd.textContent = value;
+	if (className) dd.className = className;
+	target.append(dt, dd);
+}
+
+function appendEmptyRow(body: HTMLTableSectionElement, colSpan: number, text: string): void {
+	const tr = document.createElement('tr');
+	const td = document.createElement('td');
+	td.colSpan = colSpan;
+	td.textContent = text;
+	tr.append(td);
+	body.append(tr);
+}
+
+function renderSummary(all: MemberView[], pendingCount: number): void {
 	const target = el<HTMLDListElement>('#summary');
 	if (!target) return;
-	const total = counts.reduce((sum, row) => sum + row.count, 0);
+	const active = all.filter((member) => member.status === 'active');
 	target.innerHTML = '';
-	const rows: [string, string][] = [
-		['部員', String(total)],
-		['承認待ち', String(pending)],
-		...counts.map((row): [string, string] => [row.grade === null ? '学年未設定' : `${row.grade}年`, String(row.count)]),
-	];
-	for (const [label, value] of rows) {
-		const dt = document.createElement('dt');
-		dt.textContent = label;
-		const dd = document.createElement('dd');
-		dd.textContent = value;
-		target.append(dt, dd);
+	appendRow(target, '在籍', String(active.length));
+	appendRow(target, '承認待ち', String(pendingCount));
+	appendRow(target, '退部', String(all.filter((member) => member.status === 'left').length));
+	for (const grade of GRADE_CHOICES) {
+		appendRow(target, gradeText(grade), String(active.filter((member) => member.grade === grade).length));
 	}
 }
 
@@ -90,24 +111,19 @@ function renderSettings(settings: Settings): void {
 	if (!target) return;
 	target.innerHTML = '';
 	const grades = Object.keys(settings.gradeRoleIds).sort((a, b) => Number(a) - Number(b));
-	const rows: [string, string][] = [
-		['年度開始月', `${settings.fiscalStartMonth}月`],
-		['学年ロール', grades.length === 0 ? '未設定（/member roles set で設定する）' : grades.map((grade) => `${grade}年`).join(' / ')],
-	];
-	for (const [label, value] of rows) {
-		const dt = document.createElement('dt');
-		dt.textContent = label;
-		const dd = document.createElement('dd');
-		dd.textContent = value;
-		target.append(dt, dd);
-	}
+	appendRow(target, '年度開始月', `${settings.fiscalStartMonth}月`);
+	appendRow(
+		target,
+		'学年ロール',
+		grades.length === 0 ? '未設定（/member roles set で設定する）' : grades.map((grade) => gradeText(Number(grade))).join(' / '),
+	);
 }
 
 async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
 	const response = await fetch(`/api/pending/${id}/${verb}`, { method: 'POST', credentials: 'include' });
 	const body = (await response.json()) as { ok?: boolean; message?: string };
 	message(body.message ?? (response.ok ? '処理した。' : `失敗した（${response.status}）`));
-	await load();
+	await refresh();
 }
 
 function renderPending(pending: PendingAction[]): void {
@@ -115,19 +131,17 @@ function renderPending(pending: PendingAction[]): void {
 	if (!body) return;
 	body.innerHTML = '';
 	if (pending.length === 0) {
-		const tr = document.createElement('tr');
-		const td = document.createElement('td');
-		td.colSpan = 2;
-		td.textContent = '承認待ちは無い。';
-		tr.append(td);
-		body.append(tr);
+		appendEmptyRow(body, 3, '承認待ちは無い。');
 		return;
 	}
+	const now = Date.now();
 	for (const item of pending) {
 		const tr = document.createElement('tr');
 		const summary = document.createElement('td');
 		summary.textContent = item.summary;
 		summary.className = 'summary-text';
+		const deadline = document.createElement('td');
+		deadline.textContent = `${formatJst(item.expiresAt)}（${compactTime(item.expiresAt - now)}）`;
 		const actions = document.createElement('td');
 		actions.className = 'actions';
 
@@ -143,23 +157,42 @@ function renderPending(pending: PendingAction[]): void {
 			actions.append(button);
 		}
 
-		tr.append(summary, actions);
+		tr.append(summary, deadline, actions);
 		body.append(tr);
 	}
 }
 
-function gradeLabel(member: MemberView): string {
-	return member.grade === null ? '-' : `${member.grade}年`;
+function memberTimestamp(member: MemberView): string {
+	if (member.approvedAt !== null) return `承認 ${formatJst(member.approvedAt)}`;
+	if (member.joinedAt !== null) return `参加 ${formatJst(member.joinedAt)}`;
+	return '-';
 }
 
-function renderMembers(members: MemberView[]): void {
+function filteredMembers(): MemberView[] {
+	const status = el<HTMLSelectElement>('#member-status')?.value ?? '';
+	const grade = el<HTMLSelectElement>('#member-grade')?.value ?? '';
+	return members.filter((member) => {
+		if (status !== '' && member.status !== status) return false;
+		if (grade === '') return true;
+		if (grade === 'null') return member.grade === null;
+		return member.grade === Number(grade);
+	});
+}
+
+function renderMembers(): void {
 	const body = el<HTMLTableSectionElement>('#members tbody');
 	if (!body) return;
+	const rows = filteredMembers();
+	const count = el<HTMLElement>('#member-count');
+	if (count) count.textContent = `${rows.length} / ${members.length} 人`;
 	body.innerHTML = '';
-	for (const member of members) {
+	if (rows.length === 0) {
+		appendEmptyRow(body, 4, members.length === 0 ? '部員がまだ居ない。' : '条件に合う部員が居ない。');
+		return;
+	}
+	for (const member of rows) {
 		const tr = document.createElement('tr');
-		const values = [member.displayName, gradeLabel(member), member.status];
-		for (const value of values) {
+		for (const value of [member.displayName, gradeText(member.grade), statusText(member.status), memberTimestamp(member)]) {
 			const td = document.createElement('td');
 			td.textContent = value;
 			tr.append(td);
@@ -168,22 +201,41 @@ function renderMembers(members: MemberView[]): void {
 	}
 }
 
-function renderQueue(queue: QueueStatus): void {
+function renderQueue(queue: QueueStatus, jobs: RoleJobView[]): void {
 	const target = el<HTMLDListElement>('#queue');
-	if (!target) return;
-	target.innerHTML = '';
-	const rows: [string, string][] = [
-		['待ち', String(queue.queued)],
-		['完了', String(queue.done)],
-		['失敗', String(queue.failed)],
-	];
-	for (const [label, value] of rows) {
-		const dt = document.createElement('dt');
-		dt.textContent = label;
-		const dd = document.createElement('dd');
-		dd.textContent = value;
-		if (label === '失敗' && queue.failed > 0) dd.className = 'error';
-		target.append(dt, dd);
+	if (target) {
+		target.innerHTML = '';
+		appendRow(target, '待ち', String(queue.queued));
+		appendRow(target, '完了', String(queue.done));
+		appendRow(target, '失敗', String(queue.failed), queue.failed > 0 ? 'error' : undefined);
+	}
+
+	const body = el<HTMLTableSectionElement>('#jobs tbody');
+	if (!body) return;
+	body.innerHTML = '';
+	if (jobs.length === 0) {
+		appendEmptyRow(body, 7, 'キューは空。');
+		return;
+	}
+	const now = Date.now();
+	for (const job of jobs) {
+		const tr = document.createElement('tr');
+		const values = [
+			job.displayName ?? job.discordId,
+			job.op,
+			job.roleId,
+			QUEUE_STATE_LABELS[job.state] ?? job.state,
+			String(job.attempts),
+			job.lastError ?? '-',
+			`${formatJst(job.updatedAt)}（${compactTime(job.updatedAt - now)}）`,
+		];
+		values.forEach((value, index) => {
+			const td = document.createElement('td');
+			td.textContent = value;
+			if (index === 3 && job.state === 'failed') td.className = 'error';
+			tr.append(td);
+		});
+		body.append(tr);
 	}
 }
 
@@ -197,6 +249,31 @@ function showError(error: unknown): void {
 	target.append(dd);
 }
 
+function appendOption(select: HTMLSelectElement, value: string, label: string): void {
+	const option = document.createElement('option');
+	option.value = value;
+	option.textContent = label;
+	select.append(option);
+}
+
+function initFilters(): void {
+	const status = el<HTMLSelectElement>('#member-status');
+	if (status) {
+		appendOption(status, '', 'すべて');
+		appendOption(status, 'pending', statusText('pending'));
+		appendOption(status, 'active', statusText('active'));
+		appendOption(status, 'left', statusText('left'));
+		status.addEventListener('change', renderMembers);
+	}
+
+	const grade = el<HTMLSelectElement>('#member-grade');
+	if (grade) {
+		appendOption(grade, '', 'すべて');
+		for (const value of GRADE_CHOICES) appendOption(grade, value === null ? 'null' : String(value), gradeText(value));
+		grade.addEventListener('change', renderMembers);
+	}
+}
+
 async function load(): Promise<void> {
 	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
 	// 入部フォーム用のセッション（管理者でない人）では dashboard を出さない。
@@ -207,36 +284,53 @@ async function load(): Promise<void> {
 	}
 	renderSession(me.user?.name ?? '');
 
-	const [summary, members, settings, pending, queue] = await Promise.all([
-		api.summary.$get(),
+	const [membersResponse, settingsResponse, pendingResponse, queueResponse] = await Promise.all([
 		api.members.$get(),
 		api.settings.$get(),
 		api.pending.$get(),
 		api['role-queue'].$get(),
 	]);
-	if (summary.status === 401 || members.status === 401) {
+	if (membersResponse.status === 401) {
 		showAuth();
 		return;
 	}
-	if (!summary.ok) throw new Error(`summary: ${summary.status} ${summary.statusText}`);
-	if (!members.ok) throw new Error(`members: ${members.status}`);
-	if (!settings.ok) throw new Error(`settings: ${settings.status}`);
-	if (!pending.ok) throw new Error(`pending: ${pending.status}`);
-	if (!queue.ok) throw new Error(`role-queue: ${queue.status}`);
+	if (!membersResponse.ok) throw new Error(`members: ${membersResponse.status}`);
+	if (!settingsResponse.ok) throw new Error(`settings: ${settingsResponse.status}`);
+	if (!pendingResponse.ok) throw new Error(`pending: ${pendingResponse.status}`);
+	if (!queueResponse.ok) throw new Error(`role-queue: ${queueResponse.status}`);
 
-	const summaryBody = await summary.json();
-	const membersBody = await members.json();
-	const settingsBody = await settings.json();
-	const pendingBody = await pending.json();
-	const queueBody = await queue.json();
+	const membersBody = await membersResponse.json();
+	const settingsBody = await settingsResponse.json();
+	const pendingBody = await pendingResponse.json();
+	const queueBody = await queueResponse.json();
 
+	members = membersBody.members;
 	showApp();
-	renderSummary(summaryBody.counts, summaryBody.pending);
-	renderMembers(membersBody.members);
+	renderSummary(members, pendingBody.pending.length);
+	renderMembers();
 	renderSettings(settingsBody.settings as Settings);
 	renderPending(pendingBody.pending as PendingAction[]);
-	renderQueue(queueBody.queue as QueueStatus);
+	renderQueue(queueBody.queue as QueueStatus, queueBody.jobs as RoleJobView[]);
 }
 
+/** 自動更新と手動更新で同時に走らせない。 */
+function refresh(): Promise<void> {
+	if (inFlight) return inFlight;
+	const button = el<HTMLButtonElement>('#refresh');
+	if (button) button.disabled = true;
+	inFlight = load().finally(() => {
+		inFlight = null;
+		if (button) button.disabled = false;
+	});
+	return inFlight;
+}
+
+initFilters();
+el<HTMLButtonElement>('#refresh')?.addEventListener('click', () => {
+	void refresh().catch(showError);
+});
 loginNotice();
-void load().catch(showError);
+void refresh().catch(showError);
+window.setInterval(() => {
+	void refresh().catch(showError);
+}, REFRESH_INTERVAL_MS);
