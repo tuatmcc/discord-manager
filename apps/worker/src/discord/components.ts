@@ -3,14 +3,18 @@ import type {
 	APIActionRowComponent,
 	APIButtonComponentWithCustomId,
 	APIComponentInContainer,
+	APIComponentInLabel,
 	APIComponentInMessageActionRow,
 	APIContainerComponent,
+	APILabelComponent,
 	APIMessageTopLevelComponent,
 	APIModalInteractionResponseCallbackComponent,
 	APIModalInteractionResponseCallbackData,
-	APITextInputComponent,
+	APISelectMenuOption,
 	APISeparatorComponent,
+	APIStringSelectComponent,
 	APITextDisplayComponent,
+	APITextInputComponent,
 } from 'discord-api-types/v10';
 
 /**
@@ -26,6 +30,10 @@ import type {
 export const MAX_COMPONENTS_PER_MESSAGE = 40;
 export const MAX_TEXT_LENGTH = 4000;
 export const MAX_BUTTONS_PER_ROW = 5;
+export const MAX_MODAL_COMPONENTS = 5;
+export const MAX_MODAL_TITLE_LENGTH = 45;
+export const MAX_LABEL_LENGTH = 45;
+export const MAX_SELECT_OPTIONS = 25;
 
 export type Component = APIMessageTopLevelComponent;
 export type ContainerChild = APIComponentInContainer;
@@ -121,14 +129,15 @@ function assertWithinLimits(components: (Component | ContainerChild)[]): void {
 	walk(components);
 }
 
-/** モーダルの1行（Action Row に Text Input を1つ入れる）。 */
+/** モーダルの1行（Action Row に Text Input を1つ入れる）。既存のモーダルとの互換用。 */
 export function modalRow(input: APITextInputComponent): APIActionRowComponent<APITextInputComponent> {
 	return { type: ComponentType.ActionRow, components: [input] };
 }
 
 export function modalTextInput(params: {
 	customId: string;
-	label: string;
+	/** Label の中で使うときは省略する（Text Input 側の label は非推奨）。 */
+	label?: string;
 	style?: TextInputStyle;
 	required?: boolean;
 	placeholder?: string;
@@ -139,9 +148,9 @@ export function modalTextInput(params: {
 	return {
 		type: ComponentType.TextInput,
 		custom_id: params.customId,
-		label: params.label,
 		style: params.style ?? TextInputStyle.Short,
 		required: params.required ?? false,
+		...(params.label === undefined ? {} : { label: params.label }),
 		...(params.placeholder === undefined ? {} : { placeholder: params.placeholder }),
 		...(params.value === undefined ? {} : { value: params.value }),
 		...(params.minLength === undefined ? {} : { min_length: params.minLength }),
@@ -149,10 +158,54 @@ export function modalTextInput(params: {
 	};
 }
 
+/** モーダルの Label。Text Input だけでなく String Select も包める。 */
+export function modalLabel(label: string, component: APIComponentInLabel, description?: string): APILabelComponent {
+	if (label.length > MAX_LABEL_LENGTH) {
+		throw new Error(`modal label exceeds ${MAX_LABEL_LENGTH} characters`);
+	}
+	return {
+		type: ComponentType.Label,
+		label,
+		...(description === undefined ? {} : { description }),
+		component,
+	};
+}
+
+export function modalStringSelect(params: {
+	customId: string;
+	options: APISelectMenuOption[];
+	required?: boolean;
+	placeholder?: string;
+	minValues?: number;
+	maxValues?: number;
+}): APIStringSelectComponent {
+	if (params.options.length < 1 || params.options.length > MAX_SELECT_OPTIONS) {
+		throw new Error(`modal select: options must be between 1 and ${MAX_SELECT_OPTIONS}`);
+	}
+	return {
+		type: ComponentType.StringSelect,
+		custom_id: params.customId,
+		options: params.options,
+		required: params.required ?? false,
+		...(params.placeholder === undefined ? {} : { placeholder: params.placeholder }),
+		...(params.minValues === undefined ? {} : { min_values: params.minValues }),
+		...(params.maxValues === undefined ? {} : { max_values: params.maxValues }),
+	};
+}
+
 export function modal(
 	customId: string,
 	title: string,
-	rows: APIModalInteractionResponseCallbackComponent[],
+	components: APIModalInteractionResponseCallbackComponent[],
 ): APIModalInteractionResponseCallbackData {
-	return { custom_id: customId, title, components: rows };
+	if (customId.length < 1 || customId.length > 100) {
+		throw new Error('modal custom_id must be between 1 and 100 characters');
+	}
+	if (title.length < 1 || title.length > MAX_MODAL_TITLE_LENGTH) {
+		throw new Error(`modal title must be between 1 and ${MAX_MODAL_TITLE_LENGTH} characters`);
+	}
+	if (components.length < 1 || components.length > MAX_MODAL_COMPONENTS) {
+		throw new Error(`modal must have between 1 and ${MAX_MODAL_COMPONENTS} components`);
+	}
+	return { custom_id: customId, title, components };
 }

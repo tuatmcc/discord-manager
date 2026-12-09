@@ -35,7 +35,7 @@ export type Reply =
  * 即時実行せず、人間の承認を挟みたいとき。
  *
  * `actionId` / `input` を指定すると、承認時に「別の action」をその入力で実行する。
- * 例: 入部モーダルの送信（member.submit）を、承認後に member.register として実行する。
+ * 例: 入部モーダルの送信（member.submit）を、承認後に member.register.execute として実行する。
  */
 export type PendingRequest = {
 	kind: 'pending';

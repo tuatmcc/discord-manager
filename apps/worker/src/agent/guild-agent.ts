@@ -198,6 +198,11 @@ export class GuildAgent extends DurableObject<Env> {
 		return queueCounts(this.db());
 	}
 
+	/** モーダルの使い捨てトークンを予約する（二重送信の防止）。 */
+	claimModalToken(token: string, ttlMs: number): boolean {
+		return ledger.claimModalToken(this.db(), token, Date.now(), ttlMs);
+	}
+
 	/** ロールキューを1件進める。次のジョブがあれば alarm を引き直す。 */
 	async alarm(): Promise<void> {
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });

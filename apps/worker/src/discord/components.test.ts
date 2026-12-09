@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
 	actionRow,
 	container,
+	modal,
+	modalLabel,
+	modalStringSelect,
+	modalTextInput,
 	plainText,
 	separator,
 	text,
 	textButton,
 	v2Message,
 	MAX_COMPONENTS_PER_MESSAGE,
+	MAX_MODAL_COMPONENTS,
+	MAX_MODAL_TITLE_LENGTH,
+	MAX_SELECT_OPTIONS,
 	MAX_TEXT_LENGTH,
 } from './components';
 
@@ -36,5 +43,27 @@ describe('v2Message', () => {
 	it('Action Row のボタンは5個まで', () => {
 		const buttons = Array.from({ length: 6 }, (_, i) => textButton(`act:x:${i}`, `b${i}`));
 		expect(() => v2Message([container([actionRow(buttons)])])).toThrow(/at most 5/);
+	});
+});
+
+describe('modal', () => {
+	const label = (customId: string) => modalLabel('label', modalTextInput({ customId }));
+
+	it('タイトル・コンポーネント数の上限を送信前に落とす', () => {
+		expect(() => modal('act:x:', 'a'.repeat(MAX_MODAL_TITLE_LENGTH + 1), [label('a')])).toThrow(/title/);
+		const tooMany = Array.from({ length: MAX_MODAL_COMPONENTS + 1 }, (_, i) => label(`f${i}`));
+		expect(() => modal('act:x:', 'title', tooMany)).toThrow(/components/);
+	});
+
+	it('String Select は選択肢 25 個まで', () => {
+		const options = Array.from({ length: MAX_SELECT_OPTIONS + 1 }, (_, i) => ({ label: String(i), value: String(i) }));
+		expect(() => modalStringSelect({ customId: 'grade', options })).toThrow(/options/);
+	});
+
+	it('Label には Text Input と String Select を入れられる', () => {
+		const result = modal('act:x:', 'title', [
+			modalLabel('学年', modalStringSelect({ customId: 'grade', options: [{ label: '1年', value: '1' }] })),
+		]);
+		expect(result.components[0]).toMatchObject({ type: 18, component: { type: 3, custom_id: 'grade' } });
 	});
 });

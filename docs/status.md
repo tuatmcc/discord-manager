@@ -9,7 +9,7 @@
 - `apply` … 入部申請モーダルを開く（表示名・入学年度・本名・学籍番号・同意）
 - `whoami` … 自分の登録内容（ephemeral）
 - `list [grade] [status]` … 部員一覧
-- `register user display_name [enrolled_year] [grade] [full_name] [student_id] [activate]` … 直接登録
+- `register user [activate]` … 登録モーダルを開く（表示名・入学年度・学年・本名・学籍番号）
 - `leave user` … 退部にする（学年ロールも外す）
 - `grade user [grade]` … 学年の上書き設定 / 解除
 - `pending` … 承認待ち一覧（承認ボタンつき）
@@ -26,7 +26,10 @@
 
 ## 仕組み
 
-- 入部フロー: `apply` モーダル → `member.submit` が承認待ちを積む（承認時に `member.register` が走る）
+- 入部フロー: `apply` モーダル → `member.submit` が承認待ちを積む（承認時に `member.register.execute` が走る）
+- 直接登録: `register user [activate]` → モーダル → `member.register.submit` が登録してロールキューに積む
+  （モーダルは 15 分で失効・nonce で二重送信を防ぐ。キャンセルは Discord がイベントを送らないため、
+  開く時点で状態を作らないことで後始末を不要にしている）
 - 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の `POST /api/pending/:id/approve|deny`
   はセッションの管理者として dispatch を通す
 - ロール付与は `role_jobs` キュー + DO alarm（1ティック1件・1.2秒間隔、404 は即失敗、他はバックオフ再試行）
@@ -48,5 +51,6 @@
 - オプション名は Discord の制約で snake_case（小文字のみ）
 - サブコマンドの値は `data.options[0].options`、グループはさらに1段深い
 - モーダルは defer 後は返せないので `response: 'modal'` の action だけ ACK 前に実行する（I/O 禁止）
+- モーダルの custom_id は `act:<actionId>:<payload>`。actionId より後ろのコロンはまとめて arg として渡る
 - `deriveGrade` は maxGrade で頭打ち。卒業判定は上限なしで計算する
 - `ApiType` に Cloudflare の `Env` を持ち込むと dashboard の typecheck が壊れるので、書き込み系 API は `app.ts` 側に置く

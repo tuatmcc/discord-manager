@@ -37,6 +37,9 @@ export type GuildAgentApi = {
 	/** キューの状態（管理者向けの可視化用）。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number }>;
 
+	/** モーダル送信の使い捨てトークンを受け付ける。2回目以降は false。 */
+	claimModalToken(token: string, ttlMs: number): Promise<boolean>;
+
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	/** 学年更新を適用する（dry-run は action 側で planRollover を呼ぶ）。 */
 	applyRollover(targetYear: number): Promise<{

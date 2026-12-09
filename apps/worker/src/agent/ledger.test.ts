@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+	claimModalToken,
 	defaultSettings,
 	getMember,
 	getMemberHistory,
@@ -157,6 +158,18 @@ describe('guild_settings', () => {
 		writeSetting(db, 'fiscal.start_month', '0');
 		writeSetting(db, 'grade.max', 'x');
 		expect(readSettings(db)).toEqual(defaultSettings());
+	});
+});
+
+describe('モーダル送信の冪等性', () => {
+	it('同じトークンは1回だけ受け付ける', () => {
+		expect(claimModalToken(db, 'mr_1', 1_000, 10_000)).toBe(true);
+		expect(claimModalToken(db, 'mr_1', 1_000, 10_000)).toBe(false);
+	});
+
+	it('期限切れのトークンは再利用できる', () => {
+		expect(claimModalToken(db, 'mr_1', 1_000, 10_000)).toBe(true);
+		expect(claimModalToken(db, 'mr_1', 11_000, 10_000)).toBe(true);
 	});
 });
 

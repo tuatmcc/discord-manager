@@ -97,7 +97,7 @@ export const memberSubmit = defineAction({
 
 		return {
 			kind: 'pending',
-			actionId: 'member.register',
+			actionId: 'member.register.execute',
 			input: {
 				user: ctx.actor.id,
 				display_name: input.display_name,

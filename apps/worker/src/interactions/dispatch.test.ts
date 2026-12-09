@@ -98,6 +98,9 @@ function fakeLedger(): GuildAgentApi {
 		async roleQueueStatus() {
 			return { queued: 0, done: 0, failed: 0 };
 		},
+		async claimModalToken() {
+			return true;
+		},
 		async listYearRecords() {
 			return [];
 		},

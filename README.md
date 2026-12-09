@@ -167,6 +167,7 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 詳細は [docs/design.md](docs/design.md) の「データモデル」。
 
 コマンドは `/member whoami|list|register|roles` と `/year snapshot`（管理者のみ）。
+`/member register` は `user [activate]` だけを引数に取り、残りの登録情報はモーダルで受ける。
 
 ## API と dashboard
 
@@ -189,8 +190,7 @@ Discord OAuth のセッションに置き換える前提。
 
 ## まだ無いもの
 
-- ロール操作（付与の直列キュー）と学年更新の定期実行
-- 入部フォーム / モーダル
+- 入部申請の承認依頼チャンネルへの通知
 - dashboard の本格実装（Discord OAuth のセッション、書き込み系の操作）
 - MCP サーバ（`createMcpHandler`）
 - Pi + Workers AI による自然言語操作

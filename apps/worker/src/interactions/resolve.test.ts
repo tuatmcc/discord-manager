@@ -133,6 +133,14 @@ describe('resolveInteraction', () => {
 		});
 	});
 
+	it('custom_id の actionId より後ろのコロンは arg としてまとめる', () => {
+		expect(resolveInteraction(modal(encodeComponentId('member.register.submit', 'user:123:nonce:1')))).toEqual({
+			kind: 'action',
+			actionId: 'member.register.submit',
+			input: { id: 'user:123:nonce:1' },
+		});
+	});
+
 	it('未知の custom_id は落とす', () => {
 		expect(() => resolveInteraction(component('unknown'))).toThrow(/未知の custom_id/);
 	});

@@ -271,3 +271,19 @@ export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: numbe
 		record.recordedAt || now,
 	);
 }
+
+// --- モーダル送信の冪等性 ---
+
+/**
+ * 使い捨てトークンを1度だけ受け付ける。
+ *
+ * 期限切れの行を先に消してから存在確認する。DO は1インスタンス内で直列なので、
+ * この確認と INSERT の間に別のリクエストは入らない。
+ */
+export function claimModalToken(db: SqlDatabase, token: string, now: number, ttlMs: number): boolean {
+	db.exec('DELETE FROM modal_claims WHERE expires_at <= ?', now);
+	const existing = db.exec<{ token: string }>('SELECT token FROM modal_claims WHERE token = ?', token).toArray()[0];
+	if (existing) return false;
+	db.exec('INSERT INTO modal_claims (token, expires_at) VALUES (?, ?)', token, now + ttlMs);
+	return true;
+}
