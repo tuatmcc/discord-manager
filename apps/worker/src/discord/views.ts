@@ -8,11 +8,14 @@ import type {
 import type { PendingField } from '../agent/types';
 import { actionRow, container, separator, text, type Component, type ContainerChild } from './components';
 
-/** 見出しと本文を横に並べる Section。ボタンを accessory に置ける。 */
-export function section(components: APITextDisplayComponent[], accessory?: APISectionAccessoryComponent): APISectionComponent {
-	// discord-api-types は accessory を必須にしているが、Discord 側は省略できる。
-	// 省略時はキー自体を出さない（JSON に undefined を混ぜない）。
-	return { type: ComponentType.Section, components, ...(accessory === undefined ? {} : { accessory }) } as APISectionComponent;
+/**
+ * 見出しと本文を横に並べる Section。
+ *
+ * `accessory` は必須。Discord は accessory の無い Section を
+ * `BASE_TYPE_REQUIRED` で拒否する（メッセージごと 400 になる）ので省略しない。
+ */
+export function section(components: APITextDisplayComponent[], accessory: APISectionAccessoryComponent): APISectionComponent {
+	return { type: ComponentType.Section, components, accessory };
 }
 
 export type DetailViewParams = {
@@ -34,7 +37,8 @@ export function detailView(params: DetailViewParams): Component[] {
 	if (params.description) children.push(text(params.description));
 	for (const field of params.fields ?? []) {
 		const value = field.emphasis ? `⚠️ **${field.value}**` : field.value;
-		children.push(section([text(`**${field.label}**\n${value}`)]));
+		// 項目は TextDisplay で積む。Section は accessory が必須で、無しだと Discord に弾かれる。
+		children.push(text(`**${field.label}**\n${value}`));
 	}
 	if (params.footer) {
 		children.push(separator(), text(params.footer));
