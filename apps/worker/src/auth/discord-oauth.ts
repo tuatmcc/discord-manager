@@ -1,7 +1,9 @@
 /**
- * Discord OAuth2（identify だけ）と、ギルド管理者かどうかの判定。
+ * Discord OAuth2 と、ギルドの参加・管理者判定。
  *
- * トークンは保存しない。code をアクセストークンに交換し、ユーザー ID を取ったら捨てる。
+ * トークンは保存しない。code をアクセストークンに交換し、必要な情報を取ったら捨てる。
+ * - identify … ユーザー ID
+ * - guilds   … 参加しているギルド（入部フォームの参加確認）
  */
 
 export type OAuthConfig = {
@@ -10,11 +12,13 @@ export type OAuthConfig = {
 	redirectUri: string;
 };
 
-export function authorizeUrl(config: OAuthConfig, state: string): string {
+export const OAUTH_SCOPES = ['identify', 'guilds'] as const;
+
+export function authorizeUrl(config: OAuthConfig, state: string, scopes: readonly string[] = OAUTH_SCOPES): string {
 	const url = new URL('https://discord.com/oauth2/authorize');
 	url.searchParams.set('client_id', config.clientId);
 	url.searchParams.set('response_type', 'code');
-	url.searchParams.set('scope', 'identify');
+	url.searchParams.set('scope', scopes.join(' '));
 	url.searchParams.set('redirect_uri', config.redirectUri);
 	url.searchParams.set('state', state);
 	// prompt=none は付けない。未認可のユーザーには同意画面が出ず consent_required で
@@ -63,6 +67,16 @@ export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): 
 	if (!response.ok) throw new OAuthError(`user fetch failed: ${response.status}`, response.status);
 	const body = (await response.json()) as { id: string; username: string; global_name?: string | null };
 	return { id: body.id, username: body.username, globalName: body.global_name ?? null };
+}
+
+/** 参加しているギルドの ID。guilds スコープのアクセストークンで引く。 */
+export async function fetchGuildIds(accessToken: string, fetcher: Fetcher = fetch): Promise<Set<string>> {
+	const response = await fetcher.call(globalThis, 'https://discord.com/api/v10/users/@me/guilds', {
+		headers: { Authorization: `Bearer ${accessToken}` },
+	});
+	if (!response.ok) throw new OAuthError(`guilds fetch failed: ${response.status}`, response.status);
+	const body = (await response.json()) as { id?: string }[];
+	return new Set(body.flatMap((guild) => (typeof guild.id === 'string' ? [guild.id] : [])));
 }
 
 const ADMINISTRATOR = 1n << 3n;

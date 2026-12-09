@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { REGISTER_EXECUTE_ACTION_ID } from './apply';
 import { fiscalYearOf } from './grade';
 import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
 import { promotionDmMessage } from '../discord/promotion';
@@ -8,8 +9,6 @@ import { queueCounts, queueRoleDiff, runRoleQueueOnce, nextDueDelay } from './ro
 import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
 import type {
-	ApplyDraft,
-	ApplyDraftStatus,
 	PendingField,
 	PromotionCampaign,
 	PromotionChoice,
@@ -206,11 +205,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return queueCounts(this.db());
 	}
 
-	/** モーダルの使い捨てトークンを予約する（二重送信の防止）。 */
-	claimModalToken(token: string, ttlMs: number): boolean {
-		return ledger.claimModalToken(this.db(), token, Date.now(), ttlMs);
-	}
-
 	// --- 登録のリセット ---
 
 	resetStats(discordId: string) {
@@ -221,32 +215,10 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.resetMember(this.db(), discordId);
 	}
 
-	setApplyDraftStatus(id: string, status: ApplyDraftStatus): void {
-		ledger.setApplyDraftStatus(this.db(), id, status);
-	}
-
-	supersedeApplyDrafts(discordId: string, keepId: string): number {
-		return ledger.supersedeApplyDrafts(this.db(), discordId, keepId);
-	}
-
 	async queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }> {
 		const queued = queueRoleDiff(this.db(), { discordId, missing: [], unexpected: [...roleIds] });
 		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		return { queued };
-	}
-
-	// --- 入部申請の下書き ---
-
-	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): void {
-		ledger.saveApplyDraft(this.db(), input);
-	}
-
-	getApplyDraft(id: string): ApplyDraft | null {
-		return ledger.getApplyDraft(this.db(), id);
-	}
-
-	deleteApplyDraft(id: string): void {
-		ledger.deleteApplyDraft(this.db(), id);
 	}
 
 	/** ロールキューを1件進める。次のジョブがあれば alarm を引き直す。 */
@@ -523,6 +495,45 @@ export class GuildAgent extends DurableObject<Env> {
 	getPending(id: string): PendingAction | null {
 		const row = this.ctx.storage.sql.exec<PendingRow>('SELECT * FROM pending_actions WHERE id = ?', id).toArray()[0];
 		return row ? toPending(row) : null;
+	}
+
+	/** その人の入部申請の承認待ち（状態を問わず新しい順）。 */
+	listApplyPending(discordId: string): PendingAction[] {
+		return this.ctx.storage.sql
+			.exec<PendingRow>('SELECT * FROM pending_actions WHERE action_id = ? ORDER BY requested_at DESC', REGISTER_EXECUTE_ACTION_ID)
+			.toArray()
+			.map(toPending)
+			.filter((pending) => (pending.input as { user?: unknown }).user === discordId);
+	}
+
+	/**
+	 * 入部申請の承認待ちを作る。
+	 *
+	 * 「開いている申請がある」「すでに部員」を同じターンで判定してから作る（DO は直列なので競合しない）。
+	 * Web フォームの二重送信はここで止まる。
+	 */
+	createApplyPending(input: {
+		user: string;
+		actionId: string;
+		input: Record<string, unknown>;
+		fields?: PendingField[];
+		summary: string;
+		requestedBy: string;
+	}): { created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingAction } {
+		const open = this.listApplyPending(input.user).find((pending) => pending.state === 'open' && pending.expiresAt > Date.now());
+		if (open) return { created: false, reason: 'open', pending: open };
+
+		const member = this.getMember(input.user);
+		if (member?.status === 'active') return { created: false, reason: 'member' };
+
+		const pending = this.createPending({
+			actionId: input.actionId,
+			input: input.input,
+			fields: input.fields,
+			summary: input.summary,
+			requestedBy: input.requestedBy,
+		});
+		return { created: true, pending };
 	}
 
 	listPending(state: string = 'open'): PendingAction[] {

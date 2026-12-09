@@ -139,7 +139,7 @@ const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID 
  * 登録のリセット（入部フローのやり直し）。
  *
  * オーナーが本番で一度登録すると `/member apply` が「すでに部員」で止まって試せなくなるので、
- * 台帳・個人情報・年度履歴・承認待ち・下書き・未処理のロールジョブを消せるようにする。
+ * 台帳・個人情報・年度履歴・承認待ち・未処理のロールジョブを消せるようにする。
  * 取り返しがつかないので、実行は承認（管理者のボタン）を挟む。
  */
 export const memberReset = defineAction({
@@ -150,8 +150,8 @@ export const memberReset = defineAction({
 	async run(ctx, input) {
 		const member = await ctx.ledger.getMember(input.user);
 		const counts = await ctx.ledger.resetStats(input.user);
-		if (!member && counts.pending === 0 && counts.drafts === 0) {
-			return reply(`<@${input.user}> は台帳にも承認待ちにも下書きにも無い。`);
+		if (!member && counts.pending === 0) {
+			return reply(`<@${input.user}> は台帳にも承認待ちにも無い。`);
 		}
 
 		const fields = [
@@ -163,7 +163,6 @@ export const memberReset = defineAction({
 			{ label: '個人情報', value: `${counts.profileFields} 項目` },
 			{ label: '年度履歴', value: `${counts.yearRecords} 件` },
 			{ label: '承認待ち', value: `${counts.pending} 件` },
-			{ label: '入部申請の下書き', value: `${counts.drafts} 件` },
 			{ label: '未処理のロールジョブ', value: `${counts.queuedRoles} 件` },
 		];
 		const summary = [
@@ -213,7 +212,7 @@ export const memberResetExecute = defineAction({
 			[
 				`<@${input.user}> の登録を消した。`,
 				`個人情報: ${counts.profileFields} 項目 / 年度履歴: ${counts.yearRecords} 件`,
-				`承認待ち: ${counts.pending} 件 / 入部申請の下書き: ${counts.drafts} 件`,
+				`承認待ち: ${counts.pending} 件`,
 				`未処理のロールジョブ: ${counts.queuedRoles} 件`,
 				roleJobs > 0
 					? `学年ロール: ${roleJobs} 件を外すキューに積んだ（\`/member sync_roles\` で確認できる）。`

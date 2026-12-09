@@ -113,27 +113,36 @@ function fakeLedger(): GuildAgentApi {
 		async roleQueueStatus() {
 			return { queued: 0, done: 0, failed: 0 };
 		},
-		async claimModalToken() {
-			return true;
-		},
 		async resetStats() {
-			return { profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 };
+			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };
 		},
 		async resetMember() {
-			return { profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 };
+			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };
 		},
 		async queueRoleRemovals() {
 			return { queued: 0 };
 		},
-		async setApplyDraftStatus() {},
-		async supersedeApplyDrafts() {
-			return 0;
+		async listApplyPending() {
+			return [];
 		},
-		async saveApplyDraft() {},
-		async getApplyDraft() {
-			return null;
+		async createApplyPending(input: { user: string }) {
+			return {
+				created: true as const,
+				pending: {
+					id: 'pa_apply',
+					actionId: 'member.register.execute',
+					input: { user: input.user },
+					fields: [],
+					summary: '入部申請',
+					requestedBy: input.user,
+					requestedAt: Date.now(),
+					expiresAt: Date.now() + 60_000,
+					state: 'open' as const,
+					resolvedBy: null,
+					resolvedAt: null,
+				},
+			};
 		},
-		async deleteApplyDraft() {},
 		async listYearRecords() {
 			return [];
 		},

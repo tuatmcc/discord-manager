@@ -1,21 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	addPromotionTargets,
-	claimModalToken,
 	closePromotionCampaign,
 	createPromotionCampaign,
-	deleteApplyDraft,
 	getOpenPromotionCampaign,
 	getPromotionTarget,
 	resetMember,
 	resetStats,
-	getApplyDraft,
 	listPromotionTargets,
 	markPromotionAnswered,
 	markPromotionDm,
-	saveApplyDraft,
-	setApplyDraftStatus,
-	supersedeApplyDrafts,
 	defaultSettings,
 	getMember,
 	getMemberHistory,
@@ -177,18 +171,6 @@ describe('guild_settings', () => {
 	});
 });
 
-describe('モーダル送信の冪等性', () => {
-	it('同じトークンは1回だけ受け付ける', () => {
-		expect(claimModalToken(db, 'mr_1', 1_000, 10_000)).toBe(true);
-		expect(claimModalToken(db, 'mr_1', 1_000, 10_000)).toBe(false);
-	});
-
-	it('期限切れのトークンは再利用できる', () => {
-		expect(claimModalToken(db, 'mr_1', 1_000, 10_000)).toBe(true);
-		expect(claimModalToken(db, 'mr_1', 11_000, 10_000)).toBe(true);
-	});
-});
-
 describe('年度ごとの履歴', () => {
 	const record = (overrides: Partial<Parameters<typeof upsertYearRecord>[1]> = {}) => ({
 		discordId: 'u1',
@@ -222,54 +204,6 @@ describe('年度ごとの履歴', () => {
 	});
 });
 
-describe('apply_drafts', () => {
-	const draft = { id: 'ad_1', discordId: 'u1', data: { fullName: '岡図 太郎', grade: 2 }, ttlMs: 60_000 };
-
-	it('保存して読み出せる（同じ id は上書き）', () => {
-		saveApplyDraft(db, draft);
-		expect(getApplyDraft(db, 'ad_1')?.data).toEqual({ fullName: '岡図 太郎', grade: 2 });
-
-		saveApplyDraft(db, { ...draft, data: { fullName: '岡図 次郎', grade: 3 } });
-		expect(getApplyDraft(db, 'ad_1')?.data).toEqual({ fullName: '岡図 次郎', grade: 3 });
-	});
-
-	it('期限切れは返さない', () => {
-		saveApplyDraft(db, { ...draft, ttlMs: 1 });
-		expect(getApplyDraft(db, 'ad_1', Date.now() + 10)).toBeNull();
-	});
-
-	it('削除できる', () => {
-		saveApplyDraft(db, draft);
-		deleteApplyDraft(db, 'ad_1');
-		expect(getApplyDraft(db, 'ad_1')).toBeNull();
-	});
-
-	it('状態を変えられる（送信済み・キャンセル）と、新しい申請で古いものを無効にできる', () => {
-		saveApplyDraft(db, draft);
-		expect(getApplyDraft(db, 'ad_1')?.status).toBe('open');
-
-		setApplyDraftStatus(db, 'ad_1', 'submitted');
-		expect(getApplyDraft(db, 'ad_1')?.status).toBe('submitted');
-
-		saveApplyDraft(db, { ...draft, id: 'ad_2' });
-		saveApplyDraft(db, { ...draft, id: 'ad_3' });
-		expect(supersedeApplyDrafts(db, 'u1', 'ad_3')).toBe(1);
-		expect(getApplyDraft(db, 'ad_2')?.status).toBe('superseded');
-		expect(getApplyDraft(db, 'ad_3')?.status).toBe('open');
-		// 送信済みは置き換えの対象にしない
-		expect(getApplyDraft(db, 'ad_1')?.status).toBe('submitted');
-	});
-
-	it('壊れた JSON は捨てる', () => {
-		db.exec(
-			`INSERT INTO apply_drafts (id, discord_id, data_json, created_at, updated_at, expires_at)
-			 VALUES ('ad_bad', 'u1', 'not json', 0, 0, ?)`,
-			Date.now() + 60_000,
-		);
-		expect(getApplyDraft(db, 'ad_bad')).toBeNull();
-	});
-});
-
 describe('resetStats / resetMember', () => {
 	function seed(discordId: string) {
 		upsertMember(db, {
@@ -280,7 +214,6 @@ describe('resetStats / resetMember', () => {
 			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 		});
 		upsertYearRecord(db, { discordId, fiscalYear: 2026, grade: 3, status: 'active', note: null, recordedAt: 1 });
-		saveApplyDraft(db, { id: `ad_${discordId}`, discordId, data: {}, ttlMs: 60_000 });
 		// 対象ユーザーの承認待ち（本人申請）と、input.user が対象の代理申請
 		db.exec(
 			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
@@ -307,31 +240,29 @@ describe('resetStats / resetMember', () => {
 
 	it('消えるものを数える', () => {
 		seed('u1');
-		expect(resetStats(db, 'u1')).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, drafts: 1, queuedRoles: 1 });
+		expect(resetStats(db, 'u1')).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, queuedRoles: 1 });
 	});
 
-	it('登録・個人情報・履歴・承認待ち・下書き・未処理ジョブを消す', () => {
+	it('登録・個人情報・履歴・承認待ち・未処理ジョブを消す', () => {
 		seed('u1');
 		seed('u2');
 		const counts = resetMember(db, 'u1');
 
-		expect(counts).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, drafts: 1, queuedRoles: 1 });
+		expect(counts).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, queuedRoles: 1 });
 		expect(getMember(db, 'u1')).toBeNull();
 		expect(getProfile(db, 'u1')).toEqual({});
 		expect(getMemberHistory(db, 'u1')).toEqual([]);
-		expect(getApplyDraft(db, 'ad_u1')).toBeNull();
 		expect(db.exec("SELECT id FROM pending_actions WHERE id IN ('pa_self_u1', 'pa_proxy_u1')").toArray()).toEqual([]);
 		expect(db.exec("SELECT id FROM role_jobs WHERE discord_id = 'u1'").toArray()).toEqual([]);
 
 		// 他の部員は残る
 		expect(getMember(db, 'u2')).not.toBeNull();
-		expect(getApplyDraft(db, 'ad_u2')).not.toBeNull();
 	});
 
 	it('二度目は 0 件', () => {
 		seed('u1');
 		resetMember(db, 'u1');
-		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 });
+		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 });
 	});
 });
 

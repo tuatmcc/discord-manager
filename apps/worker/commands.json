@@ -6,15 +6,8 @@
 			{
 				"type": 1,
 				"name": "apply",
-				"description": "入部を申請する（モーダルが開く）",
-				"options": [
-					{
-						"type": 6,
-						"name": "user",
-						"description": "対象のユーザー（管理者のみ・省略時は自分）",
-						"required": false
-					}
-				]
+				"description": "入部申請の Web フォームの URL を出す",
+				"options": []
 			},
 			{
 				"type": 1,
@@ -85,7 +78,7 @@
 			{
 				"type": 1,
 				"name": "grade",
-				"description": "学年の上書きを設定・解除する（管理者のみ）",
+				"description": "学年を設定する（省略で学年不明に戻す）",
 				"options": [
 					{
 						"type": 6,

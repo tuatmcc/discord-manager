@@ -1,7 +1,5 @@
 import type { ResetCounts } from './ledger';
 import type {
-	ApplyDraft,
-	ApplyDraftStatus,
 	PendingField,
 	PromotionCampaign,
 	PromotionChoice,
@@ -45,7 +43,6 @@ export type GuildAgentApi = {
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number }>;
 
 	/** モーダル送信の使い捨てトークンを受け付ける。2回目以降は false。 */
-	claimModalToken(token: string, ttlMs: number): Promise<boolean>;
 
 	/** 登録のリセットで消えるものの件数（実行前の確認用）。 */
 	resetStats(discordId: string): Promise<ResetCounts>;
@@ -82,14 +79,6 @@ export type GuildAgentApi = {
 	>;
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<MemberView | null>;
 
-	/** 複数ステップの入部申請の下書き。 */
-	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): Promise<void>;
-	getApplyDraft(id: string): Promise<ApplyDraft | null>;
-	deleteApplyDraft(id: string): Promise<void>;
-	setApplyDraftStatus(id: string, status: ApplyDraftStatus): Promise<void>;
-	/** 新しい申請を始めた人に合わせて、古い下書きを無効にする。 */
-	supersedeApplyDrafts(discordId: string, keepId: string): Promise<number>;
-
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
 
@@ -103,6 +92,17 @@ export type GuildAgentApi = {
 	}): Promise<PendingAction>;
 	getPending(id: string): Promise<PendingAction | null>;
 	listPending(state?: string): Promise<PendingAction[]>;
+	/** その人の入部申請の承認待ち（新しい順、状態を問わず）。 */
+	listApplyPending(discordId: string): Promise<PendingAction[]>;
+	/** 入部申請の承認待ちを原子的に作る（開いている申請や既存部員があれば作らない）。 */
+	createApplyPending(input: {
+		user: string;
+		actionId: string;
+		input: Record<string, unknown>;
+		fields?: PendingField[];
+		summary: string;
+		requestedBy: string;
+	}): Promise<{ created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingAction }>;
 	resolvePending(id: string, state: PendingState, resolvedBy: string): Promise<PendingAction | null>;
 
 	recordAudit(entry: AuditEntry): Promise<void>;

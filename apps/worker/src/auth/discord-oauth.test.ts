@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorizeUrl, exchangeCode, fetchUser, isGuildAdmin } from './discord-oauth';
+import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildAdmin } from './discord-oauth';
 
 const config = { clientId: 'app', clientSecret: 'sec', redirectUri: 'https://example.com/auth/callback' };
 
@@ -25,11 +25,20 @@ describe('Discord OAuth', () => {
 		expect(url.origin + url.pathname).toBe('https://discord.com/oauth2/authorize');
 		expect(url.searchParams.get('client_id')).toBe('app');
 		expect(url.searchParams.get('response_type')).toBe('code');
-		expect(url.searchParams.get('scope')).toBe('identify');
+		expect(url.searchParams.get('scope')).toBe('identify guilds');
 		expect(url.searchParams.get('state')).toBe('state-1');
 		expect(url.searchParams.get('redirect_uri')).toBe(config.redirectUri);
 		// 初回ログインを壊すので prompt は付けない。
 		expect(url.searchParams.has('prompt')).toBe(false);
+	});
+
+	it('参加しているギルドの ID を引く（guilds スコープ）', async () => {
+		const { fetcher, calls } = fakeFetcher(() => json([{ id: '1' }, { id: '2' }, { name: 'no id' }]));
+		const guilds = await fetchGuildIds('at', fetcher);
+		expect([...guilds].sort()).toEqual(['1', '2']);
+		const call = calls[0];
+		expect(call?.url).toBe('https://discord.com/api/v10/users/@me/guilds');
+		expect((call?.init?.headers as Record<string, string> | undefined)?.Authorization).toBe('Bearer at');
 	});
 
 	it('code をトークンに交換し、ユーザーを引く', async () => {

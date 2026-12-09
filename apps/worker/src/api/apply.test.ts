@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import { app } from '../app';
+import { signSession } from '../auth/session';
+import { DEPARTMENT_OPTIONS } from '../apply/form';
+
+const executionCtx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+const SECRET = 'test-secret';
+
+const form = {
+	full_name: '岡図 太郎',
+	furigana: 'おかず たろう',
+	gender: '男性',
+	department: DEPARTMENT_OPTIONS[0]?.value ?? '',
+	grade: '2',
+	student_id: '1234567',
+	email: 'okazu@st.go.tuat.ac.jp',
+	emergency_phone: '090-1234-5678',
+	insurance: '有',
+	note: '',
+	consent: true,
+};
+
+function member(overrides: Record<string, unknown> = {}) {
+	return {
+		discordId: 'u1',
+		displayName: 'OKAZU',
+		status: 'pending',
+		grade: null,
+		joinedAt: null,
+		approvedAt: null,
+		leftAt: null,
+		consentAt: null,
+		source: null,
+		updatedAt: 1,
+		...overrides,
+	};
+}
+
+function env(overrides: { member?: unknown; pending?: unknown[]; created?: unknown } = {}) {
+	const created = overrides.created ?? {
+		created: true,
+		pending: {
+			id: 'pa_new',
+			actionId: 'member.register.execute',
+			input: { user: 'u1' },
+			fields: [],
+			summary: '入部申請',
+			requestedBy: 'u1',
+			requestedAt: 1,
+			expiresAt: 2,
+			state: 'open',
+			resolvedBy: null,
+			resolvedAt: null,
+		},
+	};
+	const agent = {
+		getMember: async () => overrides.member ?? null,
+		listApplyPending: async () => overrides.pending ?? [],
+		createApplyPending: async () => created,
+		recordAudit: async () => {},
+	};
+	return {
+		SESSION_SECRET: SECRET,
+		DISCORD_GUILD_ID: 'g',
+		GUILD_AGENT: { idFromName: (name: string) => name, get: () => agent },
+	} as unknown as Env;
+}
+
+async function sessionCookie(overrides: { inGuild?: boolean; isAdmin?: boolean } = {}) {
+	const token = await signSession(SECRET, {
+		userId: 'u1',
+		name: 'OKAZU',
+		inGuild: overrides.inGuild ?? true,
+		isAdmin: overrides.isAdmin ?? false,
+		exp: Date.now() + 60_000,
+	});
+	return `dm_session=${token}`;
+}
+
+async function csrf(cookie: string): Promise<string> {
+	const response = await app.request('/api/apply', { headers: { cookie } }, env(), executionCtx);
+	const body = (await response.json()) as { csrf: string };
+	return body.csrf;
+}
+
+function post(body: unknown, headers: Record<string, string>) {
+	return app.request(
+		'https://example.com/api/apply',
+		{ method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) },
+		env(),
+		executionCtx,
+	);
+}
+
+describe('GET /api/apply', () => {
+	it('未ログインでも 200 で「ログインが要る」を返す', async () => {
+		const response = await app.request('/api/apply', undefined, env(), executionCtx);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { authenticated: boolean; csrf: string | null; options: { grades: unknown[] } };
+		expect(body.authenticated).toBe(false);
+		expect(body.csrf).toBeNull();
+		expect(body.options.grades).toHaveLength(7);
+	});
+
+	it('ログイン済みなら CSRF トークンと選択肢を返す', async () => {
+		const response = await app.request('/api/apply', { headers: { cookie: await sessionCookie() } }, env(), executionCtx);
+		const body = (await response.json()) as { authenticated: boolean; inGuild: boolean; status: string; csrf: string };
+		expect(body.authenticated).toBe(true);
+		expect(body.inGuild).toBe(true);
+		expect(body.status).toBe('none');
+		expect(body.csrf).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+	});
+
+	it('承認待ちがあれば pending を返す', async () => {
+		const pending = [
+			{
+				id: 'pa_1',
+				actionId: 'member.register.execute',
+				input: { user: 'u1' },
+				fields: [],
+				summary: '入部申請: <@u1>',
+				requestedBy: 'u1',
+				requestedAt: 1,
+				expiresAt: Date.now() + 60_000,
+				state: 'open',
+				resolvedBy: null,
+				resolvedAt: null,
+			},
+		];
+		const response = await app.request('/api/apply', { headers: { cookie: await sessionCookie() } }, env({ pending }), executionCtx);
+		const body = (await response.json()) as { status: string; pending: { id: string } };
+		expect(body.status).toBe('pending');
+		expect(body.pending.id).toBe('pa_1');
+	});
+
+	it('期限切れの承認待ちは expired として返す', async () => {
+		const pending = [
+			{
+				id: 'pa_1',
+				actionId: 'member.register.execute',
+				input: { user: 'u1' },
+				fields: [],
+				summary: '入部申請',
+				requestedBy: 'u1',
+				requestedAt: 1,
+				expiresAt: Date.now() - 1,
+				state: 'open',
+				resolvedBy: null,
+				resolvedAt: null,
+			},
+		];
+		const response = await app.request('/api/apply', { headers: { cookie: await sessionCookie() } }, env({ pending }), executionCtx);
+		const body = (await response.json()) as { status: string };
+		expect(body.status).toBe('expired');
+	});
+
+	it('部員なら approved（登録済み）として返す', async () => {
+		const response = await app.request(
+			'/api/apply',
+			{ headers: { cookie: await sessionCookie() } },
+			env({ member: member({ status: 'active', grade: 3 }) }),
+			executionCtx,
+		);
+		const body = (await response.json()) as { status: string; member: { grade: number } };
+		expect(body.status).toBe('approved');
+		expect(body.member.grade).toBe(3);
+	});
+});
+
+describe('POST /api/apply', () => {
+	it('未ログインは 401', async () => {
+		const response = await post(form, {});
+		expect(response.status).toBe(401);
+	});
+
+	it('CSRF トークンが無ければ 403', async () => {
+		const response = await post(form, { cookie: await sessionCookie() });
+		expect(response.status).toBe(403);
+	});
+
+	it('Origin が違えば 403', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		const response = await app.request(
+			'https://example.com/api/apply',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': token, origin: 'https://evil.test' },
+				body: JSON.stringify(form),
+			},
+			env(),
+			executionCtx,
+		);
+		expect(response.status).toBe(403);
+	});
+
+	it('ギルド未参加は 403', async () => {
+		const cookie = await sessionCookie({ inGuild: false });
+		const token = await csrf(cookie);
+		const response = await post(form, { cookie, 'x-csrf-token': token, origin: 'https://example.com' });
+		expect(response.status).toBe(403);
+	});
+
+	it('入力が不正なら 400 で理由を返す', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		const response = await post({ ...form, consent: false }, { cookie, 'x-csrf-token': token, origin: 'https://example.com' });
+		expect(response.status).toBe(400);
+		const body = (await response.json()) as { issues: { path: string }[] };
+		expect(body.issues.some((issue) => issue.path === 'consent')).toBe(true);
+	});
+
+	it('送信できたら承認待ちを返す', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		const response = await post(form, { cookie, 'x-csrf-token': token, origin: 'https://example.com' });
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { ok: boolean; status: string; pending: { id: string } };
+		expect(body.ok).toBe(true);
+		expect(body.status).toBe('pending');
+		expect(body.pending.id).toBe('pa_new');
+	});
+
+	it('すでに承認待ちなら 409', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		const response = await app.request(
+			'https://example.com/api/apply',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': token, origin: 'https://example.com' },
+				body: JSON.stringify(form),
+			},
+			env({ created: { created: false, reason: 'member' } }),
+			executionCtx,
+		);
+		expect(response.status).toBe(409);
+		expect(((await response.json()) as { error: string }).error).toBe('already member');
+	});
+});

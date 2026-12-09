@@ -16,6 +16,8 @@ const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export type DispatchArgs = {
 	env: Env;
 	guildId: string;
+	/** リクエストの origin（Web フォームの URL を組み立てる）。 */
+	origin?: string;
 	actor: Actor;
 	resolved: ResolvedInteraction;
 	ledger: GuildAgentApi;
@@ -73,6 +75,7 @@ async function runActionById(
 		{
 			env: args.env,
 			guildId: args.guildId,
+			origin: args.origin,
 			actor: args.actor,
 			ledger: args.ledger,
 			rest: args.rest,

@@ -34,26 +34,6 @@ export type ProfileField = {
 
 export type ProfileFields = Record<string, string | null>;
 
-export const ApplyDraftStatus = {
-	Open: 'open',
-	/** 送信済み。二重送信に「すでに送信済み」と答えるため、失効までは残す。 */
-	Submitted: 'submitted',
-	/** 同じ人が新しい申請を始めたので無効。 */
-	Superseded: 'superseded',
-	Cancelled: 'cancelled',
-} as const;
-
-export type ApplyDraftStatus = (typeof ApplyDraftStatus)[keyof typeof ApplyDraftStatus];
-
-/** 複数ステップの入部申請で、途中までの入力を保持する下書き。 */
-export type ApplyDraft = {
-	id: string;
-	discordId: string;
-	data: Record<string, unknown>;
-	status: ApplyDraftStatus;
-	expiresAt: number;
-};
-
 /** 台帳 + 個人情報 + 履歴。個人情報を含むので、返す先は限定する。 */
 export type MemberDetail = {
 	member: MemberView;
