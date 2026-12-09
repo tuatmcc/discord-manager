@@ -85,11 +85,11 @@ describe('promotion.answer（提示どおり）', () => {
 		expect(body).toContain('修士1年として受け付けた');
 	});
 
-	it('留年はそのまま', async () => {
-		const { ctx } = context({ answer: { ok: true, gradeFrom: 4, gradeTo: 4, note: '留年' } });
-		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:stay' }));
-		expect(body).toContain('2026年度: 学部4年');
-		expect(body).toContain('留年で受け付けた');
+	it('修士2の合ってるは現状維持（留年）', async () => {
+		const { ctx } = context({ answer: { ok: true, gradeFrom: 6, gradeTo: 6, note: '留年' } });
+		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:confirm' }));
+		expect(body).toContain('2026年度: 修士2年');
+		expect(body).toContain('修士2年のまま据え置きで受け付けた');
 	});
 
 	it('卒業は OB/OG として残し、お祝いを添える', async () => {
@@ -119,7 +119,8 @@ describe('promotion.answer（提示どおり）', () => {
 		expect(() => promotionAnswer.input.parse({ id: '2026:correct' })).toThrow();
 		expect(() => promotionAnswer.input.parse({ id: '2026:leave' })).toThrow();
 		expect(() => promotionAnswer.input.parse({ id: '2026' })).toThrow();
-		expect(promotionAnswer.input.parse({ id: '2026:stay' })).toEqual({ id: '2026:stay' });
+		expect(() => promotionAnswer.input.parse({ id: '2026:stay' })).toThrow();
+		expect(promotionAnswer.input.parse({ id: '2026:graduate' })).toEqual({ id: '2026:graduate' });
 	});
 });
 
@@ -144,7 +145,7 @@ describe('promotion.correct（違う）', () => {
 	});
 
 	it('計算どおりの進級もその場で反映する', async () => {
-		const { ctx, correctPromotion } = context({ correct: { ok: true, gradeFrom: 2, gradeTo: 3 } });
+		const { ctx, correctPromotion } = context({ correct: { ok: true, gradeFrom: 2, gradeTo: 3, note: '本人の申告' } });
 		const result = await promotionCorrectSubmit.run(ctx, { id: '2026', grade: '3' });
 		expect(correctPromotion).toHaveBeenCalledWith(2026, ACTOR, 3);
 		expect(replyText(result)).toContain('学部3年');
@@ -161,13 +162,25 @@ describe('promotion.correct（違う）', () => {
 		expect(result.fields?.find((field) => field.label === '申告')?.value).toBe('学部3年');
 	});
 
-	it('想定外の学年（飛び級・OB/OG）も承認待ちに積む', async () => {
-		const { ctx, correctPromotion, markPromotionOther } = context();
+	it('OB/OG を選ぶと卒業扱いでその場で反映する', async () => {
+		const { ctx, correctPromotion, markPromotionOther } = context({
+			correct: { ok: true, gradeFrom: 4, gradeTo: 10, note: '卒業' },
+		});
 		const result = await promotionCorrectSubmit.run(ctx, { id: '2026', grade: '10' });
+		expect(correctPromotion).toHaveBeenCalledWith(2026, ACTOR, 10);
+		expect(markPromotionOther).not.toHaveBeenCalled();
+		const body = replyText(result);
+		expect(body).toContain('OB・OG');
+		expect(body).toContain('卒業おめでとう');
+	});
+
+	it('想定外の学年（飛び級）は承認待ちに積む', async () => {
+		const { ctx, correctPromotion, markPromotionOther } = context();
+		const result = await promotionCorrectSubmit.run(ctx, { id: '2026', grade: '5' });
 		expect(correctPromotion).not.toHaveBeenCalled();
 		expect(markPromotionOther).toHaveBeenCalledWith(2026, ACTOR, '');
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
-		expect(result.input).toMatchObject({ grade: 10, user: ACTOR });
+		expect(result.input).toMatchObject({ grade: 5, user: ACTOR });
 	});
 
 	it('台帳に学年が無ければ受け付けない', async () => {

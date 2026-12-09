@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { REGISTER_EXECUTE_ACTION_ID } from './apply';
-import { fiscalYearOf } from './grade';
+import { fiscalYearOf, OB_OG_GRADE } from './grade';
 import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
@@ -354,7 +354,7 @@ export class GuildAgent extends DurableObject<Env> {
 		discordId: string,
 		grade: number,
 	):
-		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
 		const db = this.db();
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
@@ -374,16 +374,18 @@ export class GuildAgent extends DurableObject<Env> {
 		}
 
 		const gradeFrom = member.grade;
+		// OB/OG を選んだら卒業扱い（年度レコードの理由も卒業にする）。
+		const note = grade === OB_OG_GRADE ? '卒業' : '本人の申告';
 		ledger.setMemberGrade(db, discordId, grade);
 		ledger.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
 			grade,
 			status: member.status,
-			note: '本人の申告',
+			note,
 			recordedAt: Date.now(),
 		});
-		return { ok: true, gradeFrom, gradeTo: grade };
+		return { ok: true, gradeFrom, gradeTo: grade, note };
 	}
 
 	markPromotionOther(fiscalYear: number, discordId: string, note: string): boolean {

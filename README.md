@@ -169,7 +169,8 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 コマンドは `/member apply|whoami|list|roles` と `/year snapshot|rollover`（管理者のみ）。
 `/year rollover` は4月の進級確認を始める（対象者と期限を見せて承認 → DM。期限14日、未回答は据え置き）。
 DM は来年度の学年を計算して提示し、合ってるか（違えば学年を選び直す）を聞く。
-学部4は卒業・留年（進学は「違う」から）、修士2は卒業・留年を提示する。退部は DM では聞かない。
+学部4は修士1（大学院に進学）、修士2は現状維持（留年）を提示し、この2学年だけ「卒業してOB・OG」も出す。
+退部は DM では聞かない。
 やり直し用に `/member reset user`（管理者のみ）があり、台帳・承認待ち・下書きを消して入部フローを再実行できる。
 `/member apply` は入部申請の Web フォーム（`/apply`）の URL を返す。回答はブラウザで行い、
 Discord OAuth（`identify` + `guilds`）で本人を特定する。ギルドに参加している人だけが送信でき、

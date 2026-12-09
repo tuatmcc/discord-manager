@@ -286,7 +286,7 @@ describe('進級確認（キャンペーン）', () => {
 	it('回答は1回だけ受け付ける', () => {
 		seed();
 		expect(markPromotionAnswered(db, 2026, 'u1', 'confirm', 3, null, 10)).toBe(true);
-		expect(markPromotionAnswered(db, 2026, 'u1', 'stay', 2, null, 11)).toBe(false);
+		expect(markPromotionAnswered(db, 2026, 'u1', 'confirm', 2, null, 11)).toBe(false);
 		expect(getPromotionTarget(db, 2026, 'u1')?.choice).toBe('confirm');
 		expect(getPromotionTarget(db, 2026, 'u1')?.gradeTo).toBe(3);
 	});

@@ -50,31 +50,30 @@ describe('進級確認の DM', () => {
 		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う']);
 		const body = plainText(view);
 		expect(body).toContain('MCC 進級の確認（2026年度）');
-		expect(body).toContain('来年度は 学部3年 になります。合ってますか？');
+		expect(body).toContain('来年度は 学部3年 になる。合ってるか？');
 		expect(body).toContain('回答期限: 2026-04-14 23:59（JST）');
 	});
 
-	it('学部4 は 卒業 / 留年してもう1年 / 違う の3つ', () => {
+	it('学部4 は 合ってる / 違う / 卒業してOB・OG の3つ', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(4));
-		expect(buttons(view).map((button) => button.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う', '卒業してOB・OG']);
 		expect(rows(view)).toHaveLength(1);
-		expect(plainText(view)).toContain('「卒業してOB・OG」か「留年してもう1年」のどちらかです。');
-		expect(plainText(view)).toContain('大学院に進学する場合は「違う」から 修士1年 を選んでくれ。');
+		expect(plainText(view)).toContain('来年度は 修士1年（大学院に進学） になる。合ってるか？');
 	});
 
-	it('修士2 も 卒業 / 留年してもう1年 / 違う の3つ', () => {
+	it('修士2 も 合ってる / 違う / 卒業してOB・OG の3つ', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(6));
-		expect(buttons(view).map((button) => button.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う', '卒業してOB・OG']);
 		expect(rows(view)).toHaveLength(1);
-		expect(plainText(view)).toContain('「卒業してOB・OG」か「留年してもう1年」のどちらかです。合ってますか？');
+		expect(plainText(view)).toContain('来年度は 修士2年のまま（留年） になる。合ってるか？');
 	});
 
 	it('ボタンに年度と選択を載せ、違うはモーダルへ回す', () => {
 		const found = buttons(promotionDmComponents(CAMPAIGN, target(4)));
 		expect(found.map((button) => button.custom_id)).toEqual([
-			'act:promotion.answer:2026:graduate',
-			'act:promotion.answer:2026:stay',
+			'act:promotion.answer:2026:confirm',
 			'act:promotion.correct:2026',
+			'act:promotion.answer:2026:graduate',
 		]);
 	});
 
