@@ -17,14 +17,26 @@ function message(text: string): void {
 
 /** URL の `?login=` は /auth/callback からの戻り。理由を日本語で出す。 */
 function loginNotice(): void {
-	const reason = new URLSearchParams(location.search).get('login');
+	const params = new URLSearchParams(location.search);
+	const reason = params.get('login');
+	if (!reason) return;
 	const messages: Record<string, string> = {
 		unconfigured: 'Discord ログインの設定（CLIENT_SECRET / SESSION_SECRET）がまだ入っていない。',
 		state: 'ログインの state が一致しなかった。もう一度試してくれ。',
 		forbidden: 'このギルドの管理者ではないため入れない。',
-		error: 'ログインに失敗した。時間を置いてもう一度試してくれ。',
+		error: 'ログインに失敗した。',
 	};
-	if (reason) message(messages[reason] ?? 'ログインできなかった。');
+	// どこで落ちたかは /auth/callback が reason= で返す。
+	const details: Record<string, string> = {
+		client: 'Client Secret が Discord 側の値と一致していない。Developer Portal で Reset してから入れ直す必要がある。',
+		code: '認可コードが無効か期限切れ。もう一度ログインし直してくれ。',
+		exchange: 'Discord とのトークン交換に失敗した。時間を置いてもう一度試してくれ。',
+		user: 'Discord からユーザー情報を取れなかった。',
+		guild: 'ギルド情報を取れなかった。bot のトークンとギルド ID を確認する必要がある。',
+	};
+	const detail = details[params.get('reason') ?? ''];
+	const base = messages[reason] ?? 'ログインできなかった。';
+	message(detail ? base + ' 原因: ' + detail : base);
 }
 
 function showAuth(): void {
