@@ -199,7 +199,13 @@ function showError(error: unknown): void {
 
 async function load(): Promise<void> {
 	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
-	renderSession(me.authenticated ? (me.user?.name ?? '') : null);
+	// 入部フォーム用のセッション（管理者でない人）では dashboard を出さない。
+	if (!me.authenticated || !me.user?.isAdmin) {
+		renderSession(me.authenticated ? (me.user?.name ?? '') : null);
+		showAuth();
+		return;
+	}
+	renderSession(me.user?.name ?? '');
 
 	const [summary, members, settings, pending, queue] = await Promise.all([
 		api.summary.$get(),

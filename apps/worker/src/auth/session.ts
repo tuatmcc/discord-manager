@@ -8,6 +8,10 @@
 export type SessionPayload = {
 	userId: string;
 	name: string;
+	/** ギルドに参加しているか（OAuth の guilds スコープで確認した結果）。 */
+	inGuild?: boolean;
+	/** ギルドの管理者か（ログイン時に bot トークンで確認した結果）。 */
+	isAdmin?: boolean;
 	/** 有効期限（epoch ms）。 */
 	exp: number;
 };
@@ -53,6 +57,17 @@ export async function verifySession(secret: string, value: string, now: number =
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * CSRF トークン。セッションに紐づく HMAC で、Cookie には置かずレスポンスでだけ渡す。
+ *
+ * 送信側は `x-csrf-token` ヘッダに載せる。独自ヘッダはクロスサイトのフォームからは付けられず、
+ * 付けようとすると preflight で弾かれる（同一オリジン以外は CORS を許可していない）。
+ */
+export async function csrfToken(secret: string, session: SessionPayload): Promise<string> {
+	const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(`csrf:${session.userId}:${session.exp}`));
+	return base64urlEncode(new Uint8Array(signature));
 }
 
 /** `name=value; Path=/; HttpOnly` 形式の Set-Cookie を作る。 */

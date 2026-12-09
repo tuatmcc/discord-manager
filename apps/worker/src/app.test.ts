@@ -43,6 +43,15 @@ describe('app', () => {
 		expect(getAction('year.snapshot')).toBeDefined();
 	});
 
+	it('/apply は入部フォームの HTML を返す', async () => {
+		const env = {
+			ASSETS: { fetch: async (request: Request) => new Response(`assets:${new URL(request.url).pathname}`) },
+		} as unknown as Env;
+		const response = await app.request('https://example.com/apply', undefined, env, executionCtx);
+		expect(response.status).toBe(200);
+		await expect(response.text()).resolves.toBe('assets:/apply.html');
+	});
+
 	it('/health は開いている', async () => {
 		const response = await app.request('/health', undefined, {} as Env, executionCtx);
 		expect(response.status).toBe(200);
@@ -64,7 +73,7 @@ describe('app', () => {
 
 	it('セッション Cookie が正しければ /api を通る', async () => {
 		const { signSession } = await import('./auth/session');
-		const token = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 });
+		const token = await signSession('test-secret', { userId: 'u1', name: 'okazu', isAdmin: true, exp: Date.now() + 60_000 });
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			GUILD_AGENT: {
@@ -85,7 +94,7 @@ describe('app', () => {
 
 	it('承認 API はセッションがあれば dispatch を通る（対象が無ければ通知）', async () => {
 		const { signSession } = await import('./auth/session');
-		const token = await signSession('test-secret', { userId: 'admin', name: 'admin', exp: Date.now() + 60_000 });
+		const token = await signSession('test-secret', { userId: 'admin', name: 'admin', isAdmin: true, exp: Date.now() + 60_000 });
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'dummy',
@@ -128,6 +137,7 @@ describe('app', () => {
 		const location = response.headers.get('location') ?? '';
 		expect(location.startsWith('https://discord.com/oauth2/authorize?')).toBe(true);
 		expect(location).toContain('client_id=app');
+		expect(location).toContain('scope=identify+guilds');
 		expect(location).toContain('redirect_uri=https%3A%2F%2Fexample.com%2Fauth%2Fcallback');
 		expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=');
 	});
@@ -140,16 +150,26 @@ describe('app', () => {
 			DISCORD_BOT_TOKEN: 'bot',
 			DISCORD_GUILD_ID: '1',
 		} as unknown as Env;
-		const callback = (state: string, cookie: string) =>
-			app.request(`https://example.com/auth/callback?code=code&${state}`, { headers: { cookie } }, env, executionCtx);
+		/** state Cookie は nonce と戻り先の JSON。callback の state は Cookie の nonce と一致する必要がある。 */
+		const nonceA = 'a'.repeat(32);
+		const nonceB = 'b'.repeat(32);
+		const stateCookie = (nonce: string, next = '/') =>
+			`dm_oauth_state=${btoa(JSON.stringify({ nonce, next })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+		const callback = (nonce: string, cookie: string) =>
+			app.request(`https://example.com/auth/callback?code=code&state=${nonce}`, { headers: { cookie } }, env, executionCtx);
 
 		afterEach(() => {
 			vi.unstubAllGlobals();
 		});
 
 		it('state が食い違えば login=state に戻す', async () => {
-			const response = await callback('state=s1', 'dm_oauth_state=s2');
+			const response = await callback(nonceA, stateCookie(nonceB));
 			await expect(response.text()).resolves.toBe('');
+			expect(response.headers.get('location')).toBe('/?login=state');
+		});
+
+		it('state Cookie が無ければ通さない（使い捨て）', async () => {
+			const response = await callback(nonceA, '');
 			expect(response.headers.get('location')).toBe('/?login=state');
 		});
 
@@ -158,7 +178,7 @@ describe('app', () => {
 				'fetch',
 				vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_client' }), { status: 401 })),
 			);
-			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/?login=error&reason=client');
 			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
 		});
@@ -168,7 +188,7 @@ describe('app', () => {
 				'fetch',
 				vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })),
 			);
-			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/?login=error&reason=code');
 		});
 
@@ -180,13 +200,16 @@ describe('app', () => {
 					if (url.endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
 					if (url.endsWith('/users/@me'))
 						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
+					if (url.endsWith('/users/@me/guilds')) return new Response(JSON.stringify([{ id: '1' }]), { status: 200 });
 					if (url.endsWith('/guilds/1')) return new Response(JSON.stringify({ owner_id: 'u1' }), { status: 200 });
 					return new Response('nope', { status: 500 });
 				}),
 			);
-			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/');
 			expect(response.headers.get('set-cookie')).toContain('dm_session=');
+			// state Cookie は消す（使い捨て）
+			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
 		});
 		it('ユーザー取得で落ちたら reason=user で返す', async () => {
 			vi.stubGlobal(
@@ -198,7 +221,7 @@ describe('app', () => {
 						: new Response('nope', { status: 500 });
 				}),
 			);
-			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/?login=error&reason=user');
 		});
 	});

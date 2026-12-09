@@ -173,4 +173,14 @@ export const MIGRATIONS: Migration[] = [
 			'CREATE INDEX IF NOT EXISTS idx_promotion_targets_open ON promotion_targets(fiscal_year, answered_at)',
 		],
 	},
+	{
+		version: 7,
+		statements: [
+			// 入部申請は Web フォーム（Discord OAuth）に移した。モーダル3枚の下書きと使い捨てトークンは不要。
+			'DROP INDEX IF EXISTS idx_apply_drafts_expiry',
+			'DROP TABLE IF EXISTS apply_drafts',
+			'DROP INDEX IF EXISTS idx_modal_claims_expiry',
+			'DROP TABLE IF EXISTS modal_claims',
+		],
+	},
 ];

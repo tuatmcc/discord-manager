@@ -62,13 +62,12 @@ describe('commands.json と操作層の対応', () => {
 		}
 	});
 
-	it('member.apply は管理者用の user だけをコマンド引数に持つ', () => {
+	it('member.apply は引数を取らない（Web フォームの URL を返すだけ）', () => {
 		const member = commands.find((command) => command.name === 'member');
 		const apply = member?.options?.find((option) => option.name === 'apply');
-		const names = new Set((apply?.options ?? []).map((option) => option.name));
-		expect(names.has('user')).toBe(true);
-		// 表示名・入学年度・学年・個人情報はモーダル側で受ける
-		expect(shapeKeys(getAction('member.apply')?.input).sort()).toEqual(['user']);
+		expect(apply?.options ?? []).toEqual([]);
+		// 表示名・学年・個人情報は Web フォーム側で受ける
+		expect(shapeKeys(getAction('member.apply')?.input).sort()).toEqual([]);
 	});
 
 	it('member.register はコマンドから削除されている', () => {

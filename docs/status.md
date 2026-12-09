@@ -6,17 +6,14 @@
 
 `/member`
 
-- `apply [user]` … 入部申請を始める。Google フォーム（2025年度 MCC入部フォーム）と同じ項目を
-  モーダル3枚で集める。1枚目=氏名・ふりがな・性別・学科・学年、2枚目=学籍番号・大学メール・
-  緊急連絡先・保険加入、3枚目=その他（任意）・個人情報の同意。各ステップは
-  ephemeral の「次へ」ボタンでつなぐ（モーダル送信の応答では次のモーダルを開けないため）。
+- `apply` … 入部申請の Web フォーム（`/apply`）の URL を ephemeral で返す。
+  回答はブラウザで行う（Discord OAuth で本人を特定）。項目は Google フォーム（2025年度 MCC入部フォーム）と同じ。
   表示名はフォームで聞かず、Discord のアカウント（サーバーニックネーム優先）から取る。
-  `user` は管理者のみ指定でき、省略時は自分。代理申請は同意を取らず、承認待ちを積むところまで。
 - `whoami` … 自分の登録内容（ephemeral）
 - `list [grade] [status]` … 部員一覧
 - `leave user` … 退部にする（学年ロールも外す）
 - `reset user` … 登録を消して入部フローをやり直す（管理者のみ・承認を挟む）。
-  台帳・個人情報・年度履歴・承認待ち・入部申請の下書き・未処理のロールジョブを消し、学年ロールも外す。
+  台帳・個人情報・年度履歴・承認待ち・進級確認の対象・未処理のロールジョブを消し、学年ロールも外す。
   監査ログは残す
 - `grade user [grade]` … 学年を設定する（省略で学年不明に戻す）
 - `pending` … 承認待ち一覧（承認ボタンつき）
@@ -33,22 +30,22 @@
 
 ## 仕組み
 
-- 入部フロー: `apply` → モーダル3枚（`member.submit` → `member.submit.step2` → `member.submit.step3`）→
-  承認待ち（承認時に `member.register.execute` が登録してロールキューに積む）。
-  途中までの入力は `apply_drafts`（DO）に持ち、ステップごとに15分延長・失効する。
-  下書きは `open` / `submitted` / `superseded` / `cancelled` の状態を持ち、古い「次へ」を押されても
-  「期限切れ」「新しい申請に置き換わった」「キャンセル済み」を返す（ボタンの時点で下書きを1回読む）。
-  各ステップのメッセージには「キャンセル」ボタンを置き、押すと下書きを無効にしてボタンを消す。
-  個人情報は `member_profile_fields` に項目名で入れる（full_name / furigana / gender / department /
-  student_id / email / emergency_phone / insurance / note）。
-  管理者が `user` を指定した代理申請も同じ経路で、承認待ちを積むところまで。
-  表示名（ハンドルネーム）はフォームでは聞かず、提出時に Discord から引く（ニックネーム → グローバル表示名 → ユーザー名）。
-  学年は String Select で 学部1〜4年 / 修士1〜2年 / OB・OG の7件。選択値は送信時に数値へ変換して保存する。
-  学年の数値は 1〜4=学部、5〜6=修士、10=OB・OG（博士後期課程は OB/OG に寄せ、7〜9 は使わない）。
-  旧・博士後期課程の 7〜9 が届いた場合（古いモーダル・`/member grade`）は OB/OG に寄せる。
-  入学年度は持たない（学年が正）。昇級は 4月の DM（`/year rollover`）で本人が答える。
-  （モーダルは 15 分で失効・nonce で二重送信を防ぐ。キャンセルは Discord がイベントを送らないため、
-  開く時点で状態を作らないことで後始末を不要にしている）
+- 入部フロー: `/member apply` が Web フォームの URL を返す → ブラウザで回答 → 承認待ち →
+  承認時に `member.register.execute` が登録してロールキューに積む。
+  - フォーム（dashboard の `/apply`）: Discord OAuth（`identify` + `guilds`）で本人を特定し、
+    ギルドに参加している人だけが送信できる（未参加なら参加を促す）。
+    項目は 氏名・ふりがな・性別・学科・学年・学籍番号・大学メール・緊急連絡先・保険加入・その他（任意）・同意。
+    学年は 学部1〜4年 / 修士1〜2年 / OB・OG の7件（値は 1〜6, 10。博士後期は OB/OG に寄せる）。
+    個人情報は `member_profile_fields` に項目名で入れる（full_name / furigana / gender / department /
+    student_id / email / emergency_phone / insurance / note）。表示名は Discord から引く。
+  - 送信は `POST /api/apply`。CSRF はセッションに紐づくトークン（`x-csrf-token`）と Origin の一致で防ぐ。
+    二重送信は「開いている承認待ちがあるか」「すでに部員か」を DO の同じターンで見て 409 にする。
+    期限は承認待ちの TTL（7日）で、切れたものは `expired` として画面に出す。
+    `/member reset` で承認待ちごと消えるので、やり直しはそのまま再送できる。
+  - OAuth は `state` と `nonce` を Cookie に置いて1回だけ受け付ける（callback で Cookie を消す）。
+    戻り先（`next`）は同一オリジンのパスだけ許可する。
+- 入部フォームのセッションはギルド参加者にも発行するので、dashboard の `/api` は `isAdmin` を要求する
+  （`/api/apply` だけは参加者なら誰でも使える）。共有トークン（Bearer）は管理者として扱う。
 - 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の `POST /api/pending/:id/approve|deny`
   はセッションの管理者として dispatch を通す
 - 承認待ちは `pending_actions.fields_json` の項目（Container + Section + Separator）で表示する。

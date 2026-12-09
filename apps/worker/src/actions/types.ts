@@ -14,6 +14,8 @@ export type Actor = {
 export type ActionContext = {
 	env: Env;
 	guildId: string;
+	/** リクエストの origin（Web フォームの URL を組み立てる）。 */
+	origin?: string;
 	actor: Actor;
 	/** 台帳（Durable Object）。決定論的な読み書きはここを通す。 */
 	ledger: GuildAgentApi;

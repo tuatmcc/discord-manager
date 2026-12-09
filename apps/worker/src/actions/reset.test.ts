@@ -22,7 +22,7 @@ const MEMBER: MemberView = {
 	updatedAt: 1,
 };
 
-const COUNTS: ResetCounts = { profileFields: 9, yearRecords: 1, pending: 2, drafts: 1, queuedRoles: 0 };
+const COUNTS: ResetCounts = { profileFields: 9, yearRecords: 1, pending: 2, queuedRoles: 0 };
 
 function replyText(result: ActionResult): string {
 	if (result.kind !== 'reply') throw new Error('reply を期待した');
@@ -68,7 +68,7 @@ describe('member.reset', () => {
 	});
 
 	it('消すものが無ければ承認待ちを積まない', async () => {
-		const { ctx } = context({ member: null, counts: { ...COUNTS, pending: 0, drafts: 0 } });
+		const { ctx } = context({ member: null, counts: { ...COUNTS, pending: 0 } });
 		const result = await memberReset.run(ctx, { user: TARGET });
 		expect(replyText(result)).toContain('無い');
 	});

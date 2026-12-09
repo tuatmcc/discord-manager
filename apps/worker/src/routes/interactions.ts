@@ -39,7 +39,7 @@ function errorComponents(error: unknown): Component[] {
 	return [container([text(`処理に失敗した。\n\`${message}\``)])];
 }
 
-async function processInteraction(env: Env, interaction: SupportedInteraction): Promise<void> {
+async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
 	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const ledger = getGuildAgent(env, guildId);
@@ -60,7 +60,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction): 
 		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
 		stage('resolved', { actionId });
 
-		const reply = await dispatch({ env, guildId, actor: toActor(interaction), resolved, ledger, rest });
+		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, ledger, rest });
 		// modal は defer 後に返せないので、ここに来たら素のテキストに落とす。
 		components = reply.kind === 'reply' ? reply.components : [container([text('モーダルはこの経路では開けない。')])];
 		stage('action-ok', { actionId });
@@ -118,6 +118,7 @@ async function answerWithModal(
 	env: Env,
 	interaction: SupportedInteraction,
 	actionId: string,
+	origin: string,
 ): Promise<
 	| { type: InteractionResponseType.Modal; data: NonNullable<Extract<Reply, { kind: 'modal' }>['modal']> }
 	| { type: InteractionResponseType.ChannelMessageWithSource; data: unknown }
@@ -128,7 +129,7 @@ async function answerWithModal(
 	const ledger = getGuildAgent(env, guildId);
 	const resolved = resolveInteraction(interaction);
 	try {
-		const reply = await dispatch({ env, guildId, actor: toActor(interaction), resolved, ledger, rest });
+		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, ledger, rest });
 		console.log('stage', 'modal-answer', { interactionId: interaction.id, actionId, kind: reply.kind });
 		if (reply.kind === 'modal') {
 			return { type: InteractionResponseType.Modal, data: reply.modal };
@@ -191,13 +192,13 @@ interactions.post('/', async (c) => {
 	// ACK の前に実行して、そのまま type 9 を返す。この action は I/O を持たない前提。
 	const peeked = peekModalAction(interaction);
 	if (peeked) {
-		const answer = await answerWithModal(c.env, interaction, peeked);
+		const answer = await answerWithModal(c.env, interaction, peeked, new URL(c.req.url).origin);
 		if (answer) return c.json(answer);
 	}
 
 	// Discord は3秒以内の初回応答を要求する。DO も REST も待たずに先に ACK を返す。
 	c.executionCtx.waitUntil(
-		processInteraction(c.env, interaction).catch((error: unknown) => {
+		processInteraction(c.env, interaction, new URL(c.req.url).origin).catch((error: unknown) => {
 			console.error('processInteraction failed', { interactionId: interaction.id, error: String(error) });
 		}),
 	);

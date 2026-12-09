@@ -1,21 +1,23 @@
 import { Hono } from 'hono';
-import { authorizeUrl, exchangeCode, fetchUser, isGuildAdmin, OAuthError } from '../auth/discord-oauth';
+import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildAdmin, OAuthError } from '../auth/discord-oauth';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
 /**
- * dashboard の Discord ログイン。
+ * Discord ログイン（dashboard と入部フォームで共用）。
  *
- * - `GET /auth/login`    … Discord へリダイレクト（state を Cookie に置く）
- * - `GET /auth/callback` … code を交換し、ギルド管理者だけセッションを発行
- * - `GET /auth/me`       … 現在のセッション
- * - `POST /auth/logout`  … セッション破棄
+ * - `GET /auth/login?next=/apply` … Discord へリダイレクト。state と nonce を Cookie に置く
+ * - `GET /auth/callback`          … code を交換し、セッションを発行する
+ * - `GET /auth/me`                … 現在のセッション
+ * - `POST /auth/logout`           … セッション破棄
  *
- * 共有トークン（DASHBOARD_TOKEN）はスクリプト用に残してある。
+ * state も nonce も使い捨て。Cookie は callback で消し、同じ URL を2回踏んでも通らない。
+ * 入部フォーム（next が /apply）はギルド参加だけを条件にし、dashboard は管理者を条件にする。
  */
 
 export const SESSION_COOKIE = 'dm_session';
 export const STATE_COOKIE = 'dm_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const STATE_TTL_SECONDS = 600;
 
 export const auth = new Hono<{ Bindings: Env }>();
 
@@ -51,6 +53,40 @@ function redirectUriFor(request: Request): string {
 	return `${new URL(request.url).origin}/auth/callback`;
 }
 
+/** ログイン後に戻すパス。同一オリジンの絶対パスだけ許可する（オープンリダイレクト防止）。 */
+export function safeNext(value: string | null): string {
+	if (value === null) return '/';
+	if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+	return value.slice(0, 200);
+}
+
+/** state Cookie に載せる使い捨ての値。 */
+type StateCookie = { nonce: string; next: string };
+
+function encodeState(cookie: StateCookie): string {
+	return btoa(JSON.stringify(cookie)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+function decodeState(value: string): StateCookie | null {
+	try {
+		const padded = value
+			.replaceAll('-', '+')
+			.replaceAll('_', '/')
+			.padEnd(Math.ceil(value.length / 4) * 4, '=');
+		const parsed = JSON.parse(atob(padded)) as { nonce?: unknown; next?: unknown };
+		if (typeof parsed.nonce !== 'string' || parsed.nonce.length < 16) return null;
+		if (typeof parsed.next !== 'string') return null;
+		return { nonce: parsed.nonce, next: safeNext(parsed.next) };
+	} catch {
+		return null;
+	}
+}
+
+function randomNonce(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 auth.get('/login', (c) => {
 	const oauthEnv = c.env as unknown as OAuthEnv;
 	const secret = clientSecret(c.env);
@@ -66,35 +102,40 @@ auth.get('/login', (c) => {
 		);
 	}
 
-	const state = crypto.randomUUID();
+	const next = safeNext(new URL(c.req.url).searchParams.get('next'));
+	const nonce = randomNonce();
 	const url = authorizeUrl(
 		{
 			clientId: oauthEnv.DISCORD_APPLICATION_ID,
 			clientSecret: secret,
 			redirectUri: redirectUriFor(c.req.raw),
 		},
-		state,
+		nonce,
 	);
-	c.header('Set-Cookie', sessionCookie(STATE_COOKIE, state, { maxAge: 600 }));
+	c.header('Set-Cookie', sessionCookie(STATE_COOKIE, encodeState({ nonce, next }), { maxAge: STATE_TTL_SECONDS }));
 	return c.redirect(url);
 });
 
 auth.get('/callback', async (c) => {
 	const oauthEnv = c.env as unknown as OAuthEnv;
 	const oauth = config(c.env);
+	const clearState = sessionCookie(STATE_COOKIE, '', { maxAge: 0 });
 	if (!oauth || !oauthEnv.SESSION_SECRET) return c.redirect('/?login=unconfigured');
 
 	const url = new URL(c.req.url);
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
-	const expectedState = readCookie(c.req.header('cookie'), STATE_COOKIE);
-	if (!code || !state || !expectedState || state !== expectedState) {
-		return c.redirect('/?login=state');
+	const stored = decodeState(readCookie(c.req.header('cookie'), STATE_COOKIE) ?? '');
+	// state は Cookie の nonce と一致し、かつ1回だけ。Cookie はこの応答で消す。
+	const next = stored?.next ?? '/';
+	if (!code || !state || !stored || state !== stored.nonce) {
+		return c.redirect(`${safeNext(next)}?login=state`);
 	}
 
-	// どこで落ちたかを返り値に載せる。原因ごとに dashboard の文言を変えられるようにするため。
+	// どこで落ちたかを返り値に載せる。原因ごとに文言を変えられるようにするため。
 	const fail = (stage: string, reason: string, error: unknown) => {
 		console.error('oauth callback failed', { stage, reason, error: String(error) });
+		c.header('Set-Cookie', clearState);
 		return c.redirect(`/?login=error&reason=${reason}`);
 	};
 
@@ -114,9 +155,17 @@ auth.get('/callback', async (c) => {
 		return fail('user', 'user', error);
 	}
 
-	let admin: boolean;
+	// guilds スコープで参加を確認する（入部フォームはギルド参加だけが条件）。
+	let inGuild: boolean;
 	try {
-		admin = await isGuildAdmin({
+		inGuild = (await fetchGuildIds(accessToken)).has(oauthEnv.DISCORD_GUILD_ID);
+	} catch (error) {
+		return fail('guilds', 'guilds', error);
+	}
+
+	let isAdmin: boolean;
+	try {
+		isAdmin = await isGuildAdmin({
 			botToken: oauthEnv.DISCORD_BOT_TOKEN,
 			guildId: oauthEnv.DISCORD_GUILD_ID,
 			userId: user.id,
@@ -124,22 +173,40 @@ auth.get('/callback', async (c) => {
 	} catch (error) {
 		return fail('guild', 'guild', error);
 	}
-	if (!admin) return c.redirect('/?login=forbidden');
 
 	const token = await signSession(oauthEnv.SESSION_SECRET, {
 		userId: user.id,
 		name: user.globalName ?? user.username,
+		inGuild,
+		isAdmin,
 		exp: Date.now() + SESSION_TTL_MS,
 	});
+
+	if (next.startsWith('/apply')) {
+		// 入部フォームはギルド参加だけが条件。居なければ参加を促す画面へ。
+		c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
+		c.header('Set-Cookie', clearState, { append: true });
+		return c.redirect(inGuild ? next : '/apply?join=required');
+	}
+
+	if (!isAdmin) {
+		c.header('Set-Cookie', clearState);
+		return c.redirect('/?login=forbidden');
+	}
+
 	c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
-	return c.redirect('/');
+	c.header('Set-Cookie', clearState, { append: true });
+	return c.redirect(safeNext(next));
 });
 
 auth.get('/me', async (c) => {
 	const secret = (c.env as unknown as OAuthEnv).SESSION_SECRET;
 	if (!secret) return c.json({ authenticated: false, reason: 'session secret is not configured' });
 	const session = await verifySession(secret, readCookie(c.req.header('cookie'), SESSION_COOKIE) ?? '');
-	return c.json({ authenticated: session !== null, user: session ? { id: session.userId, name: session.name } : null });
+	return c.json({
+		authenticated: session !== null,
+		user: session ? { id: session.userId, name: session.name, inGuild: session.inGuild === true, isAdmin: session.isAdmin === true } : null,
+	});
 });
 
 auth.post('/logout', (c) => {

@@ -1,6 +1,4 @@
 import type {
-	ApplyDraft,
-	ApplyDraftStatus,
 	Member,
 	MemberStatus,
 	NewMember,
@@ -282,78 +280,11 @@ export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: numbe
  * 期限切れの行を先に消してから存在確認する。DO は1インスタンス内で直列なので、
  * この確認と INSERT の間に別のリクエストは入らない。
  */
-/** 入部申請の下書きを保存する（同じ id は上書き。状態は変えない）。 */
-export function saveApplyDraft(
-	db: SqlDatabase,
-	input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number },
-	now: number = Date.now(),
-): void {
-	db.exec('DELETE FROM apply_drafts WHERE expires_at <= ?', now);
-	db.exec(
-		`INSERT INTO apply_drafts (id, discord_id, data_json, created_at, updated_at, expires_at)
-		 VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(id) DO UPDATE SET
-			data_json  = excluded.data_json,
-			updated_at = excluded.updated_at,
-			expires_at = excluded.expires_at`,
-		input.id,
-		input.discordId,
-		JSON.stringify(input.data),
-		now,
-		now,
-		now + input.ttlMs,
-	);
-}
-
-export function getApplyDraft(db: SqlDatabase, id: string, now: number = Date.now()): ApplyDraft | null {
-	const row = db
-		.exec<{ id: string; discord_id: string; data_json: string; status: string; expires_at: number }>(
-			'SELECT id, discord_id, data_json, status, expires_at FROM apply_drafts WHERE id = ?',
-			id,
-		)
-		.toArray()[0];
-	if (!row || row.expires_at <= now) return null;
-	let data: Record<string, unknown>;
-	try {
-		data = JSON.parse(row.data_json) as Record<string, unknown>;
-	} catch {
-		return null;
-	}
-	return { id: row.id, discordId: row.discord_id, data, status: row.status as ApplyDraftStatus, expiresAt: row.expires_at };
-}
-
-/** 下書きの状態を変える（送信済み・キャンセル）。 */
-export function setApplyDraftStatus(db: SqlDatabase, id: string, status: ApplyDraftStatus, now: number = Date.now()): void {
-	db.exec('UPDATE apply_drafts SET status = ?, updated_at = ? WHERE id = ?', status, now, id);
-}
-
-/** 同じ人が新しい申請を始めたら、古い下書きは無効にする（古い「次へ」を押されたくない）。 */
-export function supersedeApplyDrafts(db: SqlDatabase, discordId: string, keepId: string, now: number = Date.now()): number {
-	const before = countRows(
-		db,
-		"SELECT COUNT(*) AS count FROM apply_drafts WHERE discord_id = ? AND id <> ? AND status = 'open'",
-		discordId,
-		keepId,
-	);
-	db.exec(
-		"UPDATE apply_drafts SET status = 'superseded', updated_at = ? WHERE discord_id = ? AND id <> ? AND status = 'open'",
-		now,
-		discordId,
-		keepId,
-	);
-	return before;
-}
-
-export function deleteApplyDraft(db: SqlDatabase, id: string): void {
-	db.exec('DELETE FROM apply_drafts WHERE id = ?', id);
-}
-
 /** リセットで消えるものの件数。実行前の確認に出す。 */
 export type ResetCounts = {
 	profileFields: number;
 	yearRecords: number;
 	pending: number;
-	drafts: number;
 	queuedRoles: number;
 };
 
@@ -386,7 +317,6 @@ export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
 		profileFields: countRows(db, 'SELECT COUNT(*) AS count FROM member_profile_fields WHERE discord_id = ?', discordId),
 		yearRecords: countRows(db, 'SELECT COUNT(*) AS count FROM member_year_records WHERE discord_id = ?', discordId),
 		pending: pendingIdsFor(db, discordId).length,
-		drafts: countRows(db, 'SELECT COUNT(*) AS count FROM apply_drafts WHERE discord_id = ?', discordId),
 		queuedRoles: countRows(db, "SELECT COUNT(*) AS count FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId),
 	};
 }
@@ -394,7 +324,7 @@ export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
 /**
  * 台帳から登録を丸ごと消す（入部フローのやり直し用）。
  *
- * 消すのは members / 個人情報 / 年度履歴 / 承認待ち / 入部申請の下書き / 未処理のロールジョブ。
+ * 消すのは members / 個人情報 / 年度履歴 / 承認待ち / 進級確認の対象 / 未処理のロールジョブ。
  * 監査ログは履歴なので残す。ロールの付け外しは action 側で（消す前に）キューに積む。
  */
 export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
@@ -403,21 +333,12 @@ export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
 
 	db.exec('DELETE FROM member_profile_fields WHERE discord_id = ?', discordId);
 	db.exec('DELETE FROM member_year_records WHERE discord_id = ?', discordId);
-	db.exec('DELETE FROM apply_drafts WHERE discord_id = ?', discordId);
 	db.exec('DELETE FROM promotion_targets WHERE discord_id = ?', discordId);
 	db.exec('DELETE FROM members WHERE discord_id = ?', discordId);
 	for (const id of pendingIds) db.exec('DELETE FROM pending_actions WHERE id = ?', id);
 	db.exec("DELETE FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId);
 
 	return counts;
-}
-
-export function claimModalToken(db: SqlDatabase, token: string, now: number, ttlMs: number): boolean {
-	db.exec('DELETE FROM modal_claims WHERE expires_at <= ?', now);
-	const existing = db.exec<{ token: string }>('SELECT token FROM modal_claims WHERE token = ?', token).toArray()[0];
-	if (existing) return false;
-	db.exec('INSERT INTO modal_claims (token, expires_at) VALUES (?, ?)', token, now + ttlMs);
-	return true;
 }
 
 // --- 進級確認（4月の DM） ---
