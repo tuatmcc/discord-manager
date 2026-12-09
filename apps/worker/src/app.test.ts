@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app';
 import { getAction } from './actions/registry';
 import { bytesToHex } from './lib/hex';
@@ -130,5 +130,60 @@ describe('app', () => {
 		expect(location).toContain('client_id=app');
 		expect(location).toContain('redirect_uri=https%3A%2F%2Fexample.com%2Fauth%2Fcallback');
 		expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=');
+	});
+
+	describe('/auth/callback', () => {
+		const env = {
+			DISCORD_APPLICATION_ID: 'app',
+			DISCORD_CLIENT_SECRET: 'sec',
+			SESSION_SECRET: 'sess',
+			DISCORD_BOT_TOKEN: 'bot',
+			DISCORD_GUILD_ID: '1',
+		} as unknown as Env;
+		const callback = (state: string, cookie: string) =>
+			app.request(`https://example.com/auth/callback?code=code&${state}`, { headers: { cookie } }, env, executionCtx);
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it('state が食い違えば login=state に戻す', async () => {
+			const response = await callback('state=s1', 'dm_oauth_state=s2');
+			await expect(response.text()).resolves.toBe('');
+			expect(response.headers.get('location')).toBe('/?login=state');
+		});
+
+		it('secret 不一致（401 invalid_client）は reason=client で返す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_client' }), { status: 401 })),
+			);
+			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			expect(response.headers.get('location')).toBe('/?login=error&reason=client');
+			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+		});
+
+		it('code 失効（400 invalid_grant）は reason=code で返す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })),
+			);
+			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			expect(response.headers.get('location')).toBe('/?login=error&reason=code');
+		});
+
+		it('ユーザー取得で落ちたら reason=user で返す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (input: RequestInfo | URL) => {
+					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+					return url.includes('/oauth2/token')
+						? new Response(JSON.stringify({ access_token: 'token' }), { status: 200 })
+						: new Response('nope', { status: 500 });
+				}),
+			);
+			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			expect(response.headers.get('location')).toBe('/?login=error&reason=user');
+		});
 	});
 });

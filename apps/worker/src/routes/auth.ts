@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { authorizeUrl, exchangeCode, fetchUser, isGuildAdmin } from '../auth/discord-oauth';
+import { authorizeUrl, exchangeCode, fetchUser, isGuildAdmin, OAuthError } from '../auth/discord-oauth';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
 /**
@@ -35,16 +35,16 @@ function clientSecret(env: Env): string | null {
 	return !value || value === NOT_CONFIGURED ? null : value;
 }
 
-function config(env: Env): { clientId: string; clientSecret: string; redirectUri: string } | null {
+/**
+ * redirect_uri は Discord 側に登録した値と完全一致する必要がある。
+ * どこから開かれても合うように、発行側 (/auth/login) と交換側 (/auth/callback) の
+ * 両方で同じ式から作る。callback は Discord がその URL に戻すので、origin は必ず一致する。
+ */
+function config(env: Env): { clientId: string; clientSecret: string } | null {
 	const oauthEnv = env as unknown as OAuthEnv;
 	const secret = clientSecret(env);
 	if (!secret) return null;
-	return {
-		clientId: oauthEnv.DISCORD_APPLICATION_ID,
-		clientSecret: secret,
-		// 実際のリダイレクト URL は /auth/login 時に request の origin から作る。
-		redirectUri: 'https://discord-manager.tuatmcc-com.workers.dev/auth/callback',
-	};
+	return { clientId: oauthEnv.DISCORD_APPLICATION_ID, clientSecret: secret };
 }
 
 function redirectUriFor(request: Request): string {
@@ -92,27 +92,47 @@ auth.get('/callback', async (c) => {
 		return c.redirect('/?login=state');
 	}
 
+	// どこで落ちたかを返り値に載せる。原因ごとに dashboard の文言を変えられるようにするため。
+	const fail = (stage: string, reason: string, error: unknown) => {
+		console.error('oauth callback failed', { stage, reason, error: String(error) });
+		return c.redirect(`/?login=error&reason=${reason}`);
+	};
+
+	let accessToken: string;
 	try {
-		const accessToken = await exchangeCode(oauth, code);
-		const user = await fetchUser(accessToken);
-		const admin = await isGuildAdmin({
+		accessToken = await exchangeCode({ ...oauth, redirectUri: redirectUriFor(c.req.raw) }, code);
+	} catch (error) {
+		// Discord は secret 不一致を 401 invalid_client、code 失効を 400 invalid_grant で返す。
+		const status = error instanceof OAuthError ? error.status : 0;
+		return fail('token', status === 401 ? 'client' : status === 400 ? 'code' : 'exchange', error);
+	}
+
+	let user: { id: string; username: string; globalName: string | null };
+	try {
+		user = await fetchUser(accessToken);
+	} catch (error) {
+		return fail('user', 'user', error);
+	}
+
+	let admin: boolean;
+	try {
+		admin = await isGuildAdmin({
 			botToken: oauthEnv.DISCORD_BOT_TOKEN,
 			guildId: oauthEnv.DISCORD_GUILD_ID,
 			userId: user.id,
 		});
-		if (!admin) return c.redirect('/?login=forbidden');
-
-		const token = await signSession(oauthEnv.SESSION_SECRET, {
-			userId: user.id,
-			name: user.globalName ?? user.username,
-			exp: Date.now() + SESSION_TTL_MS,
-		});
-		c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
-		return c.redirect('/');
 	} catch (error) {
-		console.error('oauth callback failed', { error: String(error) });
-		return c.redirect('/?login=error');
+		return fail('guild', 'guild', error);
 	}
+	if (!admin) return c.redirect('/?login=forbidden');
+
+	const token = await signSession(oauthEnv.SESSION_SECRET, {
+		userId: user.id,
+		name: user.globalName ?? user.username,
+		exp: Date.now() + SESSION_TTL_MS,
+	});
+	c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
+	return c.redirect('/');
 });
 
 auth.get('/me', async (c) => {
