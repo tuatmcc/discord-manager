@@ -6,6 +6,17 @@ const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 export const DEFAULT_FISCAL_START_MONTH = 4;
 export const DEFAULT_MAX_GRADE = 4;
 
+/**
+ * OB・OG を表す学年の番号。博士後期課程は選択肢から外して OB・OG に寄せたので、
+ * 台帳に残っている 7〜9（旧・博士1〜3年）も OB・OG とみなす。
+ */
+export const OB_OG_GRADE = 10;
+
+/** 旧・博士後期課程の 7〜9 を OB・OG に寄せる。それ以外はそのまま。 */
+export function normalizeGrade(grade: number): number {
+	return grade >= 7 && grade <= 9 ? OB_OG_GRADE : grade;
+}
+
 /** 指定した日時が属する年度（4月始まりなら 2026/3/31 → 2025）。 */
 export function fiscalYearOf(now: Date, startMonth: number = DEFAULT_FISCAL_START_MONTH): number {
 	const jst = new Date(now.getTime() + JST_OFFSET_MS);

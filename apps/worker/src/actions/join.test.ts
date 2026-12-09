@@ -391,6 +391,14 @@ describe('member.submit', () => {
 		}
 	});
 
+	it('博士後期課程があった頃のモーダルから 7〜9 が届いても OB/OG に寄せる', async () => {
+		const { ctx } = context();
+		const result = await memberSubmit.run(ctx, { id: payload(state()), enrolled_year: 2025, grade: 9, consent: 'はい' });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		expect(result.input).toMatchObject({ grade: 10 });
+		expect(result.summary).toContain('OB・OG（上書き）');
+	});
+
 	it('留年など導出より下の学部学年も上書きとして保存する', async () => {
 		const { ctx } = context();
 		// 2022 入学なら 2026 年度は導出 5 年。学部4年を選んだら上書き。
