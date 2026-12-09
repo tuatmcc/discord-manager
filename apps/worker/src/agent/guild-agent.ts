@@ -140,14 +140,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.setMemberGrade(this.db(), discordId, grade);
 	}
 
-	countByGrade(): { grade: number | null; count: number }[] {
-		const counts = new Map<number | null, number>();
-		for (const member of this.listMembers({ status: 'active' })) {
-			counts.set(member.grade, (counts.get(member.grade) ?? 0) + 1);
-		}
-		return [...counts.entries()].map(([grade, count]) => ({ grade, count })).sort((a, b) => (a.grade ?? 99) - (b.grade ?? 99));
-	}
-
 	// --- 設定 ---
 
 	getSettings(): GuildSettings {

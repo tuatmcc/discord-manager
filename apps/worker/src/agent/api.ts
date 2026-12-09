@@ -29,7 +29,6 @@ export type GuildAgentApi = {
 	upsertMember(input: NewMember): Promise<MemberView>;
 	setMemberStatus(discordId: string, status: Member['status']): Promise<MemberView | null>;
 	setMemberGrade(discordId: string, grade: number | null): Promise<MemberView | null>;
-	countByGrade(): Promise<{ grade: number | null; count: number }[]>;
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;

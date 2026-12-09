@@ -78,7 +78,7 @@ describe('app', () => {
 			SESSION_SECRET: 'test-secret',
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
-				get: () => ({ listMembers: async () => [], countByGrade: async () => [], listPending: async () => [] }),
+				get: () => ({ listMembers: async () => [], listPending: async () => [] }),
 			},
 		} as unknown as Env;
 
@@ -331,12 +331,18 @@ describe('設定・ロール同期 API', () => {
 		},
 	];
 
-	function tokenEnv(members: { discordId: string }[] = []) {
+	function tokenEnv(
+		members: { discordId: string }[] = [],
+		roleJobs: (input?: { states?: string[]; limit?: number }) => Promise<typeof jobs> = async (input = {}) => {
+			const filtered = input.states && input.states.length > 0 ? jobs.filter((job) => input.states?.includes(job.state)) : jobs;
+			return filtered.slice(0, input.limit ?? 20);
+		},
+	) {
 		const setGradeRole = vi.fn(async () => settings);
 		const clearGradeRole = vi.fn(async () => settings);
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
 		const roleQueueStatus = vi.fn(async () => queue);
-		const listRoleJobs = vi.fn(async () => jobs);
+		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
 		const recordAudit = vi.fn(async () => {});
 		const env = {
@@ -452,7 +458,34 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ queue, jobs });
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
+		expect(listRoleJobs).toHaveBeenCalledWith({ states: ['failed'], limit: 10 });
 		expect(listRoleJobs).toHaveBeenCalledWith({ limit: 20 });
+	});
+
+	it('GET /api/role-queue は失敗を最大10件先頭に、全体で最大20件を重複なく返す', async () => {
+		const baseJob = jobs[0]!;
+		const failedJobs = Array.from({ length: 12 }, (_, index) => ({
+			...baseJob,
+			id: `failed-${index}`,
+			state: 'failed',
+			updatedAt: 1_000 + index,
+		}));
+		const recentJobs = [
+			{ ...baseJob, id: 'failed-0', state: 'failed' },
+			{ ...baseJob, id: 'failed-1', state: 'failed' },
+			...Array.from({ length: 20 }, (_, index) => ({ ...baseJob, id: `recent-${index}`, state: 'done' })),
+		];
+		const { env } = tokenEnv([], async (input = {}) =>
+			input.states?.includes('failed') ? failedJobs.slice(0, input.limit ?? 20) : recentJobs.slice(0, input.limit ?? 20),
+		);
+
+		const response = await app.request('/api/role-queue', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { jobs: { id: string }[] };
+		expect(body.jobs.map((job) => job.id)).toEqual([
+			...failedJobs.slice(0, 10).map((job) => job.id),
+			...recentJobs.slice(2, 12).map((job) => job.id),
+		]);
 	});
 
 	it('POST /api/members/:discordId/sync-roles は1人分を積んで状態を返す', async () => {

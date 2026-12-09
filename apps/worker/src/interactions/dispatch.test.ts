@@ -62,9 +62,6 @@ function fakeLedger(): GuildAgentApi {
 			members.set(id, next);
 			return next;
 		},
-		async countByGrade() {
-			return [];
-		},
 		async getSettings() {
 			return settings;
 		},
