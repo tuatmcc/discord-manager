@@ -22,7 +22,14 @@
 
 			<section id="join" hidden>
 				<h2>MCC の Discord サーバーに参加してくれ</h2>
-				<p class="note">申請にはサーバーへの参加が必要。参加したあとで、このページを開き直してくれ。</p>
+				<p class="note">申請にはサーバーへの参加が必要。参加したあとで、下のボタンから参加を確認し直してくれ。</p>
+				<a class="button" href="/auth/login?next=/apply">参加を確認し直す</a>
+			</section>
+
+			<section id="reauth" hidden>
+				<h2>Discord と連携し直してくれ</h2>
+				<p class="note">参加しているサーバーの確認に必要な許可（guilds）が付いていない。下のボタンから許可し直してくれ。</p>
+				<a class="button" href="/auth/login?next=/apply&reauth=1">Discord と連携し直す</a>
 			</section>
 
 			<section id="status" hidden>

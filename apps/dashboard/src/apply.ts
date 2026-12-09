@@ -10,7 +10,8 @@ type Option = { label: string; value: string };
 type ApplyState = {
 	authenticated: boolean;
 	user: { id: string; name: string } | null;
-	inGuild: boolean;
+	inGuild: boolean | null;
+	needsReauth: boolean;
 	member: { displayName: string; grade: number | null; status: string } | null;
 	status: 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 	pending: { id: string; summary: string; expiresAt: number; requestedAt: number } | null;
@@ -22,7 +23,7 @@ function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
 }
 
-function show(id: 'login' | 'join' | 'status' | 'form', hidden = false): void {
+function show(id: 'login' | 'join' | 'reauth' | 'status' | 'form', hidden = false): void {
 	const target = el<HTMLElement>(`#${id}`);
 	if (!target) return;
 	if (hidden) target.setAttribute('hidden', '');
@@ -159,6 +160,12 @@ async function submit(state: ApplyState, event: SubmitEvent): Promise<void> {
 			show('login');
 			return;
 		}
+		if (response.status === 403 && body.error === 'reauth required') {
+			notice('参加の確認ができなかった。Discord と連携し直してくれ。');
+			show('form', true);
+			show('reauth');
+			return;
+		}
 		if (!response.ok) {
 			const issues = body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ');
 			notice(body.error === 'already pending' ? 'すでに承認待ちの申請がある。' : (issues ?? `送信できなかった（${response.status}）`));
@@ -184,7 +191,12 @@ async function load(): Promise<void> {
 		show('login');
 		return;
 	}
-	if (!state.inGuild) {
+	// 参加を判定できていない（古いセッション・guilds スコープ不足）なら連携し直してもらう。
+	if (state.inGuild === null || state.needsReauth) {
+		show('reauth');
+		return;
+	}
+	if (state.inGuild === false) {
 		show('join');
 		return;
 	}
@@ -213,6 +225,7 @@ async function load(): Promise<void> {
 
 const params = new URLSearchParams(location.search);
 if (params.get('join') === 'required') notice('MCC の Discord サーバーに参加してから、もう一度開いてくれ。');
+if (params.get('join') === 'unknown') notice('参加しているサーバーを確認できなかった。連携し直してくれ。');
 if (params.get('login')) notice('ログインできなかった。もう一度試してくれ。');
 
 void load().catch((error: unknown) => notice(error instanceof Error ? error.message : String(error)));

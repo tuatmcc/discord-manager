@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildAdmin, OAuthError } from '../auth/discord-oauth';
+import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildAdmin, isGuildMember, OAuthError } from '../auth/discord-oauth';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
 /**
@@ -53,6 +53,11 @@ function redirectUriFor(request: Request): string {
 	return `${new URL(request.url).origin}/auth/callback`;
 }
 
+/** そのスコープが実際に付与されたか。付いていなければ guild 一覧は引けない。 */
+function hasGuildsScope(scopes: string[]): boolean {
+	return scopes.includes('guilds');
+}
+
 /** ログイン後に戻すパス。同一オリジンの絶対パスだけ許可する（オープンリダイレクト防止）。 */
 export function safeNext(value: string | null): string {
 	if (value === null) return '/';
@@ -102,7 +107,10 @@ auth.get('/login', (c) => {
 		);
 	}
 
-	const next = safeNext(new URL(c.req.url).searchParams.get('next'));
+	const params = new URL(c.req.url).searchParams;
+	const next = safeNext(params.get('next'));
+	// reauth=1 は「スコープを付け直したい」ので同意画面を出し直す。
+	const promptConsent = params.get('reauth') === '1';
 	const nonce = randomNonce();
 	const url = authorizeUrl(
 		{
@@ -111,6 +119,7 @@ auth.get('/login', (c) => {
 			redirectUri: redirectUriFor(c.req.raw),
 		},
 		nonce,
+		{ promptConsent },
 	);
 	c.header('Set-Cookie', sessionCookie(STATE_COOKIE, encodeState({ nonce, next }), { maxAge: STATE_TTL_SECONDS }));
 	return c.redirect(url);
@@ -140,8 +149,11 @@ auth.get('/callback', async (c) => {
 	};
 
 	let accessToken: string;
+	let scopes: string[];
 	try {
-		accessToken = await exchangeCode({ ...oauth, redirectUri: redirectUriFor(c.req.raw) }, code);
+		const token = await exchangeCode({ ...oauth, redirectUri: redirectUriFor(c.req.raw) }, code);
+		accessToken = token.accessToken;
+		scopes = token.scopes;
 	} catch (error) {
 		// Discord は secret 不一致を 401 invalid_client、code 失効を 400 invalid_grant で返す。
 		const status = error instanceof OAuthError ? error.status : 0;
@@ -155,12 +167,35 @@ auth.get('/callback', async (c) => {
 		return fail('user', 'user', error);
 	}
 
-	// guilds スコープで参加を確認する（入部フォームはギルド参加だけが条件）。
-	let inGuild: boolean;
-	try {
-		inGuild = (await fetchGuildIds(accessToken)).has(oauthEnv.DISCORD_GUILD_ID);
-	} catch (error) {
-		return fail('guilds', 'guilds', error);
+	// ギルド参加の確認。guilds スコープが付いていなければ一覧は引けないので「不明」にする。
+	// 一覧で見つからなくても、bot トークンで最終確認する（ページングの取りこぼし・
+	// 古い認可のキャッシュ対策）。bot が「居る」と言えば参加している。
+	let inGuild: boolean | null = null;
+	if (!hasGuildsScope(scopes)) {
+		console.warn('oauth: guilds scope was not granted; membership is unknown', { userId: user.id, scopes: scopes.join(' ') });
+	} else {
+		let guildIds: Set<string>;
+		try {
+			guildIds = await fetchGuildIds(accessToken);
+		} catch (error) {
+			// 一覧が取れないだけで「未参加」にしない。bot で確認して、それも駄目なら不明のまま。
+			console.error('oauth: guilds fetch failed', { userId: user.id, error: String(error) });
+			guildIds = new Set();
+		}
+		inGuild = guildIds.has(oauthEnv.DISCORD_GUILD_ID);
+		if (!inGuild) {
+			try {
+				inGuild = await isGuildMember({
+					botToken: oauthEnv.DISCORD_BOT_TOKEN,
+					guildId: oauthEnv.DISCORD_GUILD_ID,
+					userId: user.id,
+				});
+			} catch (error) {
+				console.error('oauth: membership check failed', { userId: user.id, error: String(error) });
+				inGuild = null;
+			}
+		}
+		console.log('oauth: membership', { userId: user.id, guilds: guildIds.size, inGuild });
 	}
 
 	let isAdmin: boolean;
@@ -183,10 +218,11 @@ auth.get('/callback', async (c) => {
 	});
 
 	if (next.startsWith('/apply')) {
-		// 入部フォームはギルド参加だけが条件。居なければ参加を促す画面へ。
+		// 入部フォームはギルド参加だけが条件。未参加ならその旨、判定できなければ再認可へ。
 		c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
 		c.header('Set-Cookie', clearState, { append: true });
-		return c.redirect(inGuild ? next : '/apply?join=required');
+		if (inGuild === true) return c.redirect(next);
+		return c.redirect(inGuild === false ? '/apply?join=required' : '/apply?join=unknown');
 	}
 
 	if (!isAdmin) {

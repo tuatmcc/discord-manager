@@ -14,13 +14,21 @@ export type OAuthConfig = {
 
 export const OAUTH_SCOPES = ['identify', 'guilds'] as const;
 
-export function authorizeUrl(config: OAuthConfig, state: string, scopes: readonly string[] = OAUTH_SCOPES): string {
+export function authorizeUrl(
+	config: OAuthConfig,
+	state: string,
+	options: { scopes?: readonly string[]; promptConsent?: boolean } = {},
+): string {
+	const scopes = options.scopes ?? OAUTH_SCOPES;
 	const url = new URL('https://discord.com/oauth2/authorize');
 	url.searchParams.set('client_id', config.clientId);
 	url.searchParams.set('response_type', 'code');
 	url.searchParams.set('scope', scopes.join(' '));
 	url.searchParams.set('redirect_uri', config.redirectUri);
 	url.searchParams.set('state', state);
+	// スコープを増やしたあとは、既存の認可だと新しいスコープが付かない。
+	// 同意画面を出し直したいときだけ prompt=consent を付ける。
+	if (options.promptConsent) url.searchParams.set('prompt', 'consent');
 	// prompt=none は付けない。未認可のユーザーには同意画面が出ず consent_required で
 	// 弾かれるため、初回ログインが成立しない。既定なら既に認可済みの人は画面が出ない。
 	return url.toString();
@@ -40,7 +48,13 @@ export class OAuthError extends Error {
 	}
 }
 
-export async function exchangeCode(config: OAuthConfig, code: string, fetcher: Fetcher = fetch): Promise<string> {
+export type TokenResult = {
+	accessToken: string;
+	/** 実際に付与されたスコープ（`guilds` が含まれるかを見る）。 */
+	scopes: string[];
+};
+
+export async function exchangeCode(config: OAuthConfig, code: string, fetcher: Fetcher = fetch): Promise<TokenResult> {
 	const response = await fetcher.call(globalThis, 'https://discord.com/api/v10/oauth2/token', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -55,9 +69,9 @@ export async function exchangeCode(config: OAuthConfig, code: string, fetcher: F
 	if (!response.ok) {
 		throw new OAuthError(`token exchange failed: ${response.status} ${await response.text()}`, response.status);
 	}
-	const body = (await response.json()) as { access_token?: string };
+	const body = (await response.json()) as { access_token?: string; scope?: string };
 	if (!body.access_token) throw new OAuthError('token exchange returned no access_token', 502);
-	return body.access_token;
+	return { accessToken: body.access_token, scopes: (body.scope ?? '').split(/\s+/).filter(Boolean) };
 }
 
 export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): Promise<DiscordUser> {
@@ -69,14 +83,43 @@ export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): 
 	return { id: body.id, username: body.username, globalName: body.global_name ?? null };
 }
 
-/** 参加しているギルドの ID。guilds スコープのアクセストークンで引く。 */
+/**
+ * 参加しているギルドの ID。guilds スコープのアクセストークンで引く。
+ *
+ * Discord は1回で最大200件しか返さないので、`after` でページングする。
+ * `with_counts` は付けない（付けると形が変わるうえ、ID しか要らない）。
+ */
 export async function fetchGuildIds(accessToken: string, fetcher: Fetcher = fetch): Promise<Set<string>> {
-	const response = await fetcher.call(globalThis, 'https://discord.com/api/v10/users/@me/guilds', {
-		headers: { Authorization: `Bearer ${accessToken}` },
+	const ids = new Set<string>();
+	const limit = 200;
+	for (let page = 0; page < 20; page += 1) {
+		const url = new URL('https://discord.com/api/v10/users/@me/guilds');
+		url.searchParams.set('limit', String(limit));
+		const after = [...ids].at(-1);
+		if (after !== undefined) url.searchParams.set('after', after);
+
+		const response = await fetcher.call(globalThis, url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
+		if (!response.ok) {
+			throw new OAuthError(`guilds fetch failed: ${response.status} ${await response.text()}`, response.status);
+		}
+		const body: unknown = await response.json();
+		if (!Array.isArray(body)) throw new OAuthError('guilds fetch returned a non-array body', 502);
+		const page_ = body.filter((guild): guild is { id: string } => typeof (guild as { id?: unknown }).id === 'string');
+		for (const guild of page_) ids.add(guild.id);
+		if (page_.length < limit) break;
+	}
+	return ids;
+}
+
+/** bot トークンでギルドのメンバーか確認する（guilds スコープが無い/取りこぼしたときの保険）。 */
+export async function isGuildMember(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
+	const fetcher = params.fetcher ?? fetch;
+	const response = await fetcher.call(globalThis, `https://discord.com/api/v10/guilds/${params.guildId}/members/${params.userId}`, {
+		headers: { Authorization: `Bot ${params.botToken}` },
 	});
-	if (!response.ok) throw new OAuthError(`guilds fetch failed: ${response.status}`, response.status);
-	const body = (await response.json()) as { id?: string }[];
-	return new Set(body.flatMap((guild) => (typeof guild.id === 'string' ? [guild.id] : [])));
+	if (response.status === 404) return false;
+	if (!response.ok) throw new OAuthError(`member fetch failed: ${response.status}`, response.status);
+	return true;
 }
 
 const ADMINISTRATOR = 1n << 3n;
