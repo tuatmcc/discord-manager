@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveGrade, fiscalYearOf, resolveGrade } from './grade';
+import { deriveGrade, fiscalYearOf, normalizeGrade, OB_OG_GRADE, resolveGrade } from './grade';
 
 const jst = (iso: string) => new Date(iso);
 
@@ -54,5 +54,16 @@ describe('resolveGrade', () => {
 
 	it('入学年度も上書きも無ければ unknown', () => {
 		expect(resolveGrade({ enrolledYear: null, gradeOverride: null }, now, settings)).toEqual({ grade: null, source: 'unknown' });
+	});
+});
+
+describe('normalizeGrade', () => {
+	it('旧・博士後期課程の 7〜9 は OB/OG に寄せる', () => {
+		expect(OB_OG_GRADE).toBe(10);
+		for (const grade of [7, 8, 9]) expect(normalizeGrade(grade)).toBe(10);
+	});
+
+	it('学部・修士・OB/OG はそのまま', () => {
+		for (const grade of [1, 2, 3, 4, 5, 6, 10]) expect(normalizeGrade(grade)).toBe(grade);
 	});
 });

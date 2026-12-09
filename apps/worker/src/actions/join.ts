@@ -13,7 +13,7 @@ import {
 	textButton,
 	truncate,
 } from '../discord/components';
-import { deriveGrade } from '../agent/grade';
+import { deriveGrade, normalizeGrade, OB_OG_GRADE } from '../agent/grade';
 import { encodeComponentId } from '../interactions/resolve';
 import { newId } from '../lib/id';
 import { REGISTER_EXECUTE_ACTION_ID } from './member';
@@ -88,7 +88,7 @@ export const GRADE_OPTIONS = [
 	{ label: '学部4年', value: '4' },
 	{ label: '修士1年', value: '5' },
 	{ label: '修士2年', value: '6' },
-	{ label: 'OB・OG', value: '10' },
+	{ label: 'OB・OG', value: String(OB_OG_GRADE) },
 ];
 
 const GRADE_LABELS = new Map(GRADE_OPTIONS.map((option) => [Number(option.value), option.label]));
@@ -290,6 +290,9 @@ export const memberSubmit = defineAction({
 			return reply('この申請フォームはすでに送信済み。二重申請はしない。もう一度 `/member apply` からやり直してくれ。');
 		}
 
+		// 古いモーダル（博士後期課程があった頃）から 7〜9 が届いても OB/OG に寄せる。
+		const selectedGrade = input.grade === undefined ? undefined : normalizeGrade(input.grade);
+
 		// 選んだ学年をそのまま上書きにすると、年度更新で昇級しなくなる。入学年度から導出した
 		// 学年（上限なし）と一致する学部の学年は導出に任せ、院生・OB/OG・留年だけ上書きにする。
 		const settings = await ctx.ledger.getSettings();
@@ -301,16 +304,16 @@ export const memberSubmit = defineAction({
 						maxGrade: Number.POSITIVE_INFINITY,
 					});
 		const gradeOverride =
-			input.grade !== undefined && (input.grade > settings.maxGrade || input.grade !== derivedGrade) ? input.grade : undefined;
+			selectedGrade !== undefined && (selectedGrade > settings.maxGrade || selectedGrade !== derivedGrade) ? selectedGrade : undefined;
 
 		const profile = [input.full_name ? '本名' : null, input.student_id ? '学籍番号' : null].filter(Boolean).join(' / ');
 		const summary = [
 			`${existing?.status === 'active' ? '部員情報の更新申請' : '入部申請'}: <@${state.user}>`,
 			`表示名: ${displayName}`,
 			`入学年度: ${input.enrolled_year ?? '未指定'}`,
-			...(input.grade === undefined
+			...(selectedGrade === undefined
 				? []
-				: [`学年: ${gradeLabel(input.grade)}${gradeOverride === undefined ? '（導出どおり）' : '（上書き）'}`]),
+				: [`学年: ${gradeLabel(selectedGrade)}${gradeOverride === undefined ? '（導出どおり）' : '（上書き）'}`]),
 			profile ? `個人情報: ${profile}` : '個人情報: なし',
 			...(state.mode === 'proxy' ? [`代理申請: <@${ctx.actor.id}>`] : []),
 		].join('\n');
