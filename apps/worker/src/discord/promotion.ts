@@ -20,8 +20,8 @@ export function promotionDmComponents(
 
 	const styles = { primary: ButtonStyle.Primary, secondary: ButtonStyle.Secondary, danger: ButtonStyle.Danger } as const;
 	const buttons = promotionOptions(grade ?? 0).map((option) =>
-		option.choice === 'other'
-			? textButton(encodeComponentId('promotion.other', String(campaign.fiscalYear)), option.label, styles[option.style])
+		option.choice === 'correct'
+			? textButton(encodeComponentId('promotion.correct', String(campaign.fiscalYear)), option.label, styles[option.style])
 			: textButton(encodeComponentId('promotion.answer', `${campaign.fiscalYear}:${option.choice}`), option.label, styles[option.style]),
 	);
 

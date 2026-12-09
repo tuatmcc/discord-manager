@@ -72,6 +72,14 @@ export type GuildAgentApi = {
 		| { ok: true; gradeFrom: number; gradeTo: number; status: 'active' | 'left'; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
 	>;
+	correctPromotion(
+		fiscalYear: number,
+		discordId: string,
+		grade: number,
+	): Promise<
+		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
+	>;
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<MemberView | null>;
 
 	/** 複数ステップの入部申請の下書き。 */
