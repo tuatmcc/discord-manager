@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { APIGuildMember } from 'discord-api-types/v10';
 import { defineAction } from './registry';
+import { logError } from '../errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionContext, Reply } from './types';
 import type { MemberView } from '../agent/types';
@@ -78,8 +79,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 			const sync = await ctx.ledger.syncMemberRoles(member.discordId);
 			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに積んだ。` : '学年ロール: 台帳と一致している。');
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			console.error('role sync failed after register', { discordId: member.discordId, message });
+			logError('role sync failed after register', error, { discordId: member.discordId });
 			lines.push('学年ロール: 同期に失敗した（`/member sync_roles` でやり直せる）。');
 		}
 	}

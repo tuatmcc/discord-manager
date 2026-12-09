@@ -13,16 +13,8 @@ export function fiscalYearOf(now: Date, startMonth: number = DEFAULT_FISCAL_STAR
 	return month >= startMonth ? year : year - 1;
 }
 
-/**
- * OB・OG を表す学年の番号。博士後期課程は選択肢から外して OB・OG に寄せたので、
- * 台帳に残っている 7〜9（旧・博士1〜3年）も OB・OG とみなす。
- */
+/** OB・OG を表す学年の番号。博士後期課程は学年として持たず、OB・OG に寄せる。 */
 export const OB_OG_GRADE = 10;
-
-/** 旧・博士後期課程の 7〜9 を OB・OG に寄せる。それ以外はそのまま。 */
-export function normalizeGrade(grade: number): number {
-	return grade >= 7 && grade <= 9 ? OB_OG_GRADE : grade;
-}
 
 /**
  * 学年の選択肢。台帳は整数で持つので、課程はそのまま番号に対応させる
@@ -41,14 +33,26 @@ export const GRADE_OPTIONS = [
 
 const GRADE_LABELS = new Map(GRADE_OPTIONS.map((option) => [Number(option.value), option.label]));
 
-/** 学年の表示。台帳の数値から課程つきのラベルに戻す。 */
+/**
+ * 学年の表示。台帳の数値から課程つきのラベルに戻す。
+ *
+ * 使わない番号（7〜9 など）が紛れ込んだら、それらしい文字列を作らずに失敗させる。
+ */
 export function gradeLabel(grade: number): string {
-	return GRADE_LABELS.get(grade) ?? `${grade}年`;
+	const label = GRADE_LABELS.get(grade);
+	if (label === undefined) throw new Error(`学年 ${grade} は使わない（1〜6 と ${OB_OG_GRADE} だけ）`);
+	return label;
 }
 
-/** 学年が変わったときにロールを付け替えられるか（表示用）。 */
-export function isKnownGrade(grade: number | null): grade is number {
-	return grade !== null;
+/** 台帳に置いてよい学年か。 */
+export function isKnownGrade(grade: number): boolean {
+	return GRADE_LABELS.has(grade);
+}
+
+/** 入力の学年を検証する。7〜9 などは OB/OG に寄せず、そのままエラーにする。 */
+export function assertKnownGrade(grade: number): number {
+	if (!isKnownGrade(grade)) throw new Error(`学年 ${grade} は使わない（学部1〜4・修士1〜2・OB/OG から選ぶ）`);
+	return grade;
 }
 
 /** 年度の途中（5/1 JST）を基準日にする。 */

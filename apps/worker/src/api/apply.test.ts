@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../app';
 import { signSession } from '../auth/session';
 import { DEPARTMENT_OPTIONS } from '../apply/form';
@@ -62,6 +62,7 @@ function env(overrides: { member?: unknown; pending?: unknown[]; created?: unkno
 	return {
 		SESSION_SECRET: SECRET,
 		DISCORD_GUILD_ID: 'g',
+		DISCORD_BOT_TOKEN: 'bot',
 		GUILD_AGENT: { idFromName: (name: string) => name, get: () => agent },
 	} as unknown as Env;
 }
@@ -82,6 +83,25 @@ async function csrf(cookie: string): Promise<string> {
 	const body = (await response.json()) as { csrf: string };
 	return body.csrf;
 }
+
+/** 表示名の解決に使う Discord REST を差し替える。 */
+function stubDiscord(handler?: () => Response) {
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(
+			async () =>
+				handler?.() ?? new Response(JSON.stringify({ nick: 'OKAZU', user: { username: 'okazu', global_name: 'OKAZU' } }), { status: 200 }),
+		),
+	);
+}
+
+beforeEach(() => {
+	stubDiscord();
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 function post(body: unknown, headers: Record<string, string>) {
 	return app.request(
@@ -229,6 +249,22 @@ describe('POST /api/apply', () => {
 		expect(response.status).toBe(400);
 		const body = (await response.json()) as { issues: { path: string }[] };
 		expect(body.issues.some((issue) => issue.path === 'consent')).toBe(true);
+	});
+
+	it('表示名を Discord から引けないとき（404）は送らない', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		stubDiscord(() => new Response('Unknown Member', { status: 404 }));
+		const response = await post(form, { cookie, 'x-csrf-token': token, origin: 'https://example.com' });
+		expect(response.status).toBe(403);
+	});
+
+	it('Discord が落ちているとき（500）は送らずに 502', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		stubDiscord(() => new Response('boom', { status: 500 }));
+		const response = await post(form, { cookie, 'x-csrf-token': token, origin: 'https://example.com' });
+		expect(response.status).toBe(502);
 	});
 
 	it('送信できたら承認待ちを返す', async () => {

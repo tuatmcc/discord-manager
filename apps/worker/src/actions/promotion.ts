@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
+import { logError } from '../errors';
 import { container, modal, modalLabel, modalStringSelect, modalTextInput, separator, text, truncate } from '../discord/components';
-import { GRADE_OPTIONS, gradeLabel, normalizeGrade, OB_OG_GRADE } from '../agent/grade';
+import { assertKnownGrade, GRADE_OPTIONS, gradeLabel, OB_OG_GRADE } from '../agent/grade';
 import { isPlausibleCorrection, isPromotionTarget } from '../agent/promotion';
 import { encodeComponentId } from '../interactions/resolve';
 import type { PendingField, PromotionChoice } from '../agent/types';
@@ -52,10 +53,12 @@ export const promotionAnswer = defineAction({
 		if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
 
 		let queued = 0;
+		let syncFailure = false;
 		try {
 			queued = (await ctx.ledger.syncMemberRoles(ctx.actor.id)).queued;
 		} catch (error) {
-			console.error('role sync failed after promotion', { discordId: ctx.actor.id, error: String(error) });
+			logError('role sync failed after promotion', error, { discordId: ctx.actor.id });
+			syncFailure = true;
 		}
 		await ctx.ledger.recordAudit({
 			actorId: ctx.actor.id,
@@ -73,7 +76,16 @@ export const promotionAnswer = defineAction({
 					: result.note === '留年'
 						? '留年で受け付けた。'
 						: '';
-		return reply([head, reason, queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : ''].filter(Boolean).join('\n'));
+		return reply(
+			[
+				head,
+				reason,
+				syncFailure ? '学年ロール: 同期に失敗した（管理者に `/member sync_roles` を頼んでくれ）。' : '',
+				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
+			]
+				.filter(Boolean)
+				.join('\n'),
+		);
 	},
 });
 
@@ -114,7 +126,7 @@ export const promotionCorrectSubmit = defineAction({
 	}),
 	async run(ctx, input) {
 		const fiscalYear = Number(input.id);
-		const grade = normalizeGrade(Number(input.grade));
+		const grade = assertKnownGrade(Number(input.grade));
 
 		const member = await ctx.ledger.getMember(ctx.actor.id);
 		if (!member || member.grade === null) return reply(REASON_MESSAGES['unknown-grade']);
@@ -126,10 +138,12 @@ export const promotionCorrectSubmit = defineAction({
 			if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
 
 			let queued = 0;
+			let syncFailure = false;
 			try {
 				queued = (await ctx.ledger.syncMemberRoles(ctx.actor.id)).queued;
 			} catch (error) {
-				console.error('role sync failed after promotion correction', { discordId: ctx.actor.id, error: String(error) });
+				logError('role sync failed after promotion correction', error, { discordId: ctx.actor.id });
+				syncFailure = true;
 			}
 			await ctx.ledger.recordAudit({
 				actorId: ctx.actor.id,
@@ -141,6 +155,7 @@ export const promotionCorrectSubmit = defineAction({
 				[
 					`**${fiscalYear}年度: ${gradeLabel(grade)}** として受け付けた（本人の申告）。`,
 					result.note === '卒業' ? '卒業おめでとう。OB・OG として台帳に残す。' : '',
+					syncFailure ? '学年ロール: 同期に失敗した（管理者に `/member sync_roles` を頼んでくれ）。' : '',
 					queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 				]
 					.filter(Boolean)
@@ -188,15 +203,17 @@ export const memberPromotionApply = defineAction({
 		),
 	}),
 	async run(ctx, input) {
-		const grade = normalizeGrade(input.grade);
+		const grade = assertKnownGrade(input.grade);
 		const member = await ctx.ledger.applyPromotionGrade(input.user, input.fiscal_year, grade, input.note ?? null);
 		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
 
 		let queued = 0;
+		let syncFailure = false;
 		try {
 			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
 		} catch (error) {
-			console.error('role sync failed after promotion apply', { discordId: input.user, error: String(error) });
+			logError('role sync failed after promotion apply', error, { discordId: input.user });
+			syncFailure = true;
 		}
 		await ctx.ledger.recordAudit({
 			actorId: ctx.actor.id,
@@ -209,6 +226,7 @@ export const memberPromotionApply = defineAction({
 			[
 				`<@${input.user}> を **${gradeLabel(grade)}** にした（${input.fiscal_year}年度）。`,
 				grade === OB_OG_GRADE ? 'OB・OG として台帳に残す。' : '',
+				syncFailure ? '学年ロール: 同期に失敗した（`/member sync_roles` でやり直せる）。' : '',
 				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 			]
 				.filter(Boolean)

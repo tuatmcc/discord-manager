@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildAdmin, isGuildMember, OAuthError } from '../auth/discord-oauth';
+import { logError } from '../errors';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
 /**
@@ -167,20 +168,22 @@ auth.get('/callback', async (c) => {
 		return fail('user', 'user', error);
 	}
 
-	// ギルド参加の確認。guilds スコープが付いていなければ一覧は引けないので「不明」にする。
-	// 一覧で見つからなくても、bot トークンで最終確認する（ページングの取りこぼし・
-	// 古い認可のキャッシュ対策）。bot が「居る」と言えば参加している。
+	// ギルド参加の確認。
+	// - guilds スコープが付いていなければ一覧は引けない（未参加とは違う）。再認可に回す。
+	// - 一覧取得の失敗は失敗として返す（空配列を未参加扱いにしない）。
+	// - 一覧に無いときは bot トークンで確認する。bot はギルドの真実なので、ここで「居る」なら参加。
 	let inGuild: boolean | null = null;
 	if (!hasGuildsScope(scopes)) {
-		console.warn('oauth: guilds scope was not granted; membership is unknown', { userId: user.id, scopes: scopes.join(' ') });
+		logError('oauth: guilds scope was not granted', new Error('scope に guilds が無い'), {
+			userId: user.id,
+			scopes: scopes.join(' '),
+		});
 	} else {
 		let guildIds: Set<string>;
 		try {
 			guildIds = await fetchGuildIds(accessToken);
 		} catch (error) {
-			// 一覧が取れないだけで「未参加」にしない。bot で確認して、それも駄目なら不明のまま。
-			console.error('oauth: guilds fetch failed', { userId: user.id, error: String(error) });
-			guildIds = new Set();
+			return fail('guilds', 'guilds', error);
 		}
 		inGuild = guildIds.has(oauthEnv.DISCORD_GUILD_ID);
 		if (!inGuild) {
@@ -191,7 +194,7 @@ auth.get('/callback', async (c) => {
 					userId: user.id,
 				});
 			} catch (error) {
-				console.error('oauth: membership check failed', { userId: user.id, error: String(error) });
+				logError('oauth: membership check failed', error, { userId: user.id });
 				inGuild = null;
 			}
 		}
@@ -222,7 +225,8 @@ auth.get('/callback', async (c) => {
 		c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
 		c.header('Set-Cookie', clearState, { append: true });
 		if (inGuild === true) return c.redirect(next);
-		return c.redirect(inGuild === false ? '/apply?join=required' : '/apply?join=unknown');
+		if (inGuild === false) return c.redirect('/apply?join=required');
+		return c.redirect(inGuild === true ? next : '/apply?join=unknown');
 	}
 
 	if (!isAdmin) {

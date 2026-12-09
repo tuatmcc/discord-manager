@@ -72,8 +72,9 @@ function parsePendingFields(json: string | null): PendingField[] {
 				typeof (field as PendingField).label === 'string' &&
 				typeof (field as PendingField).value === 'string',
 		);
-	} catch {
-		return [];
+	} catch (error) {
+		// 壊れた fields_json を「項目なし」で隠さない。表示できないなら失敗として返す。
+		throw new Error(`pending の表示項目が壊れている: ${error instanceof Error ? error.message : String(error)}`);
 	}
 }
 
@@ -233,13 +234,8 @@ export class GuildAgent extends DurableObject<Env> {
 			console.log('role queue', job.op, { discordId: job.discordId, roleId: job.roleId, ok: job.ok, error: job.error });
 		}
 
-		let nextPromotion: number | null = null;
-		try {
-			nextPromotion = await this.promotionTick();
-		} catch (error) {
-			// DM の失敗でロールキューの再開まで止めない。
-			console.error('promotion tick failed', { error: String(error) });
-		}
+		// 失敗したら握りつぶさず投げる（alarm は Cloudflare が再試行し、ログにも残る）。
+		const nextPromotion = await this.promotionTick();
 
 		const delays = [result.nextDelayMs, nextPromotion].filter((value): value is number => value !== null);
 		if (delays.length > 0) await this.ctx.storage.setAlarm(Date.now() + Math.min(...delays));

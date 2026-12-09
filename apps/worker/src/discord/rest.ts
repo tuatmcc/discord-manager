@@ -61,8 +61,18 @@ export class DiscordRest {
 			});
 
 			if (response.status === 429) {
-				const info = (await response.json().catch(() => ({ retry_after: 1 }))) as { retry_after?: number };
-				await this.#sleep(Math.ceil((info.retry_after ?? 1) * 1000));
+				// retry_after が読めないのはおかしいので、勝手に既定値で続けない。
+				const body = await response.text();
+				let retryAfter: number;
+				try {
+					retryAfter = Number((JSON.parse(body) as { retry_after?: unknown }).retry_after);
+				} catch {
+					throw new DiscordApiError(429, path, `retry_after を読めない: ${body.slice(0, 200)}`);
+				}
+				if (!Number.isFinite(retryAfter) || retryAfter <= 0) {
+					throw new DiscordApiError(429, path, `retry_after が不正: ${body.slice(0, 200)}`);
+				}
+				await this.#sleep(Math.ceil(retryAfter * 1000));
 				continue;
 			}
 			if (!response.ok) {
