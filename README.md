@@ -114,14 +114,13 @@ cf workers secrets update DISCORD_BOT_TOKEN --worker discord-manager --type secr
 
 ```ts
 // src/actions/member.ts
-export const memberRegister = defineAction({
-	id: 'member.register',
-	description: '部員を登録する',
+export const memberNote = defineAction({
+	id: 'member.note',
+	description: '部員のメモを更新する',
 	permission: 'admin',
-	input: z.object({ user: z.string(), grade: z.coerce.number().int() }),
-	async run(ctx, input) {
-		const member = await ctx.ledger.upsertMember({ discordId: input.user, displayName: '...', grade: input.grade });
-		return { kind: 'reply', components: [container([text(`登録した: ${member.discordId}`)])] };
+	input: z.object({ user: z.string(), note: z.string() }),
+	async run(_ctx, input) {
+		return { kind: 'reply', components: [container([text(`メモを更新した: ${input.user}`)])] };
 	},
 });
 ```
@@ -166,8 +165,9 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 学年は「JST 4月始まりの年度 − 入学年度 + 1」で導出し、`grade_override` があれば優先する。
 詳細は [docs/design.md](docs/design.md) の「データモデル」。
 
-コマンドは `/member whoami|list|register|roles` と `/year snapshot`（管理者のみ）。
-`/member register` は `user [activate]` だけを引数に取り、残りの登録情報はモーダルで受ける。
+コマンドは `/member apply|whoami|list|roles` と `/year snapshot`（管理者のみ）。
+`/member apply` は任意の `user`（管理者のみ・省略時は自分）を取り、残りの登録情報はモーダルで受ける。
+入部は `apply` → 承認待ち → 承認の一本道で、管理者の代理申請も同じ経路を通る。
 
 ## API と dashboard
 

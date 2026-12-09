@@ -1,26 +1,86 @@
 import { z } from 'zod';
 import { ButtonStyle } from 'discord-api-types/v10';
 import { defineAction } from './registry';
-import { actionRow, container, modal, modalRow, modalTextInput, separator, text, textButton, truncate } from '../discord/components';
+import {
+	actionRow,
+	container,
+	modal,
+	modalLabel,
+	modalRow,
+	modalStringSelect,
+	modalTextInput,
+	separator,
+	text,
+	textButton,
+	truncate,
+} from '../discord/components';
 import { encodeComponentId } from '../interactions/resolve';
+import { newId } from '../lib/id';
+import { REGISTER_EXECUTE_ACTION_ID } from './member';
 import type { Reply } from './types';
 
 /**
  * 入部フロー。
  *
  * `/member apply` でモーダルを開き、送信内容を「承認待ち」に積む。承認されると
- * `member.register` が（承認者の権限で）走り、学年ロールはロールキューに積まれる。
+ * `member.register.execute` が（承認者の権限で）走り、学年ロールはロールキューに積まれる。
  * ギルドへの通知はまだ行わない（承認は `/member pending` から拾う）。
+ *
+ * 管理者は `user` オプションで対象を指定できる。その場合も申請を作るところまでで、
+ * 登録の確定は承認を経由する。モーダルは register 側にあった nonce / TTL の仕組みを
+ * 引き継ぎ、同じフォームの二重送信を台帳（DO）で弾く。
  */
 
-const MODAL_ID = 'act:member.submit:';
+const APPLY_SUBMIT_ACTION_ID = 'member.submit';
+/** Discord のモーダル自体の寿命（interaction token）に合わせる。 */
+export const APPLY_MODAL_TTL_MS = 15 * 60 * 1000;
 
-function reply(body: string): Reply {
-	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
+
+/** 空欄は「未入力」として扱う。モーダルの任意項目は空文字で返る。 */
+function blankToUndefined(value: unknown): unknown {
+	return typeof value === 'string' && value.trim() === '' ? undefined : value;
 }
 
-export function joinModal(): ReturnType<typeof modal> {
-	return modal(MODAL_ID, '入部申請', [
+const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().trim().min(1).max(max).optional());
+const optionalYear = z.preprocess(blankToUndefined, z.coerce.number().int().min(2000).max(2100).optional());
+const optionalGrade = z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(10).optional());
+
+export type ApplyModalMode = 'self' | 'proxy';
+
+export type ApplyModalState = {
+	user: string;
+	/** `user` オプションを指定した管理者の代理申請か、本人の申請か。 */
+	mode: ApplyModalMode;
+	issuedAt: number;
+	nonce: string;
+};
+
+/** モーダルに載せる state。custom_id の上限（100字）に収まる長さにする。 */
+export function encodeApplyModalCustomId(state: ApplyModalState): string {
+	const payload = [state.user, state.issuedAt, state.nonce, state.mode === 'proxy' ? 'p' : 's'].join(':');
+	return encodeComponentId(APPLY_SUBMIT_ACTION_ID, payload);
+}
+
+export function parseApplyModalState(payload: string): ApplyModalState | null {
+	const [user, issuedAt, nonce, mode, ...rest] = payload.split(':');
+	if (rest.length > 0 || !user || !/^\d{17,20}$/.test(user)) return null;
+	const at = Number(issuedAt);
+	if (!Number.isSafeInteger(at) || at <= 0) return null;
+	if (!nonce || !/^[A-Za-z0-9_-]{1,64}$/.test(nonce)) return null;
+	if (mode !== 's' && mode !== 'p') return null;
+	return { user, mode: mode === 'p' ? 'proxy' : 'self', issuedAt: at, nonce };
+}
+
+/** 学年は 1〜10 の単一選択。任意にして、未選択なら入学年度からの導出を維持する。 */
+const GRADE_OPTIONS = Array.from({ length: 10 }, (_, index) => {
+	const grade = index + 1;
+	return { label: `${grade}年`, value: String(grade) };
+});
+
+/** 本人の入部申請。個人情報の同意をモーダルで取る。 */
+export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
+	return modal(encodeApplyModalCustomId(state), '入部申請', [
 		modalRow(
 			modalTextInput({
 				customId: 'display_name',
@@ -53,57 +113,139 @@ export function joinModal(): ReturnType<typeof modal> {
 	]);
 }
 
+/** 管理者による代理申請。register 側のモーダル（学年の上書きつき）を引き継ぐ。 */
+export function proxyApplyModal(state: ApplyModalState): ReturnType<typeof modal> {
+	return modal(encodeApplyModalCustomId(state), '部員を登録', [
+		modalLabel('ハンドルネーム（部内での表示名）', modalTextInput({ customId: 'display_name', required: true, maxLength: 100 })),
+		modalLabel('入学年度（西暦4桁・任意）', modalTextInput({ customId: 'enrolled_year', placeholder: '2026', minLength: 4, maxLength: 4 })),
+		modalLabel(
+			'学年（任意・上書き）',
+			modalStringSelect({
+				customId: 'grade',
+				options: GRADE_OPTIONS,
+				placeholder: '未指定（入学年度から自動計算）',
+			}),
+		),
+		modalLabel('本名（任意・個人情報）', modalTextInput({ customId: 'full_name', maxLength: 100 })),
+		modalLabel('学籍番号（任意・個人情報）', modalTextInput({ customId: 'student_id', maxLength: 50 })),
+	]);
+}
+
+export function applyModal(state: ApplyModalState): ReturnType<typeof modal> {
+	return state.mode === 'proxy' ? proxyApplyModal(state) : joinModal(state);
+}
+
+function reply(body: string): Reply {
+	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+}
+
 export const memberApply = defineAction({
 	id: 'member.apply',
 	description: '入部を申請する',
 	permission: 'member',
 	response: 'modal',
-	input: z.object({}),
-	async run() {
+	input: z.object({ user: snowflake.optional() }),
+	async run(ctx, input) {
+		// `user` を指定できるのは管理者だけ。省略時は実行者自身の申請になる。
+		if (input.user !== undefined && !ctx.actor.isAdmin) {
+			return reply('`user` を指定できるのは管理者だけ。自分の申請は `user` を省略して送ってくれ。');
+		}
+
 		// 3秒以内にモーダルを返す必要があるので、ここでは台帳を引かない（I/O なし）。
 		// すでに部員かどうかは送信時（member.submit）に判定する。
-		return { kind: 'modal', modal: joinModal() };
+		return {
+			kind: 'modal',
+			modal: applyModal({
+				user: input.user ?? ctx.actor.id,
+				mode: input.user === undefined ? 'self' : 'proxy',
+				issuedAt: Date.now(),
+				nonce: newId('ma'),
+			}),
+		};
 	},
 });
 
+const applySubmitInput = z.object({
+	id: z.string().min(1),
+	display_name: z.string().trim().min(1).max(100),
+	// 本人の申請では必須、代理申請では任意（register 側の挙動を残す）
+	enrolled_year: optionalYear,
+	grade: optionalGrade,
+	full_name: optionalText(100),
+	student_id: optionalText(50),
+	consent: z.preprocess(blankToUndefined, z.string().trim().max(10).optional()),
+});
+
+function consented(value: string | undefined): boolean {
+	if (value === undefined) return false;
+	return ['はい', 'yes', 'true', '同意'].includes(value.toLowerCase());
+}
+
 export const memberSubmit = defineAction({
-	id: 'member.submit',
+	id: APPLY_SUBMIT_ACTION_ID,
 	description: '入部申請の送信を受け付ける',
 	permission: 'member',
-	input: z.object({
-		display_name: z.string().trim().min(1).max(100),
-		enrolled_year: z.coerce.number().int().min(2000).max(2100),
-		full_name: z.string().trim().max(100).optional(),
-		student_id: z.string().trim().max(50).optional(),
-		consent: z.string(),
-	}),
+	input: applySubmitInput,
 	async run(ctx, input) {
-		if (!['はい', 'yes', 'true', '同意'].includes(input.consent.trim().toLowerCase())) {
-			return reply('個人情報の取り扱いへの同意が必要。`はい` と書いて送り直してくれ。');
+		const state = parseApplyModalState(input.id);
+		if (!state) {
+			return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
 		}
 
-		const existing = await ctx.ledger.getMember(ctx.actor.id);
-		if (existing?.status === 'active') {
+		const now = Date.now();
+		if (now - state.issuedAt > APPLY_MODAL_TTL_MS) {
+			return reply('この申請フォームは期限切れ（15分）。もう一度 `/member apply` から開き直してくれ。');
+		}
+
+		// custom_id はクライアントに渡るので、代理申請の権限を送信時にも確認する。
+		if (state.mode === 'proxy' && !ctx.actor.isAdmin) {
+			return reply('代理申請には管理者権限が要る。自分の申請は `/member apply` からやり直してくれ。');
+		}
+		if (state.mode === 'self' && state.user !== ctx.actor.id) {
+			return reply('申請フォームの対象ユーザーが実行者と一致しない。もう一度 `/member apply` からやり直してくれ。');
+		}
+
+		if (state.mode === 'self') {
+			if (!consented(input.consent)) {
+				return reply('個人情報の取り扱いへの同意が必要。`はい` と書いて送り直してくれ。');
+			}
+			if (input.enrolled_year === undefined) {
+				return reply('入学年度を入れて送り直してくれ（西暦4桁）。');
+			}
+		}
+
+		const existing = await ctx.ledger.getMember(state.user);
+		// 本人の申請はすでに部員なら弾く。管理者の代理申請は更新も兼ねられるように通す。
+		if (state.mode === 'self' && existing?.status === 'active') {
 			return reply('すでに部員として登録されている。内容の変更は管理者に伝えてくれ。');
+		}
+
+		// register 側から移した二重送信防止。同じフォームの2回目以降はここで止まる。
+		const claimed = await ctx.ledger.claimModalToken(state.nonce, APPLY_MODAL_TTL_MS);
+		if (!claimed) {
+			return reply('この申請フォームはすでに送信済み。二重申請はしない。もう一度 `/member apply` からやり直してくれ。');
 		}
 
 		const profile = [input.full_name ? '本名' : null, input.student_id ? '学籍番号' : null].filter(Boolean).join(' / ');
 		const summary = [
-			`入部申請: <@${ctx.actor.id}>`,
+			`${existing?.status === 'active' ? '部員情報の更新申請' : '入部申請'}: <@${state.user}>`,
 			`表示名: ${input.display_name}`,
-			`入学年度: ${input.enrolled_year}`,
+			`入学年度: ${input.enrolled_year ?? '未指定'}`,
+			...(input.grade === undefined ? [] : [`学年: ${input.grade}年（上書き）`]),
 			profile ? `個人情報: ${profile}` : '個人情報: なし',
+			...(state.mode === 'proxy' ? [`代理申請: <@${ctx.actor.id}>`] : []),
 		].join('\n');
 
 		return {
 			kind: 'pending',
-			actionId: 'member.register.execute',
+			actionId: REGISTER_EXECUTE_ACTION_ID,
 			input: {
-				user: ctx.actor.id,
+				user: state.user,
 				display_name: input.display_name,
-				enrolled_year: input.enrolled_year,
-				...(input.full_name ? { full_name: input.full_name } : {}),
-				...(input.student_id ? { student_id: input.student_id } : {}),
+				...(input.enrolled_year === undefined ? {} : { enrolled_year: input.enrolled_year }),
+				...(input.grade === undefined ? {} : { grade: input.grade }),
+				...(input.full_name === undefined ? {} : { full_name: input.full_name }),
+				...(input.student_id === undefined ? {} : { student_id: input.student_id }),
 				activate: true,
 			},
 			summary,
