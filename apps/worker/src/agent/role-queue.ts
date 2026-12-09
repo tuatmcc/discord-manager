@@ -21,6 +21,20 @@ export type RoleJob = {
 
 export type RoleQueueState = 'queued' | 'done' | 'failed';
 
+/** 管理画面向けの1件。メンバーが台帳に居れば表示名を添える。 */
+export type RoleJobView = {
+	id: string;
+	discordId: string;
+	displayName: string | null;
+	roleId: string;
+	op: RoleOp;
+	state: RoleQueueState;
+	attempts: number;
+	notBefore: number;
+	lastError: string | null;
+	updatedAt: number;
+};
+
 /** 1件ごとに空ける間隔。まとめて投げないための最小限の待ち。 */
 export const ROLE_QUEUE_SPACING_MS = 1200;
 /** 一時的な失敗の再試行回数。 */
@@ -40,6 +54,34 @@ type JobRow = {
 
 function toJob(row: JobRow): RoleJob {
 	return { id: row.id, discordId: row.discord_id, roleId: row.role_id, op: row.op as RoleOp, attempts: row.attempts };
+}
+
+type JobViewRow = {
+	id: string;
+	discord_id: string;
+	display_name: string | null;
+	role_id: string;
+	op: string;
+	state: string;
+	attempts: number;
+	not_before: number;
+	last_error: string | null;
+	updated_at: number;
+};
+
+function toJobView(row: JobViewRow): RoleJobView {
+	return {
+		id: row.id,
+		discordId: row.discord_id,
+		displayName: row.display_name,
+		roleId: row.role_id,
+		op: row.op as RoleOp,
+		state: row.state as RoleQueueState,
+		attempts: row.attempts,
+		notBefore: row.not_before,
+		lastError: row.last_error,
+		updatedAt: row.updated_at,
+	};
 }
 
 /** 未処理の同じ操作が積まれていなければ積む。積んだら true。 */
@@ -134,6 +176,28 @@ export function queueCounts(db: SqlDatabase): { queued: number; done: number; fa
 		if (row.state === 'failed') counts.failed = row.count;
 	}
 	return counts;
+}
+
+/**
+ * 管理画面向けに新しい順で返す。members は LEFT JOIN なので、退部・未登録でも落とさない。
+ */
+export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[]; limit: number }): RoleJobView[] {
+	const states = filter.states ?? [];
+	const where = states.length > 0 ? `WHERE role_jobs.state IN (${states.map(() => '?').join(', ')})` : '';
+	return db
+		.exec<JobViewRow>(
+			`SELECT role_jobs.id, role_jobs.discord_id, members.display_name, role_jobs.role_id, role_jobs.op,
+			        role_jobs.state, role_jobs.attempts, role_jobs.not_before, role_jobs.last_error, role_jobs.updated_at
+			 FROM role_jobs
+			 LEFT JOIN members ON members.discord_id = role_jobs.discord_id
+			 ${where}
+			 ORDER BY role_jobs.updated_at DESC
+			 LIMIT ?`,
+			...states,
+			filter.limit,
+		)
+		.toArray()
+		.map(toJobView);
 }
 
 /** 次に処理すべき時刻。キューが空なら null。 */

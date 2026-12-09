@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { migrate } from './sql';
 import { testDatabase } from './test-db';
+import { upsertMember } from './ledger';
 import {
 	ROLE_QUEUE_BACKOFF_MS,
 	ROLE_QUEUE_MAX_ATTEMPTS,
 	ROLE_QUEUE_SPACING_MS,
 	claimDueJob,
 	enqueueRoleOp,
+	listRoleJobs,
 	nextDueDelay,
 	queueCounts,
 	queueRoleDiff,
@@ -112,5 +114,46 @@ describe('ロールキュー', () => {
 		expect(nextDueDelay(db, 1_000)).toBe(0);
 		expect(claimDueJob(db, 999)).toBeNull();
 		expect(claimDueJob(db, 1_000)?.roleId).toBe('r1');
+	});
+
+	it('listRoleJobs は新しい順に返し、members を LEFT JOIN する', () => {
+		const db = setup();
+		upsertMember(db, { discordId: 'u1', displayName: 'Aki', status: 'active', grade: 2 }, 0);
+		enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' }, 1_000);
+		enqueueRoleOp(db, { discordId: 'u2', roleId: 'r2', op: 'remove' }, 2_000);
+		db.exec(`UPDATE role_jobs SET updated_at = 1_000 WHERE discord_id = 'u1'`);
+		db.exec(`UPDATE role_jobs SET updated_at = 2_000, state = 'failed', attempts = 3, last_error = 'boom' WHERE discord_id = 'u2'`);
+
+		const jobs = listRoleJobs(db, { limit: 10 });
+		expect(jobs.map((job) => job.discordId)).toEqual(['u2', 'u1']);
+		expect(jobs[0]).toEqual({
+			id: expect.any(String),
+			discordId: 'u2',
+			displayName: null,
+			roleId: 'r2',
+			op: 'remove',
+			state: 'failed',
+			attempts: 3,
+			notBefore: 2_000,
+			lastError: 'boom',
+			updatedAt: 2_000,
+		});
+		expect(jobs[1]).toMatchObject({ discordId: 'u1', displayName: 'Aki', notBefore: 1_000, lastError: null });
+	});
+
+	it('listRoleJobs は states と limit で絞る', () => {
+		const db = setup();
+		for (const [discordId, at] of [
+			['u1', 1_000],
+			['u2', 2_000],
+			['u3', 3_000],
+		] as const) {
+			enqueueRoleOp(db, { discordId, roleId: 'r1', op: 'add' }, at);
+		}
+		db.exec(`UPDATE role_jobs SET state = 'failed' WHERE discord_id = 'u1'`);
+
+		expect(listRoleJobs(db, { limit: 1 }).map((job) => job.discordId)).toEqual(['u3']);
+		expect(listRoleJobs(db, { states: ['failed'], limit: 10 }).map((job) => job.discordId)).toEqual(['u1']);
+		expect(listRoleJobs(db, { states: [], limit: 2 }).map((job) => job.discordId)).toEqual(['u3', 'u2']);
 	});
 });

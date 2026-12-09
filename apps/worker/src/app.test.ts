@@ -316,12 +316,27 @@ describe('設定・ロール同期 API', () => {
 	const roleId = '123456789012345678';
 	const settings = { fiscalStartMonth: 4, maxGrade: 10, gradeRoleIds: { 2: roleId } };
 	const queue = { queued: 3, done: 1, failed: 0 };
+	const jobs = [
+		{
+			id: 'rj1',
+			discordId: '111111111111111111',
+			displayName: 'Aki',
+			roleId,
+			op: 'add',
+			state: 'queued',
+			attempts: 0,
+			notBefore: 1_000,
+			lastError: null,
+			updatedAt: 2_000,
+		},
+	];
 
 	function tokenEnv(members: { discordId: string }[] = []) {
 		const setGradeRole = vi.fn(async () => settings);
 		const clearGradeRole = vi.fn(async () => settings);
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
 		const roleQueueStatus = vi.fn(async () => queue);
+		const listRoleJobs = vi.fn(async () => jobs);
 		const listMembers = vi.fn(async () => members);
 		const recordAudit = vi.fn(async () => {});
 		const env = {
@@ -329,10 +344,10 @@ describe('設定・ロール同期 API', () => {
 			DISCORD_GUILD_ID: 'g',
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
-				get: () => ({ setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listMembers, recordAudit }),
+				get: () => ({ setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listRoleJobs, listMembers, recordAudit }),
 			},
 		} as unknown as Env;
-		return { env, setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listMembers, recordAudit };
+		return { env, setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listRoleJobs, listMembers, recordAudit };
 	}
 
 	function tokenRequest(path: string, init: RequestInit = {}) {
@@ -429,6 +444,15 @@ describe('設定・ロール同期 API', () => {
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(clearGradeRole).toHaveBeenCalledWith(2);
 		expect(recordAudit).toHaveBeenCalledWith({ actorId: 'token', action: 'member.roles.clear', target: '2' });
+	});
+
+	it('GET /api/role-queue は件数と jobs を返す', async () => {
+		const { env, roleQueueStatus, listRoleJobs } = tokenEnv();
+		const response = await app.request('/api/role-queue', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ queue, jobs });
+		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
+		expect(listRoleJobs).toHaveBeenCalledWith({ limit: 20 });
 	});
 
 	it('POST /api/members/:discordId/sync-roles は1人分を積んで状態を返す', async () => {

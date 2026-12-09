@@ -5,7 +5,15 @@ import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
-import { queueCounts, queueRoleDiff, runRoleQueueOnce, nextDueDelay } from './role-queue';
+import {
+	queueCounts,
+	queueRoleDiff,
+	runRoleQueueOnce,
+	nextDueDelay,
+	listRoleJobs,
+	type RoleJobView,
+	type RoleQueueState,
+} from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
 import type {
@@ -204,6 +212,10 @@ export class GuildAgent extends DurableObject<Env> {
 
 	roleQueueStatus(): { queued: number; done: number; failed: number } {
 		return queueCounts(this.db());
+	}
+
+	listRoleJobs(input: { states?: RoleQueueState[]; limit?: number } = {}): RoleJobView[] {
+		return listRoleJobs(this.db(), { states: input.states, limit: input.limit ?? 20 });
 	}
 
 	// --- 登録のリセット ---

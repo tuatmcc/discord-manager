@@ -64,7 +64,9 @@ export const api = new Hono<{ Variables: { ledger: GuildAgentApi; actor: { id: s
 		return c.json({ pending });
 	})
 	.get('/role-queue', async (c) => {
-		return c.json({ queue: await c.get('ledger').roleQueueStatus() });
+		const ledger = c.get('ledger');
+		const [queue, jobs] = await Promise.all([ledger.roleQueueStatus(), ledger.listRoleJobs({ limit: 20 })]);
+		return c.json({ queue, jobs });
 	})
 	.get('/members', async (c) => {
 		const status = c.req.query('status');
