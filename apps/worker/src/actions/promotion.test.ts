@@ -85,11 +85,11 @@ describe('promotion.answer（提示どおり）', () => {
 		expect(body).toContain('修士1年として受け付けた');
 	});
 
-	it('修士2の合ってるは現状維持（留年）', async () => {
-		const { ctx } = context({ answer: { ok: true, gradeFrom: 6, gradeTo: 6, note: '留年' } });
-		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:confirm' }));
-		expect(body).toContain('2026年度: 修士2年');
-		expect(body).toContain('修士2年のまま据え置きで受け付けた');
+	it('留年は学年そのまま', async () => {
+		const { ctx } = context({ answer: { ok: true, gradeFrom: 4, gradeTo: 4, note: '留年' } });
+		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:stay' }));
+		expect(body).toContain('2026年度: 学部4年');
+		expect(body).toContain('留年で受け付けた');
 	});
 
 	it('卒業は OB/OG として残し、お祝いを添える', async () => {
@@ -119,7 +119,7 @@ describe('promotion.answer（提示どおり）', () => {
 		expect(() => promotionAnswer.input.parse({ id: '2026:correct' })).toThrow();
 		expect(() => promotionAnswer.input.parse({ id: '2026:leave' })).toThrow();
 		expect(() => promotionAnswer.input.parse({ id: '2026' })).toThrow();
-		expect(() => promotionAnswer.input.parse({ id: '2026:stay' })).toThrow();
+		expect(promotionAnswer.input.parse({ id: '2026:stay' })).toEqual({ id: '2026:stay' });
 		expect(promotionAnswer.input.parse({ id: '2026:graduate' })).toEqual({ id: '2026:graduate' });
 	});
 });

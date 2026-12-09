@@ -54,33 +54,34 @@ describe('進級確認の DM', () => {
 		expect(body).toContain('回答期限: 2026-04-14 23:59（JST）');
 	});
 
-	it('学部4 は 合ってる / 違う / 卒業してOB・OG の3つ', () => {
+	it('学部4 は 合ってる / 留年 / 卒業 / 違う の4つ', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(4));
-		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う', '卒業してOB・OG']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '学部4年のまま（留年）', '卒業してOB・OG', '違う']);
 		expect(rows(view)).toHaveLength(1);
 		expect(plainText(view)).toContain('来年度は 修士1年（大学院に進学） になる。合ってるか？');
 	});
 
-	it('修士2 も 合ってる / 違う / 卒業してOB・OG の3つ', () => {
+	it('修士2 は 留年 / 卒業 / 違う の3つ', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(6));
-		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う', '卒業してOB・OG']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['修士2年のまま（留年）', '卒業してOB・OG', '違う']);
 		expect(rows(view)).toHaveLength(1);
-		expect(plainText(view)).toContain('来年度は 修士2年のまま（留年） になる。合ってるか？');
+		expect(plainText(view)).toContain('来年度は 修士2年のまま（留年）か、卒業して OB・OG だ。');
 	});
 
 	it('ボタンに年度と選択を載せ、違うはモーダルへ回す', () => {
 		const found = buttons(promotionDmComponents(CAMPAIGN, target(4)));
 		expect(found.map((button) => button.custom_id)).toEqual([
 			'act:promotion.answer:2026:confirm',
-			'act:promotion.correct:2026',
+			'act:promotion.answer:2026:stay',
 			'act:promotion.answer:2026:graduate',
+			'act:promotion.correct:2026',
 		]);
 	});
 
-	it('どの学年にも 退部する は出さない', () => {
+	it('どの学年にも 退部 は出さない', () => {
 		for (const grade of [1, 3, 4, 5, 6]) {
 			const found = buttons(promotionDmComponents(CAMPAIGN, target(grade)));
-			expect(found.some((button) => button.label === '退部する')).toBe(false);
+			expect(found.some((button) => (button.label ?? '').includes('退部'))).toBe(false);
 		}
 	});
 
