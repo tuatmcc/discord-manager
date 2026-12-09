@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { fiscalYearOf, OB_OG_GRADE } from './grade';
-import { isPromotionTarget, nextGrade, PROMOTION_REMINDER_OFFSETS_MS } from './promotion';
+import { fiscalYearOf } from './grade';
+import { isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
@@ -12,6 +12,7 @@ import type {
 	ApplyDraftStatus,
 	PendingField,
 	PromotionCampaign,
+	PromotionChoice,
 	PromotionTarget,
 	AuditEntry,
 	GuildSettings,
@@ -316,13 +317,11 @@ export class GuildAgent extends DurableObject<Env> {
 		const db = this.db();
 		const member = ledger.setMemberGrade(db, discordId, grade);
 		if (!member) return null;
-		const status = grade === OB_OG_GRADE ? 'left' : member.status;
-		if (status === 'left' && member.status !== 'left') ledger.setMemberStatus(db, discordId, 'left');
 		ledger.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
 			grade,
-			status,
+			status: member.status,
 			note,
 			recordedAt: Date.now(),
 		});
@@ -341,9 +340,9 @@ export class GuildAgent extends DurableObject<Env> {
 	answerPromotion(
 		fiscalYear: number,
 		discordId: string,
-		choice: 'advance' | 'stay' | 'graduate',
+		choice: PromotionChoice,
 	):
-		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: true; gradeFrom: number; gradeTo: number; status: 'active' | 'left'; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
 		const db = this.db();
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
@@ -356,29 +355,25 @@ export class GuildAgent extends DurableObject<Env> {
 
 		const member = ledger.getMember(db, discordId);
 		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
-		const gradeTo = nextGrade(member.grade, choice);
-		if (gradeTo === null) return { ok: false, reason: 'invalid' };
+		const outcome = promotionOutcome(member.grade, choice);
+		if (!outcome) return { ok: false, reason: 'invalid' };
 
-		if (!ledger.markPromotionAnswered(db, fiscalYear, discordId, choice, gradeTo, null)) {
+		if (!ledger.markPromotionAnswered(db, fiscalYear, discordId, choice, outcome.grade, null)) {
 			return { ok: false, reason: 'answered' };
 		}
 
 		const gradeFrom = member.grade;
-		if (choice === 'graduate') {
-			ledger.setMemberStatus(db, discordId, 'left');
-			ledger.setMemberGrade(db, discordId, gradeTo);
-		} else {
-			ledger.setMemberGrade(db, discordId, gradeTo);
-		}
+		ledger.setMemberGrade(db, discordId, outcome.grade);
+		if (outcome.status === 'left') ledger.setMemberStatus(db, discordId, 'left');
 		ledger.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
-			grade: gradeTo,
-			status: choice === 'graduate' ? 'left' : member.status,
-			note: choice === 'graduate' ? '卒業' : null,
+			grade: outcome.grade,
+			status: outcome.status,
+			note: outcome.note,
 			recordedAt: Date.now(),
 		});
-		return { ok: true, gradeFrom, gradeTo };
+		return { ok: true, gradeFrom, gradeTo: outcome.grade, status: outcome.status, note: outcome.note };
 	}
 
 	/** その他の回答を受け付ける（学年の決定は管理者の承認待ち）。 */

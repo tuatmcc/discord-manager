@@ -3,7 +3,7 @@ import { defineAction } from './registry';
 import { container, modal, modalLabel, modalStringSelect, modalTextInput, separator, text, truncate } from '../discord/components';
 import { GRADE_OPTIONS, gradeLabel, normalizeGrade, OB_OG_GRADE } from '../agent/grade';
 import { encodeComponentId } from '../interactions/resolve';
-import type { PendingField } from '../agent/types';
+import type { PendingField, PromotionChoice } from '../agent/types';
 import type { Reply } from './types';
 
 /**
@@ -22,12 +22,13 @@ function reply(body: string): Reply {
 
 export const promotionAnswer = defineAction({
 	id: 'promotion.answer',
-	description: '進級確認に回答する（進級・据え置き・卒業）',
+	description: '進級確認に回答する（進級・据え置き・進学・卒業・退部）',
 	permission: 'member',
-	input: z.object({ id: z.string().regex(/^\d{4}:(advance|stay|graduate)$/, '回答の形式が不正') }),
+	input: z.object({ id: z.string().regex(/^\d{4}:(advance|stay|graduate|doctor|leave)$/, '回答の形式が不正') }),
 	async run(ctx, input) {
-		const [yearRaw, choice] = input.id.split(':') as [string, 'advance' | 'stay' | 'graduate'];
+		const [yearRaw, rawChoice] = input.id.split(':') as [string, PromotionChoice];
 		const fiscalYear = Number(yearRaw);
+		const choice = rawChoice;
 
 		const result = await ctx.ledger.answerPromotion(fiscalYear, ctx.actor.id, choice);
 		if (!result.ok) {
@@ -55,12 +56,22 @@ export const promotionAnswer = defineAction({
 			detail: { fiscalYear, choice, gradeFrom: result.gradeFrom },
 		});
 
+		const head =
+			result.status === 'left'
+				? `**退部**として受け付けた（${fiscalYear}年度）。また戻ってきたら \`/member apply\` で。`
+				: `**${fiscalYear}年度: ${gradeLabel(result.gradeTo)}** として受け付けた。`;
+		const reason =
+			result.note === '卒業'
+				? '卒業おめでとう。OB・OG として台帳に残す。'
+				: result.note === '博士後期へ進学'
+					? '博士後期へ進学おめでとう。OB・OG として台帳に残す。'
+					: result.note === '大学院に進学'
+						? '修士1年として受け付けた。'
+						: choice === 'stay'
+							? '据え置きで受け付けた。'
+							: '';
 		return reply(
-			[
-				`**${fiscalYear}年度: ${gradeLabel(result.gradeTo)}** として受け付けた。`,
-				choice === 'graduate' ? '卒業おめでとう。学年ロールを外す。' : '',
-				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
-			]
+			[head, reason, result.status === 'left' ? '学年ロールを外す。' : '', queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '']
 				.filter(Boolean)
 				.join('\n'),
 		);

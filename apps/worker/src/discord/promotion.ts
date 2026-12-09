@@ -1,7 +1,6 @@
 import { ButtonStyle } from 'discord-api-types/v10';
 import type { PromotionCampaign, PromotionTarget } from '../agent/types';
-import { formatJst, promotionOptions } from '../agent/promotion';
-import { gradeLabel } from '../agent/grade';
+import { formatJst, promotionOptions, promotionPrompt } from '../agent/promotion';
 import { encodeComponentId } from '../interactions/resolve';
 import { actionRow, container, text, textButton, v2Message, type Component, type ContainerChild } from './components';
 
@@ -11,23 +10,19 @@ export function promotionDmComponents(
 	target: PromotionTarget,
 	options: { reminder?: boolean } = {},
 ): Component[] {
-	const grade = target.gradeFrom === null ? null : gradeLabel(target.gradeFrom);
+	const grade = target.gradeFrom;
 	const header = options.reminder ? '**MCC 進級の確認（リマインド）**' : `**MCC 進級の確認（${campaign.fiscalYear}年度）**`;
 	const body = [
 		header,
-		`今年度の学年を教えてくれ。現在: ${grade ?? '学年不明'}`,
+		grade === null ? '今年度の学年を教えてくれ。' : promotionPrompt(grade, options),
 		`回答期限: ${formatJst(campaign.deadlineAt)}（JST）`,
-		...(options.reminder ? ['まだ回答が無い。期限を過ぎると据え置きになる。'] : []),
 	].join('\n');
 
-	const buttons = promotionOptions(target.gradeFrom ?? 0).map((option) =>
+	const styles = { primary: ButtonStyle.Primary, secondary: ButtonStyle.Secondary, danger: ButtonStyle.Danger } as const;
+	const buttons = promotionOptions(grade ?? 0).map((option) =>
 		option.choice === 'other'
-			? textButton(encodeComponentId('promotion.other', String(campaign.fiscalYear)), option.label, ButtonStyle.Secondary)
-			: textButton(
-					encodeComponentId('promotion.answer', `${campaign.fiscalYear}:${option.choice}`),
-					option.label,
-					option.choice === 'stay' ? ButtonStyle.Secondary : ButtonStyle.Primary,
-				),
+			? textButton(encodeComponentId('promotion.other', String(campaign.fiscalYear)), option.label, styles[option.style])
+			: textButton(encodeComponentId('promotion.answer', `${campaign.fiscalYear}:${option.choice}`), option.label, styles[option.style]),
 	);
 
 	const rows: ContainerChild[] = [];

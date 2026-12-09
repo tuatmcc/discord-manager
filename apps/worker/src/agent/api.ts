@@ -4,6 +4,7 @@ import type {
 	ApplyDraftStatus,
 	PendingField,
 	PromotionCampaign,
+	PromotionChoice,
 	PromotionTarget,
 	AuditEntry,
 	GuildSettings,
@@ -66,9 +67,9 @@ export type GuildAgentApi = {
 	answerPromotion(
 		fiscalYear: number,
 		discordId: string,
-		choice: 'advance' | 'stay' | 'graduate',
+		choice: PromotionChoice,
 	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: true; gradeFrom: number; gradeTo: number; status: 'active' | 'left'; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
 	>;
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<MemberView | null>;
