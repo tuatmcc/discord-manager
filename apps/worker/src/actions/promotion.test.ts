@@ -92,6 +92,14 @@ describe('promotion.answer（提示どおり）', () => {
 		expect(body).toContain('留年で受け付けた');
 	});
 
+	it('古い DM の退部ボタンを押されても台帳は触らず、断る', async () => {
+		const { ctx, answerPromotion } = context();
+		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:leave' }));
+		expect(answerPromotion).not.toHaveBeenCalled();
+		expect(body).toContain('退部はこの DM からはできない');
+		expect(body).toContain('/member leave');
+	});
+
 	it('卒業は OB/OG として残し、お祝いを添える', async () => {
 		const { ctx } = context({ answer: { ok: true, gradeFrom: 6, gradeTo: 10, note: '卒業' } });
 		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:graduate' }));
@@ -117,7 +125,7 @@ describe('promotion.answer（提示どおり）', () => {
 
 	it('受け付けない選択（違う等）は input で弾く', () => {
 		expect(() => promotionAnswer.input.parse({ id: '2026:correct' })).toThrow();
-		expect(() => promotionAnswer.input.parse({ id: '2026:leave' })).toThrow();
+		expect(() => promotionAnswer.input.parse({ id: '2026:unknown' })).toThrow();
 		expect(() => promotionAnswer.input.parse({ id: '2026' })).toThrow();
 		expect(promotionAnswer.input.parse({ id: '2026:stay' })).toEqual({ id: '2026:stay' });
 		expect(promotionAnswer.input.parse({ id: '2026:graduate' })).toEqual({ id: '2026:graduate' });
