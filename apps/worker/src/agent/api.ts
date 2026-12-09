@@ -74,7 +74,7 @@ export type GuildAgentApi = {
 		discordId: string,
 		grade: number,
 	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
 	>;
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<MemberView | null>;

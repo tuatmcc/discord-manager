@@ -11,8 +11,9 @@ import type { Reply } from './types';
  * 4月の進級確認の回答。
  *
  * DM では来年度の学年をこちらで計算して提示し、正しいかを確認する。
- * 「合ってる」「留年」「卒業」はその場で反映し、
- * 「違う」はモーダルで学年（＋理由）を受け、想定内なら反映・想定外や自由記述は管理者の承認待ちに積む。
+ * 「合ってる」「卒業」はその場で反映し、
+ * 「違う」はモーダルで学年（＋理由）を受け、留年・計算どおりの進級・OB/OG は反映、
+ * それ以外や自由記述付きは管理者の承認待ちに積む。
  */
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
@@ -33,9 +34,9 @@ const REASON_MESSAGES = {
 
 export const promotionAnswer = defineAction({
 	id: 'promotion.answer',
-	description: '進級確認に回答する（合ってる・留年・卒業）',
+	description: '進級確認に回答する（合ってる・卒業）',
 	permission: 'member',
-	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate)$/, '回答の形式が不正') }),
+	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|graduate)$/, '回答の形式が不正') }),
 	async run(ctx, input) {
 		const [yearRaw, choice] = input.id.split(':') as [string, PromotionChoice];
 		const fiscalYear = Number(yearRaw);
@@ -63,7 +64,7 @@ export const promotionAnswer = defineAction({
 				: result.note === '大学院に進学'
 					? '修士1年として受け付けた。'
 					: result.note === '留年'
-						? '留年で受け付けた。'
+						? '修士2年のまま据え置きで受け付けた。'
 						: '';
 		return reply([head, reason, queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : ''].filter(Boolean).join('\n'));
 	},
@@ -132,6 +133,7 @@ export const promotionCorrectSubmit = defineAction({
 			return reply(
 				[
 					`**${fiscalYear}年度: ${gradeLabel(grade)}** として受け付けた（本人の申告）。`,
+					result.note === '卒業' ? '卒業おめでとう。OB・OG として台帳に残す。' : '',
 					queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 				]
 					.filter(Boolean)

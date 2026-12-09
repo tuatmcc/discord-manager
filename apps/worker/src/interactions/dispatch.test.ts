@@ -91,7 +91,7 @@ function fakeLedger(): GuildAgentApi {
 			return false;
 		},
 		async correctPromotion() {
-			return { ok: true as const, gradeFrom: 2, gradeTo: 2 };
+			return { ok: true as const, gradeFrom: 2, gradeTo: 2, note: '本人の申告' };
 		},
 		async answerPromotion() {
 			return { ok: false, reason: 'not-target' as const };
