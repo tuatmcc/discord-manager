@@ -61,10 +61,8 @@ export function diffGradeRoles(params: {
  * 判定できないときは理由と直し方を出す。
  */
 export type RoleDriftFacts = {
-	/** 台帳の入学年度。null なら未設定。 */
-	enrolledYear: number | null;
-	/** 学年の上書き。null なら未設定。 */
-	gradeOverride: number | null;
+	/** 台帳の学年。null なら学年不明。 */
+	grade: number | null;
 };
 
 export function describeRoleDrift(params: { userId: string; drift: RoleDrift; facts?: RoleDriftFacts }): string[] {
@@ -82,9 +80,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 	const lines = [`**<@${userId}>** ${gradeLabel}`];
 	// なぜ学年が決まらないのかが、この1行で分かるようにする。
 	if (facts) {
-		const enrolled = facts.enrolledYear === null ? 'enrolled_year 未設定' : `${facts.enrolledYear}年度入学`;
-		const override = facts.gradeOverride === null ? '' : ` / 上書き ${facts.gradeOverride}年`;
-		lines.push(`台帳: ${enrolled}${override}`);
+		lines.push(`台帳: ${facts.grade === null ? '学年不明' : `${facts.grade}年`}`);
 	}
 	lines.push(`期待ロール: ${expectedLabel}`);
 

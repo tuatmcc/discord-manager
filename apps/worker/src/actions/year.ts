@@ -1,60 +1,162 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
-import { container, separator, text, truncate } from '../discord/components';
+import { container, separator, text } from '../discord/components';
+import type { PendingField } from '../agent/types';
 import type { Reply } from './types';
-import { describeRolloverPlan, planRollover } from '../agent/rollover';
 import { fiscalYearOf } from '../agent/grade';
+import { formatJst, isPromotionTarget, PROMOTION_DEADLINE_MS } from '../agent/promotion';
+import { promotionDmMessage } from '../discord/promotion';
 
 function reply(body: string): Reply {
-	return { kind: 'reply', components: [container([text(body)])] };
+	return { kind: 'reply', components: [container([text(body)]), separator()] };
 }
+
+const fiscalYearInput = z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100).optional() });
 
 export const yearSnapshot = defineAction({
 	id: 'year.snapshot',
 	description: '今年度の学年を履歴に記録する',
 	permission: 'admin',
-	input: z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100).optional() }),
+	input: fiscalYearInput,
 	async run(ctx, input) {
 		const result = await ctx.ledger.snapshotYear(input.fiscal_year);
 		return reply(`**${result.fiscalYear}年度**のスナップショットを記録した（${result.count} 件）。`);
 	},
 });
 
+/**
+ * 4月の進級確認を始める。
+ *
+ * 入学年度は持たないので、学年は本人の回答で上げる（運用ではなく仕組み）。
+ * DM を送る前に、対象者と期限を承認待ちで見せてから実行する。
+ */
 export const yearRollover = defineAction({
 	id: 'year.rollover',
-	description: '翌年度の学年更新を試算する（dry-run）',
+	description: '4月の進級確認（DM）を始める',
 	permission: 'admin',
-	input: z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100).optional() }),
+	input: fiscalYearInput,
 	async run(ctx, input) {
 		const settings = await ctx.ledger.getSettings();
-		const targetYear = input.fiscal_year ?? fiscalYearOf(new Date(), settings.fiscalStartMonth) + 1;
-		const plan = planRollover(await ctx.ledger.listMembers(), settings, targetYear);
-		const body = [describeRolloverPlan(plan, settings.maxGrade), '', 'この内容で適用するには承認が要る。'].join('\n');
-		return {
-			kind: 'pending',
-			actionId: 'year.rollover.apply',
-			input: { fiscal_year: targetYear },
-			summary: truncate(body),
-		};
+		const fiscalYear = input.fiscal_year ?? fiscalYearOf(new Date(), settings.fiscalStartMonth);
+
+		const open = await ctx.ledger.getOpenPromotionCampaign();
+		if (open) {
+			return reply(
+				`**${open.fiscalYear}年度の進級確認が実行中**（回答期限 ${formatJst(open.deadlineAt)}）。\n終わるまで新しく始められない。`,
+			);
+		}
+		const existing = await ctx.ledger.getPromotionCampaign(fiscalYear);
+		if (existing) {
+			return reply(
+				`**${fiscalYear}年度の進級確認は実行済み**（${existing.closedAt === null ? '実行中' : `終了 ${formatJst(existing.closedAt)}`}）。\n二重に進級させないため、やり直すときは手動で \`/member grade\` を使ってくれ。`,
+			);
+		}
+
+		const targets = (await ctx.ledger.listMembers({ status: 'active' })).filter((member) => isPromotionTarget(member.grade));
+		if (targets.length === 0) {
+			return reply('対象者が居ない（学部1〜修士2の在籍者が対象。OB/OG と学年不明は対象外）。');
+		}
+
+		const deadlineAt = Date.now() + PROMOTION_DEADLINE_MS;
+		const fields: PendingField[] = [
+			{ label: '対象年度', value: `${fiscalYear}年度` },
+			{ label: '対象者', value: `${targets.length} 名（学部1〜修士2の在籍者）` },
+			{ label: '回答期限', value: `${formatJst(deadlineAt)}（JST）` },
+			{ label: '未回答', value: '期限後に据え置き（学年を変えない）' },
+			{ label: 'DM を送れない人', value: '管理者の承認待ちに積む' },
+		];
+		const summary = [
+			`**${fiscalYear}年度の進級確認**`,
+			...fields.map((field) => `${field.label}: ${field.value}`),
+			'承認すると対象者へ DM を送る。',
+		].join('\n');
+		return { kind: 'pending', actionId: 'year.rollover.start', input: { fiscal_year: fiscalYear }, summary, fields };
 	},
 });
 
-export const yearRolloverApply = defineAction({
-	id: 'year.rollover.apply',
-	description: '学年更新を適用する（承認後のみ）',
+export const yearRolloverStart = defineAction({
+	id: 'year.rollover.start',
+	description: '承認済みの進級確認を開始する（DM を送る）',
 	permission: 'admin',
 	input: z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100) }),
 	async run(ctx, input) {
-		const result = await ctx.ledger.applyRollover(input.fiscal_year);
-		const body = [
-			`**${result.targetYear}年度の学年更新を適用した**`,
-			`- 在籍継続: ${result.promoted} 名`,
-			`- 卒業: ${result.graduated} 名`,
-			result.unknown > 0 ? `- 学年不明で据え置き: ${result.unknown} 名` : '',
-			`- 学年ロールの付け替え: ${result.queuedRoles} 件をキューに積んだ（${ctx.approval ? `承認: <@${ctx.approval.approvedBy}>` : '直接実行'}）`,
-		]
-			.filter(Boolean)
-			.join('\n');
-		return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+		const { created, campaign, targets } = await ctx.ledger.startPromotionCampaign(input.fiscal_year, Date.now() + PROMOTION_DEADLINE_MS);
+		if (!created) {
+			return reply(
+				`**${campaign.fiscalYear}年度の進級確認は実行済み**。二重に進級させないため、やり直すときは \`/member grade\` を使ってくれ。`,
+			);
+		}
+
+		let sent = 0;
+		const failed: string[] = [];
+		for (const target of targets) {
+			try {
+				const dm = await ctx.rest.createDM(target.discordId);
+				await ctx.rest.sendMessage(dm.id, promotionDmMessage(campaign, target));
+				await ctx.ledger.markPromotionDm(campaign.fiscalYear, target.discordId, 'sent');
+				sent += 1;
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				console.error('promotion dm failed', { discordId: target.discordId, message });
+				await ctx.ledger.markPromotionDm(campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
+				failed.push(target.discordId);
+			}
+		}
+		await ctx.ledger.recordAudit({
+			actorId: ctx.actor.id,
+			action: 'year.promotion.start',
+			target: String(campaign.fiscalYear),
+			detail: { sent, failed: failed.length },
+		});
+
+		if (failed.length > 0) {
+			return {
+				kind: 'pending',
+				actionId: 'member.promotion.unreachable',
+				input: { fiscal_year: campaign.fiscalYear, discord_ids: failed },
+				summary: `${campaign.fiscalYear}年度の進級確認: DM を送れなかった人 ${failed.length} 名`,
+				fields: [
+					{ label: '年度', value: `${campaign.fiscalYear}年度` },
+					{ label: 'DM 送信', value: `${sent} / ${targets.length} 名` },
+					{ label: '送れなかった人', value: failed.map((id) => `<@${id}>`).join(', '), emphasis: true },
+					{
+						label: '対応',
+						value: 'DM が閉じている可能性。ギルド内で確認して、必要なら `/member grade` で学年を直してくれ。',
+					},
+				],
+			};
+		}
+
+		return reply(
+			[
+				`**${campaign.fiscalYear}年度の進級確認を始めた**`,
+				`- DM: ${sent} 名に送った`,
+				`- 回答期限: ${formatJst(campaign.deadlineAt)}（JST）`,
+				'- 未回答は期限後に据え置き',
+				'- 期限の7日前と2日前にリマインドする',
+			].join('\n'),
+		);
+	},
+});
+
+export const memberPromotionUnreachable = defineAction({
+	id: 'member.promotion.unreachable',
+	description: 'DM を送れなかった人の確認を記録する',
+	permission: 'admin',
+	input: z.object({ fiscal_year: z.coerce.number().int(), discord_ids: z.array(z.string()).optional() }),
+	async run(ctx, input) {
+		const ids = input.discord_ids ?? [];
+		await ctx.ledger.recordAudit({
+			actorId: ctx.actor.id,
+			action: 'member.promotion.unreachable',
+			target: String(input.fiscal_year),
+			detail: { discordIds: ids },
+		});
+		return reply(
+			[
+				`**${input.fiscal_year}年度**: DM を送れなかった人（${ids.length} 名）の確認を記録した。`,
+				'ギルド内で個別に確認して、必要なら `/member grade` で学年を直してくれ。',
+			].join('\n'),
+		);
 	},
 });

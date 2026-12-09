@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveGrade, fiscalYearOf, normalizeGrade, OB_OG_GRADE, resolveGrade } from './grade';
+import { fiscalYearOf, gradeLabel, GRADE_OPTIONS, normalizeGrade, OB_OG_GRADE } from './grade';
 
 const jst = (iso: string) => new Date(iso);
 
@@ -18,42 +18,25 @@ describe('fiscalYearOf', () => {
 	});
 });
 
-describe('deriveGrade', () => {
-	const now = jst('2026-06-01T00:00:00Z'); // 2026年度
-
-	it('入学年度から学年を出す', () => {
-		expect(deriveGrade(2026, now)).toBe(1);
-		expect(deriveGrade(2024, now)).toBe(3);
+describe('学年の表記', () => {
+	it('学部1〜4・修士1〜2・OB/OG の7件', () => {
+		expect(GRADE_OPTIONS.map((option) => option.label)).toEqual([
+			'学部1年',
+			'学部2年',
+			'学部3年',
+			'学部4年',
+			'修士1年',
+			'修士2年',
+			'OB・OG',
+		]);
+		expect(GRADE_OPTIONS.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '10']);
 	});
 
-	it('maxGrade で頭打ちにする', () => {
-		expect(deriveGrade(2020, now)).toBe(4);
-		expect(deriveGrade(2020, now, { maxGrade: 6 })).toBe(6);
-	});
-
-	it('入学前は null', () => {
-		expect(deriveGrade(2027, now)).toBeNull();
-	});
-
-	it('入学年度が無ければ null', () => {
-		expect(deriveGrade(null, now)).toBeNull();
-	});
-});
-
-describe('resolveGrade', () => {
-	const now = jst('2026-06-01T00:00:00Z');
-	const settings = { fiscalStartMonth: 4, maxGrade: 4 };
-
-	it('上書きがあればそれを使う', () => {
-		expect(resolveGrade({ enrolledYear: 2024, gradeOverride: 2 }, now, settings)).toEqual({ grade: 2, source: 'override' });
-	});
-
-	it('上書きが無ければ導出する', () => {
-		expect(resolveGrade({ enrolledYear: 2024, gradeOverride: null }, now, settings)).toEqual({ grade: 3, source: 'derived' });
-	});
-
-	it('入学年度も上書きも無ければ unknown', () => {
-		expect(resolveGrade({ enrolledYear: null, gradeOverride: null }, now, settings)).toEqual({ grade: null, source: 'unknown' });
+	it('台帳の数値から課程つきのラベルに戻す', () => {
+		expect(gradeLabel(1)).toBe('学部1年');
+		expect(gradeLabel(6)).toBe('修士2年');
+		expect(gradeLabel(10)).toBe('OB・OG');
+		expect(gradeLabel(8)).toBe('8年');
 	});
 });
 

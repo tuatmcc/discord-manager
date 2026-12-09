@@ -56,18 +56,18 @@ describe('describeRoleDrift', () => {
 		const lines = describeRoleDrift({
 			userId,
 			drift: diffGradeRoles({ grade: null, settings, actualRoleIds: [] }),
-			facts: { enrolledYear: null, gradeOverride: null },
+			facts: { grade: null },
 		});
-		expect(lines.join('\n')).toContain('台帳: enrolled_year 未設定');
+		expect(lines.join('\n')).toContain('台帳: 学年不明');
 	});
 
-	it('上書きがあるときは上書きも出す', () => {
+	it('台帳の学年を出す', () => {
 		const lines = describeRoleDrift({
 			userId,
 			drift: diffGradeRoles({ grade: 4, settings, actualRoleIds: [] }),
-			facts: { enrolledYear: 2024, gradeOverride: 4 },
+			facts: { grade: 4 },
 		});
-		expect(lines.join('\n')).toContain('台帳: 2024年度入学 / 上書き 4年');
+		expect(lines.join('\n')).toContain('台帳: 4年');
 	});
 
 	it('マッピング未設定のときはその旨を出す', () => {

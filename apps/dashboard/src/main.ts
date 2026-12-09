@@ -1,7 +1,7 @@
 import { api } from './api';
 import type { MemberView } from '@worker/agent/types';
 
-type Settings = { fiscalStartMonth: number; maxGrade: number; gradeRoleIds: Record<string, string> };
+type Settings = { fiscalStartMonth: number; gradeRoleIds: Record<string, string> };
 type PendingAction = { id: string; actionId: string; summary: string; requestedBy: string; expiresAt: number };
 type QueueStatus = { queued: number; done: number; failed: number };
 
@@ -92,8 +92,7 @@ function renderSettings(settings: Settings): void {
 	const grades = Object.keys(settings.gradeRoleIds).sort((a, b) => Number(a) - Number(b));
 	const rows: [string, string][] = [
 		['年度開始月', `${settings.fiscalStartMonth}月`],
-		['学年上限', `${settings.maxGrade}年`],
-		['学年ロール', grades.length === 0 ? '未設定（/member grade_role set で設定する）' : grades.map((grade) => `${grade}年`).join(' / ')],
+		['学年ロール', grades.length === 0 ? '未設定（/member roles set で設定する）' : grades.map((grade) => `${grade}年`).join(' / ')],
 	];
 	for (const [label, value] of rows) {
 		const dt = document.createElement('dt');
@@ -150,8 +149,7 @@ function renderPending(pending: PendingAction[]): void {
 }
 
 function gradeLabel(member: MemberView): string {
-	if (member.grade === null) return '-';
-	return member.gradeSource === 'override' ? `${member.grade}年（上書き）` : `${member.grade}年`;
+	return member.grade === null ? '-' : `${member.grade}年`;
 }
 
 function renderMembers(members: MemberView[]): void {
@@ -160,12 +158,7 @@ function renderMembers(members: MemberView[]): void {
 	body.innerHTML = '';
 	for (const member of members) {
 		const tr = document.createElement('tr');
-		const values = [
-			member.displayName,
-			gradeLabel(member),
-			member.enrolledYear === null ? '-' : `${member.enrolledYear}年度`,
-			member.status,
-		];
+		const values = [member.displayName, gradeLabel(member), member.status];
 		for (const value of values) {
 			const td = document.createElement('td');
 			td.textContent = value;

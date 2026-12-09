@@ -15,10 +15,8 @@ export type Member = {
 	discordId: string;
 	displayName: string;
 	status: MemberStatus;
-	/** 入学年度（西暦、年度は4月始まり）。学年はここから導出する。 */
-	enrolledYear: number | null;
-	/** 学年の手動上書き。null なら導出値。 */
-	gradeOverride: number | null;
+	/** 学年。これが正（1〜4=学部、5〜6=修士、10=OB・OG）。null は不明。 */
+	grade: number | null;
 	joinedAt: number | null;
 	approvedAt: number | null;
 	leftAt: number | null;
@@ -35,8 +33,6 @@ export type ProfileField = {
 };
 
 export type ProfileFields = Record<string, string | null>;
-
-export type GradeSource = 'derived' | 'override' | 'unknown';
 
 export const ApplyDraftStatus = {
 	Open: 'open',
@@ -65,16 +61,12 @@ export type MemberDetail = {
 	history: YearRecord[];
 };
 
-/** 台帳 + その時点の学年。API と UI はこれを見る。 */
-export type MemberView = Member & {
-	grade: number | null;
-	gradeSource: GradeSource;
-};
+/** 台帳 + その時点の学年。API と UI はこれを見る（学年は台帳が正）。 */
+export type MemberView = Member;
 
 /** ギルドの設定。`guild_settings` に key/value で保存する。 */
 export type GuildSettings = {
 	fiscalStartMonth: number;
-	maxGrade: number;
 	/** 学年 -> Discord ロール ID */
 	gradeRoleIds: Record<number, string>;
 };
@@ -93,8 +85,8 @@ export type NewMember = {
 	discordId: string;
 	displayName: string;
 	status?: MemberStatus;
-	enrolledYear?: number | null;
-	gradeOverride?: number | null;
+	/** 学年。undefined は変更しない、null は不明にする。 */
+	grade?: number | null;
 	joinedAt?: number | null;
 	consentAt?: number | null;
 	source?: string | null;
@@ -132,6 +124,37 @@ export type PendingAction = {
 	state: PendingState;
 	resolvedBy: string | null;
 	resolvedAt: number | null;
+};
+
+/** 進級確認の回答。 */
+export const PromotionChoice = {
+	Advance: 'advance',
+	Stay: 'stay',
+	Graduate: 'graduate',
+	Other: 'other',
+	Unanswered: 'unanswered',
+} as const;
+
+export type PromotionChoice = (typeof PromotionChoice)[keyof typeof PromotionChoice];
+
+export type PromotionCampaign = {
+	fiscalYear: number;
+	startedAt: number;
+	deadlineAt: number;
+	closedAt: number | null;
+};
+
+export type PromotionTarget = {
+	fiscalYear: number;
+	discordId: string;
+	gradeFrom: number | null;
+	dmState: 'pending' | 'sent' | 'failed';
+	dmError: string | null;
+	reminders: number;
+	answeredAt: number | null;
+	choice: PromotionChoice | null;
+	note: string | null;
+	gradeTo: number | null;
 };
 
 export type AuditEntry = {

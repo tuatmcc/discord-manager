@@ -20,12 +20,6 @@ function fakeLedger(): GuildAgentApi {
 	const audits: AuditEntry[] = [];
 	const settings = defaultSettings();
 
-	const view = (member: Member): MemberView => ({
-		...member,
-		grade: member.gradeOverride ?? 1,
-		gradeSource: member.gradeOverride === null ? 'unknown' : 'override',
-	});
-
 	return {
 		async listMembers() {
 			return [...members.values()];
@@ -42,8 +36,7 @@ function fakeLedger(): GuildAgentApi {
 				discordId: input.discordId,
 				displayName: input.displayName,
 				status: input.status ?? 'pending',
-				enrolledYear: input.enrolledYear ?? null,
-				gradeOverride: input.gradeOverride ?? null,
+				grade: input.grade ?? null,
 				joinedAt: input.joinedAt ?? Date.now(),
 				approvedAt: null,
 				leftAt: null,
@@ -51,10 +44,9 @@ function fakeLedger(): GuildAgentApi {
 				source: input.source ?? null,
 				updatedAt: Date.now(),
 			};
-			const member = view(row);
-			members.set(member.discordId, member);
-			if (input.profile) profiles.set(member.discordId, { ...input.profile });
-			return member;
+			members.set(row.discordId, row);
+			if (input.profile) profiles.set(row.discordId, { ...input.profile });
+			return row;
 		},
 		async setMemberStatus(id, status) {
 			const member = members.get(id);
@@ -63,10 +55,10 @@ function fakeLedger(): GuildAgentApi {
 			members.set(id, next);
 			return next;
 		},
-		async setGradeOverride(id, grade) {
+		async setMemberGrade(id, grade) {
 			const member = members.get(id);
 			if (!member) return null;
-			const next = { ...member, gradeOverride: grade };
+			const next = { ...member, grade };
 			members.set(id, next);
 			return next;
 		},
@@ -82,8 +74,27 @@ function fakeLedger(): GuildAgentApi {
 		async snapshotYear(fiscalYear = 2026) {
 			return { fiscalYear, count: members.size };
 		},
-		async applyRollover(targetYear) {
-			return { targetYear, promoted: 0, graduated: 0, unknown: 0, queuedRoles: 0 };
+		async getPromotionCampaign() {
+			return null;
+		},
+		async getOpenPromotionCampaign() {
+			return null;
+		},
+		async startPromotionCampaign() {
+			throw new Error('not implemented');
+		},
+		async listPromotionTargets() {
+			return [];
+		},
+		async markPromotionDm() {},
+		async markPromotionOther() {
+			return false;
+		},
+		async answerPromotion() {
+			return { ok: false, reason: 'not-target' as const };
+		},
+		async applyPromotionGrade() {
+			return null;
 		},
 		async setGradeRole(grade, roleId) {
 			settings.gradeRoleIds[grade] = roleId;

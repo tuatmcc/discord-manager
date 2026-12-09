@@ -18,16 +18,13 @@ function context(options: { syncError?: Error } = {}) {
 		discordId: input.discordId,
 		displayName: input.displayName,
 		status: input.status ?? 'pending',
-		enrolledYear: input.enrolledYear ?? null,
-		gradeOverride: input.gradeOverride ?? null,
+		grade: input.grade ?? null,
 		joinedAt: 1,
 		approvedAt: null,
 		leftAt: null,
 		consentAt: input.consentAt ?? null,
 		source: input.source ?? null,
 		updatedAt: 1,
-		grade: input.gradeOverride ?? (input.enrolledYear == null ? null : 2),
-		gradeSource: input.gradeOverride === undefined ? 'derived' : 'override',
 	}));
 	const syncMemberRoles = vi.fn(async () => {
 		if (options.syncError) throw options.syncError;
@@ -51,7 +48,6 @@ describe('member.register.execute', () => {
 		const reply = await memberRegisterExecute.run(ctx, {
 			user: TARGET,
 			display_name: 'OKAZU',
-			enrolled_year: 2024,
 			grade: 3,
 			full_name: '岡図 太郎',
 			student_id: '1234567',
@@ -63,8 +59,7 @@ describe('member.register.execute', () => {
 			expect.objectContaining({
 				discordId: TARGET,
 				displayName: 'OKAZU',
-				enrolledYear: 2024,
-				gradeOverride: 3,
+				grade: 3,
 				status: 'active',
 				profile: { full_name: '岡図 太郎', student_id: '1234567' },
 			}),
@@ -77,7 +72,6 @@ describe('member.register.execute', () => {
 		const reply = await memberRegisterExecute.run(ctx, {
 			user: TARGET,
 			display_name: 'OKAZU',
-			enrolled_year: 2024,
 			activate: true,
 		});
 		expect(replyText(reply)).toContain('登録した。');
@@ -86,9 +80,9 @@ describe('member.register.execute', () => {
 		expect(syncMemberRoles).toHaveBeenCalledWith(TARGET);
 	});
 
-	it('学年が決まらないときはその場で知らせる', async () => {
+	it('学年が未設定ならその場で知らせる', async () => {
 		const { ctx } = context();
 		const reply = await memberRegisterExecute.run(ctx, { user: TARGET, display_name: 'OKAZU', activate: true });
-		expect(replyText(reply)).toContain('学年が決まらない');
+		expect(replyText(reply)).toContain('学年が未設定');
 	});
 });

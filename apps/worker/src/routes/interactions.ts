@@ -69,19 +69,30 @@ async function processInteraction(env: Env, interaction: SupportedInteraction): 
 		components = errorComponents(error);
 	}
 
-	// defer 応答は ephemeral で返しているので、edit 側にも ephemeral を付ける。
+	// defer 応答は ephemeral で返しているので、edit 側にも ephemeral を付ける（DM は除く）。
+	const ephemeral = interaction.guild_id !== undefined;
 	try {
 		stage('edit-start', { components: components.length });
-		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral: true }));
+		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral }));
 		stage('edit-ok');
 	} catch (error) {
 		console.error('edit with components v2 failed', { interactionId: interaction.id, error: String(error) });
 		// Components v2 が拒否される状況でも、素のテキストで応答だけは返す
 		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, {
 			content: plainText(components) || '処理に失敗した。',
-			flags: MessageFlags.Ephemeral,
+			...(ephemeral ? { flags: MessageFlags.Ephemeral } : {}),
 		});
 		stage('edit-ok-plain');
+	}
+}
+
+/** DM でも答えてよい interaction（4月の進級確認）か。 */
+function isPromotionInteraction(interaction: SupportedInteraction): boolean {
+	try {
+		const resolved = resolveInteraction(interaction);
+		return resolved.kind === 'action' && resolved.actionId.startsWith('promotion.');
+	} catch {
+		return false;
 	}
 }
 
@@ -123,12 +134,15 @@ async function answerWithModal(
 			return { type: InteractionResponseType.Modal, data: reply.modal };
 		}
 		// モーダルの代わりに説明を返す（例: すでに登録済み）。
-		return { type: InteractionResponseType.ChannelMessageWithSource, data: v2Message(reply.components, { ephemeral: true }) };
+		return {
+			type: InteractionResponseType.ChannelMessageWithSource,
+			data: v2Message(reply.components, { ephemeral: interaction.guild_id !== undefined }),
+		};
 	} catch (error) {
 		console.error('modal answer failed', { interactionId: interaction.id, error: String(error) });
 		return {
 			type: InteractionResponseType.ChannelMessageWithSource,
-			data: v2Message(errorComponents(error), { ephemeral: true }),
+			data: v2Message(errorComponents(error), { ephemeral: interaction.guild_id !== undefined }),
 		};
 	}
 }
@@ -165,11 +179,11 @@ interactions.post('/', async (c) => {
 		return c.text('invalid interaction payload', 400);
 	}
 
-	// DM ではギルドの台帳もロールも扱えない。モーダルを開く前にここで断る。
-	if (!interaction.guild_id) {
+	// DM ではギルドの台帳もロールも扱えない。ただし進級確認は DM で答えるので通す。
+	if (!interaction.guild_id && !isPromotionInteraction(interaction)) {
 		return c.json({
 			type: InteractionResponseType.ChannelMessageWithSource,
-			data: v2Message([container([text('この操作は MCC サーバー内で実行してくれ（DM では使えない）。')])], { ephemeral: true }),
+			data: v2Message([container([text('この操作は MCC サーバー内で実行してくれ（DM では使えない）。')])]),
 		});
 	}
 

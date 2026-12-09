@@ -3,6 +3,8 @@ import type {
 	ApplyDraft,
 	ApplyDraftStatus,
 	PendingField,
+	PromotionCampaign,
+	PromotionTarget,
 	AuditEntry,
 	GuildSettings,
 	Member,
@@ -26,7 +28,7 @@ export type GuildAgentApi = {
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
 	upsertMember(input: NewMember): Promise<MemberView>;
 	setMemberStatus(discordId: string, status: Member['status']): Promise<MemberView | null>;
-	setGradeOverride(discordId: string, grade: number | null): Promise<MemberView | null>;
+	setMemberGrade(discordId: string, grade: number | null): Promise<MemberView | null>;
 	countByGrade(): Promise<{ grade: number | null; count: number }[]>;
 
 	getSettings(): Promise<GuildSettings>;
@@ -51,6 +53,26 @@ export type GuildAgentApi = {
 	/** 指定したロールを外すジョブを積む（リセット時の学年ロール外し）。 */
 	queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }>;
 
+	/** 4月の進級確認（DM）。 */
+	getPromotionCampaign(fiscalYear: number): Promise<PromotionCampaign | null>;
+	getOpenPromotionCampaign(): Promise<PromotionCampaign | null>;
+	startPromotionCampaign(
+		fiscalYear: number,
+		deadlineAt: number,
+	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }>;
+	listPromotionTargets(fiscalYear: number): Promise<PromotionTarget[]>;
+	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
+	markPromotionOther(fiscalYear: number, discordId: string, note: string): Promise<boolean>;
+	answerPromotion(
+		fiscalYear: number,
+		discordId: string,
+		choice: 'advance' | 'stay' | 'graduate',
+	): Promise<
+		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
+	>;
+	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<MemberView | null>;
+
 	/** 複数ステップの入部申請の下書き。 */
 	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): Promise<void>;
 	getApplyDraft(id: string): Promise<ApplyDraft | null>;
@@ -60,14 +82,6 @@ export type GuildAgentApi = {
 	supersedeApplyDrafts(discordId: string, keepId: string): Promise<number>;
 
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
-	/** 学年更新を適用する（dry-run は action 側で planRollover を呼ぶ）。 */
-	applyRollover(targetYear: number): Promise<{
-		targetYear: number;
-		promoted: number;
-		graduated: number;
-		unknown: number;
-		queuedRoles: number;
-	}>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
 
 	createPending(input: {

@@ -53,6 +53,10 @@ export function deferredResponseFor(
 		// 既存メッセージを後から edit する。ユーザーにはローディングを出さない。
 		return { type: InteractionResponseType.DeferredMessageUpdate };
 	}
+	// DM は ephemeral が使えない（元から本人しか見えない）。ギルド内だけ ephemeral にする。
+	if (interaction.guild_id === undefined) {
+		return { type: InteractionResponseType.DeferredChannelMessageWithSource };
+	}
 	// スラッシュコマンド / モーダル送信は ephemeral で受ける。
 	return { type: InteractionResponseType.DeferredChannelMessageWithSource, data: { flags: MessageFlags.Ephemeral } };
 }

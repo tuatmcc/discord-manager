@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+	addPromotionTargets,
 	claimModalToken,
+	closePromotionCampaign,
+	createPromotionCampaign,
 	deleteApplyDraft,
+	getOpenPromotionCampaign,
+	getPromotionTarget,
 	resetMember,
 	resetStats,
 	getApplyDraft,
+	listPromotionTargets,
+	markPromotionAnswered,
+	markPromotionDm,
 	saveApplyDraft,
 	setApplyDraftStatus,
 	supersedeApplyDrafts,
@@ -15,7 +23,7 @@ import {
 	listMembers,
 	listYearRecords,
 	readSettings,
-	setGradeOverride,
+	setMemberGrade,
 	setMemberStatus,
 	setProfileField,
 	upsertMember,
@@ -43,25 +51,34 @@ describe('migrate', () => {
 		expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
 	});
 
-	it('v1 のデータを保ったまま v2 に上げられる（本番の既存台帳）', () => {
+	it('v5 のデータを v6 に上げると、入学年度から学年を埋めて列を落とす', () => {
 		const fresh = testDatabase();
-		// v1 までを手で流す
 		fresh.exec('CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-		for (const migration of MIGRATIONS.filter((item) => item.version <= 1)) {
+		for (const migration of MIGRATIONS.filter((item) => item.version <= 5)) {
 			for (const statement of migration.statements) fresh.exec(statement);
 		}
-		fresh.exec(`INSERT INTO schema_meta (key, value) VALUES ('schema_version', '1')`);
+		fresh.exec("INSERT INTO schema_meta (key, value) VALUES ('schema_version', '5')");
+		// 入学年度しか無い人（学年は NULL）と、学年が入っている人
 		fresh.exec(
-			`INSERT INTO members (discord_id, display_name, status, enrolled_year, updated_at) VALUES ('u1', 'OKAZU', 'active', 2024, 0)`,
+			`INSERT INTO members (discord_id, display_name, status, enrolled_year, grade_override, updated_at)
+			 VALUES ('u1', 'OKAZU', 'active', 2024, NULL, 0)`,
 		);
-		expect(currentSchemaVersion(fresh)).toBe(1);
+		fresh.exec(
+			`INSERT INTO members (discord_id, display_name, status, enrolled_year, grade_override, updated_at)
+			 VALUES ('u2', 'OKAZU2', 'active', 2020, 4, 0)`,
+		);
 
 		migrate(fresh);
 		expect(currentSchemaVersion(fresh)).toBe(MIGRATIONS.at(-1)?.version);
-		// 既存データは消えない
-		expect(getMember(fresh, 'u1')?.displayName).toBe('OKAZU');
-		// 新しいテーブルが生えている
-		expect(() => fresh.exec('SELECT id FROM role_jobs WHERE state = ?', 'queued').toArray()).not.toThrow();
+		// 入学年度から埋めた学年が入る（2024 入学 → 今の年度から逆算した 1〜10 のどれか）
+		const backfilled = getMember(fresh, 'u1');
+		expect(backfilled?.grade).toBeGreaterThanOrEqual(1);
+		expect(backfilled?.grade).toBeLessThanOrEqual(10);
+		// 既存の学年は変わらない
+		expect(getMember(fresh, 'u2')?.grade).toBe(4);
+		// 入学年度の列は無い
+		expect(() => fresh.exec('SELECT enrolled_year FROM members').toArray()).toThrow();
+		expect(() => fresh.exec('SELECT grade FROM members').toArray()).not.toThrow();
 		fresh.close();
 	});
 });
@@ -71,7 +88,7 @@ describe('台帳と個人情報の分離', () => {
 		const member = upsertMember(db, {
 			discordId: 'u1',
 			displayName: 'okazu',
-			enrolledYear: 2024,
+			grade: 3,
 			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 		});
 
@@ -94,21 +111,15 @@ describe('台帳と個人情報の分離', () => {
 });
 
 describe('upsertMember', () => {
-	it('学年の上書きは undefined なら維持、null で解除', () => {
-		upsertMember(db, { discordId: 'u1', displayName: 'okazu', gradeOverride: 3 });
-		expect(getMember(db, 'u1')?.gradeOverride).toBe(3);
+	it('学年は undefined なら維持、null で不明にする', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', grade: 3 });
+		expect(getMember(db, 'u1')?.grade).toBe(3);
 
 		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
-		expect(getMember(db, 'u1')?.gradeOverride).toBe(3);
+		expect(getMember(db, 'u1')?.grade).toBe(3);
 
-		upsertMember(db, { discordId: 'u1', displayName: 'okazu', gradeOverride: null });
-		expect(getMember(db, 'u1')?.gradeOverride).toBeNull();
-	});
-
-	it('入学年度は与えなければ維持する', () => {
-		upsertMember(db, { discordId: 'u1', displayName: 'okazu', enrolledYear: 2024 });
-		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
-		expect(getMember(db, 'u1')?.enrolledYear).toBe(2024);
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', grade: null });
+		expect(getMember(db, 'u1')?.grade).toBeNull();
 	});
 
 	it('status を active にすると approved_at が入る', () => {
@@ -122,10 +133,11 @@ describe('upsertMember', () => {
 		expect(getMember(db, 'u1')?.leftAt).not.toBeNull();
 	});
 
-	it('一覧は入学年度の新しい順', () => {
-		upsertMember(db, { discordId: 'a', displayName: 'A', enrolledYear: 2023 });
-		upsertMember(db, { discordId: 'b', displayName: 'B', enrolledYear: 2025 });
-		expect(listMembers(db).map((m) => m.discordId)).toEqual(['b', 'a']);
+	it('一覧は学年の順（不明は最後）', () => {
+		upsertMember(db, { discordId: 'a', displayName: 'A', grade: 3 });
+		upsertMember(db, { discordId: 'b', displayName: 'B', grade: 1 });
+		upsertMember(db, { discordId: 'c', displayName: 'C' });
+		expect(listMembers(db).map((m) => m.discordId)).toEqual(['b', 'a', 'c']);
 	});
 
 	it('status で絞れる', () => {
@@ -134,11 +146,11 @@ describe('upsertMember', () => {
 		expect(listMembers(db, { status: 'active' }).map((m) => m.discordId)).toEqual(['a']);
 	});
 
-	it('setGradeOverride で上書きできる', () => {
+	it('setMemberGrade で学年を変えられる', () => {
 		upsertMember(db, { discordId: 'u1', displayName: 'okazu' });
-		expect(setGradeOverride(db, 'u1', 2)?.gradeOverride).toBe(2);
-		expect(setGradeOverride(db, 'u1', null)?.gradeOverride).toBeNull();
-		expect(setGradeOverride(db, 'missing', 1)).toBeNull();
+		expect(setMemberGrade(db, 'u1', 2)?.grade).toBe(2);
+		expect(setMemberGrade(db, 'u1', null)?.grade).toBeNull();
+		expect(setMemberGrade(db, 'missing', 1)).toBeNull();
 	});
 });
 
@@ -149,21 +161,18 @@ describe('guild_settings', () => {
 
 	it('key/value で保存して読み出せる', () => {
 		writeSetting(db, 'fiscal.start_month', '4');
-		writeSetting(db, 'grade.max', '6');
 		writeSetting(db, 'grade.role.1', 'r1');
 		writeSetting(db, 'grade.role.2', 'r2');
 		writeSetting(db, 'unknown.key', 'ignored');
 
 		expect(readSettings(db)).toEqual({
 			fiscalStartMonth: 4,
-			maxGrade: 6,
 			gradeRoleIds: { 1: 'r1', 2: 'r2' },
 		});
 	});
 
 	it('不正な値は既定値に戻す', () => {
 		writeSetting(db, 'fiscal.start_month', '0');
-		writeSetting(db, 'grade.max', 'x');
 		expect(readSettings(db)).toEqual(defaultSettings());
 	});
 });
@@ -267,7 +276,7 @@ describe('resetStats / resetMember', () => {
 			discordId,
 			displayName: 'OKAZU',
 			status: 'active',
-			enrolledYear: 2024,
+			grade: 3,
 			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 		});
 		upsertYearRecord(db, { discordId, fiscalYear: 2026, grade: 3, status: 'active', note: null, recordedAt: 1 });
@@ -323,5 +332,41 @@ describe('resetStats / resetMember', () => {
 		seed('u1');
 		resetMember(db, 'u1');
 		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 });
+	});
+});
+
+describe('進級確認（キャンペーン）', () => {
+	function seed() {
+		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: null });
+		addPromotionTargets(db, 2026, [
+			{ discordId: 'u1', gradeFrom: 2 },
+			{ discordId: 'u2', gradeFrom: 4 },
+		]);
+	}
+
+	it('対象者を並べ、DM の状態を持つ', () => {
+		seed();
+		expect(listPromotionTargets(db, 2026)).toHaveLength(2);
+		markPromotionDm(db, 2026, 'u1', 'sent');
+		expect(getPromotionTarget(db, 2026, 'u1')?.dmState).toBe('sent');
+		expect(getPromotionTarget(db, 2026, 'u2')?.dmState).toBe('pending');
+	});
+
+	it('回答は1回だけ受け付ける', () => {
+		seed();
+		expect(markPromotionAnswered(db, 2026, 'u1', 'advance', 3, null, 10)).toBe(true);
+		expect(markPromotionAnswered(db, 2026, 'u1', 'stay', 2, null, 11)).toBe(false);
+		expect(getPromotionTarget(db, 2026, 'u1')?.choice).toBe('advance');
+		expect(getPromotionTarget(db, 2026, 'u1')?.gradeTo).toBe(3);
+	});
+
+	it('期限で閉じると未回答は据え置き（学年を変えない）', () => {
+		seed();
+		markPromotionAnswered(db, 2026, 'u1', 'advance', 3, null, 10);
+		expect(closePromotionCampaign(db, 2026, 2_000)).toBe(1);
+		expect(getOpenPromotionCampaign(db)).toBeNull();
+		const unanswered = getPromotionTarget(db, 2026, 'u2');
+		expect(unanswered?.choice).toBe('unanswered');
+		expect(unanswered?.gradeTo).toBe(4);
 	});
 });

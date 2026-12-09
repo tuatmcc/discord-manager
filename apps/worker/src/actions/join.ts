@@ -13,7 +13,7 @@ import {
 	textButton,
 	truncate,
 } from '../discord/components';
-import { deriveGrade, normalizeGrade, OB_OG_GRADE } from '../agent/grade';
+import { GRADE_OPTIONS, gradeLabel, normalizeGrade } from '../agent/grade';
 import type { ApplyDraft, ApplyDraftStatus, PendingField } from '../agent/types';
 import { encodeComponentId } from '../interactions/resolve';
 import { newId } from '../lib/id';
@@ -98,29 +98,6 @@ export function parseStepPayload(payload: string): { draftId: string; mode: Appl
 	return { draftId, mode: mode === 'p' ? 'proxy' : 'self' };
 }
 
-/**
- * 学年の選択肢。台帳は整数で持つので、課程はそのまま番号に対応させる
- * （4=学部4年、5=修士1年、6=修士2年、10=OB・OG）。博士後期課程は選択肢に置かず OB・OG に寄せる。
- * 7〜9 は使わない（既存データの番号を振り直さないため、OB・OG は 10 のまま）。
- * 値は文字列で届き、送信時に数値へ変換する（保存形式は変えない）。
- */
-export const GRADE_OPTIONS = [
-	{ label: '学部1年', value: '1' },
-	{ label: '学部2年', value: '2' },
-	{ label: '学部3年', value: '3' },
-	{ label: '学部4年', value: '4' },
-	{ label: '修士1年', value: '5' },
-	{ label: '修士2年', value: '6' },
-	{ label: 'OB・OG', value: String(OB_OG_GRADE) },
-];
-
-const GRADE_LABELS = new Map(GRADE_OPTIONS.map((option) => [Number(option.value), option.label]));
-
-/** 承認待ちの要約に出す学年の表示。台帳の数値から課程つきのラベルに戻す。 */
-export function gradeLabel(grade: number): string {
-	return GRADE_LABELS.get(grade) ?? `${grade}年`;
-}
-
 /** 学科（Google フォームの選択肢に合わせる）。値は項目名をそのまま持つ。 */
 export const DEPARTMENT_OPTIONS = [
 	{ label: '知能情報システム工学科(A科)', value: '知能情報システム工学科(A科)' },
@@ -146,24 +123,6 @@ export const INSURANCE_OPTIONS = [
 	{ label: '有（加入している）', value: '有' },
 	{ label: '無（加入していない）', value: '無' },
 ];
-
-/**
- * 入学年度の選択肢に出す年数（今年の前）。OB・OG の申請も拾えるように20年さかのぼる。
- * 来年も入れる（1月の申請は翌年入学になる）ので、選択肢は22件で上限25に収まる。
- */
-const ENROLLED_YEAR_BACK = 20;
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-/**
- * 入学年度の選択肢。今年と来年（1月の申請は翌年入学になる）から過去20年まで。
- * 値は西暦の文字列で、送信時は今までどおり数値に変換して保存する。
- */
-export function enrolledYearOptions(now: Date = new Date()): { label: string; value: string }[] {
-	const jstYear = new Date(now.getTime() + JST_OFFSET_MS).getUTCFullYear();
-	const years: number[] = [];
-	for (let year = jstYear + 1; year >= jstYear - ENROLLED_YEAR_BACK; year -= 1) years.push(year);
-	return years.map((year) => ({ label: `${year}年`, value: String(year) }));
-}
 
 function oneOf(values: readonly string[], message: string) {
 	return z.string().refine((value) => values.includes(value), message);
@@ -197,7 +156,6 @@ export type ApplyDraftData = ApplyBasics & {
 	email?: string;
 	emergencyPhone?: string;
 	insurance?: string;
-	enrolledYear?: number;
 	note?: string;
 };
 
@@ -239,15 +197,6 @@ export function applyStep2Modal(draftId: string, mode: ApplyModalMode): ReturnTy
 			'保険加入の有無',
 			modalStringSelect({ customId: 'insurance', options: INSURANCE_OPTIONS, placeholder: '選ぶ', required: true }),
 			'大学外での活動時に必要になります',
-		),
-		modalLabel(
-			'入学年度',
-			modalStringSelect({
-				customId: 'enrolled_year',
-				options: enrolledYearOptions(),
-				placeholder: '西暦を選ぶ',
-				required: true,
-			}),
 		),
 	]);
 }
@@ -346,7 +295,6 @@ const step2Input = z.object({
 		.trim()
 		.refine((value) => PHONE_PATTERN.test(value), '電話番号の形式が不正'),
 	insurance: oneOf(INSURANCES, '保険加入の選択肢が不正'),
-	enrolled_year: z.coerce.number().int().min(2000).max(2100),
 });
 
 const step3Input = z.object({
@@ -497,7 +445,6 @@ export const memberSubmitStep2 = defineAction({
 			email: input.email,
 			emergencyPhone: input.emergency_phone,
 			insurance: input.insurance,
-			enrolledYear: input.enrolled_year,
 		};
 		await ctx.ledger.saveApplyDraft({ id: parsed.draftId, discordId: ctx.actor.id, data: next, ttlMs: APPLY_MODAL_TTL_MS });
 		return nextStepReply(3, parsed.draftId, draft.mode);
@@ -558,16 +505,6 @@ async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: st
 
 	// 選んだ学年をそのまま上書きにすると、年度更新で昇級しなくなる。入学年度から導出した
 	// 学年（上限なし）と一致する学部の学年は導出に任せ、院生・OB/OG・留年だけ上書きにする。
-	const settings = await ctx.ledger.getSettings();
-	const derivedGrade =
-		draft.enrolledYear === undefined
-			? null
-			: deriveGrade(draft.enrolledYear, new Date(), {
-					startMonth: settings.fiscalStartMonth,
-					maxGrade: Number.POSITIVE_INFINITY,
-				});
-	const gradeOverride = draft.grade > settings.maxGrade || draft.grade !== derivedGrade ? draft.grade : undefined;
-
 	const profile: Record<string, string> = {
 		furigana: draft.furigana,
 		gender: draft.gender,
@@ -593,20 +530,13 @@ async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: st
 	];
 
 	const kind = existing?.status === 'active' ? '部員情報の更新申請' : '入部申請';
-	// 学年が導出と違うときは、何を上書きしたのか分かるようにする。
-	const gradeText =
-		gradeOverride === undefined
-			? `${gradeLabel(draft.grade)}（入学年度から導出）`
-			: derivedGrade === null
-				? `${gradeLabel(draft.grade)}（上書き）`
-				: `${gradeLabel(draft.grade)}（上書き。入学年度からは${gradeLabel(derivedGrade)}）`;
+	const gradeText = gradeLabel(draft.grade);
 
 	const fields: PendingField[] = [
 		{ label: '申請の種類', value: kind },
 		{ label: '申請者', value: `<@${draft.user}>` },
 		{ label: '表示名', value: displayName },
-		{ label: '入学年度', value: draft.enrolledYear === undefined ? '未指定' : `${draft.enrolledYear}年度` },
-		{ label: '学年', value: gradeText, ...(gradeOverride === undefined ? {} : { emphasis: true }) },
+		{ label: '学年', value: gradeText },
 		{ label: '個人情報', value: profileKeys.join(' / ') },
 		...(draft.mode === 'proxy' ? [{ label: '代理申請', value: `<@${ctx.actor.id}>` }] : []),
 	];
@@ -614,8 +544,7 @@ async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: st
 	const summary = [
 		`${kind}: <@${draft.user}>`,
 		`表示名: ${displayName}`,
-		`入学年度: ${draft.enrolledYear ?? '未指定'}`,
-		`学年: ${gradeLabel(draft.grade)}${gradeOverride === undefined ? '（導出どおり）' : '（上書き）'}`,
+		`学年: ${gradeText}`,
 		`個人情報: ${profileKeys.join(' / ')}`,
 		...(draft.mode === 'proxy' ? [`代理申請: <@${ctx.actor.id}>`] : []),
 	].join('\n');
@@ -626,8 +555,7 @@ async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: st
 		input: {
 			user: draft.user,
 			display_name: displayName,
-			...(draft.enrolledYear === undefined ? {} : { enrolled_year: draft.enrolledYear }),
-			...(gradeOverride === undefined ? {} : { grade: gradeOverride }),
+			grade: draft.grade,
 			full_name: draft.fullName,
 			...(draft.studentId === undefined ? {} : { student_id: draft.studentId }),
 			profile,

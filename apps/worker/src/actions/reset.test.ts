@@ -13,16 +13,13 @@ const MEMBER: MemberView = {
 	discordId: TARGET,
 	displayName: 'OKAZU',
 	status: 'active',
-	enrolledYear: 2024,
-	gradeOverride: null,
+	grade: 3,
 	joinedAt: 1,
 	approvedAt: 1,
 	leftAt: null,
 	consentAt: 1,
 	source: 'command',
 	updatedAt: 1,
-	grade: 3,
-	gradeSource: 'derived',
 };
 
 const COUNTS: ResetCounts = { profileFields: 9, yearRecords: 1, pending: 2, drafts: 1, queuedRoles: 0 };
