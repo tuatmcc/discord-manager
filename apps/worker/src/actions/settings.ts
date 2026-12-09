@@ -133,6 +133,90 @@ export const memberLeave = defineAction({
 	},
 });
 
+const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
+
+/**
+ * 登録のリセット（入部フローのやり直し）。
+ *
+ * オーナーが本番で一度登録すると `/member apply` が「すでに部員」で止まって試せなくなるので、
+ * 台帳・個人情報・年度履歴・承認待ち・下書き・未処理のロールジョブを消せるようにする。
+ * 取り返しがつかないので、実行は承認（管理者のボタン）を挟む。
+ */
+export const memberReset = defineAction({
+	id: 'member.reset',
+	description: '登録を消して入部フローをやり直せるようにする',
+	permission: 'admin',
+	input: z.object({ user: snowflakeId }),
+	async run(ctx, input) {
+		const member = await ctx.ledger.getMember(input.user);
+		const counts = await ctx.ledger.resetStats(input.user);
+		if (!member && counts.pending === 0 && counts.drafts === 0) {
+			return reply(`<@${input.user}> は台帳にも承認待ちにも下書きにも無い。`);
+		}
+
+		const summary = [
+			`**登録のリセット: <@${input.user}>**`,
+			member
+				? `台帳: ${member.displayName} / ${member.status} / ${member.grade === null ? '学年不明' : `${member.grade}年`}`
+				: '台帳: なし',
+			`個人情報: ${counts.profileFields} 項目 / 年度履歴: ${counts.yearRecords} 件`,
+			`承認待ち: ${counts.pending} 件 / 入部申請の下書き: ${counts.drafts} 件`,
+			`未処理のロールジョブ: ${counts.queuedRoles} 件`,
+			'承認すると、これらを消して学年ロールも外す。元に戻せない。',
+		].join('\n');
+		return { kind: 'pending', actionId: 'member.reset.execute', input: { user: input.user }, summary };
+	},
+});
+
+export const memberResetExecute = defineAction({
+	id: 'member.reset.execute',
+	description: '承認済みの登録リセットを実行する',
+	permission: 'admin',
+	input: z.object({ user: snowflakeId }),
+	async run(ctx, input) {
+		const settings = await ctx.ledger.getSettings();
+
+		// 学年ロールは消す前に調べる（消した後だと台帳から学年を引けない）。
+		let gradeRoleIds: string[] = [];
+		try {
+			const discordMember = await ctx.rest.getMember(ctx.guildId, input.user);
+			const known = new Set(Object.values(settings.gradeRoleIds));
+			gradeRoleIds = discordMember.roles.filter((roleId) => known.has(roleId));
+		} catch (error) {
+			if ((error as { status?: number }).status !== 404) {
+				console.error('reset: failed to read guild member', { discordId: input.user, error: String(error) });
+			}
+		}
+
+		const counts = await ctx.ledger.resetMember(input.user);
+
+		// ロールの付け外しは reset の後（reset は未処理のロールジョブも消すため）。
+		let roleJobs = 0;
+		if (gradeRoleIds.length > 0) {
+			try {
+				roleJobs = (await ctx.ledger.queueRoleRemovals(input.user, gradeRoleIds)).queued;
+			} catch (error) {
+				console.error('reset: failed to queue grade role removals', { discordId: input.user, error: String(error) });
+			}
+		}
+
+		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.reset', target: input.user, detail: counts });
+
+		return reply(
+			[
+				`<@${input.user}> の登録を消した。`,
+				`個人情報: ${counts.profileFields} 項目 / 年度履歴: ${counts.yearRecords} 件`,
+				`承認待ち: ${counts.pending} 件 / 入部申請の下書き: ${counts.drafts} 件`,
+				`未処理のロールジョブ: ${counts.queuedRoles} 件`,
+				roleJobs > 0
+					? `学年ロール: ${roleJobs} 件を外すキューに積んだ（\`/member sync_roles\` で確認できる）。`
+					: '学年ロール: 外すものは無い。',
+				'もう一度 `/member apply` から登録を試せる。',
+			].join('\n'),
+		);
+	},
+});
+
 export const memberGrade = defineAction({
 	id: 'member.grade',
 	description: '学年の上書きを設定・解除する',

@@ -71,6 +71,19 @@
 			},
 			{
 				"type": 1,
+				"name": "reset",
+				"description": "登録を消して入部フローをやり直す（管理者のみ）",
+				"options": [
+					{
+						"type": 6,
+						"name": "user",
+						"description": "対象のユーザー",
+						"required": true
+					}
+				]
+			},
+			{
+				"type": 1,
 				"name": "grade",
 				"description": "学年の上書きを設定・解除する（管理者のみ）",
 				"options": [

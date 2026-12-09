@@ -204,6 +204,22 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.claimModalToken(this.db(), token, Date.now(), ttlMs);
 	}
 
+	// --- 登録のリセット ---
+
+	resetStats(discordId: string) {
+		return ledger.resetStats(this.db(), discordId);
+	}
+
+	resetMember(discordId: string) {
+		return ledger.resetMember(this.db(), discordId);
+	}
+
+	async queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }> {
+		const queued = queueRoleDiff(this.db(), { discordId, missing: [], unexpected: [...roleIds] });
+		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		return { queued };
+	}
+
 	// --- 入部申請の下書き ---
 
 	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): void {

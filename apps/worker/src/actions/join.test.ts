@@ -228,7 +228,7 @@ describe('applyStep1Modal', () => {
 		expect(parseApplyModalState(payload(value))).toEqual(value);
 		expect(customIds(result)).toEqual(['full_name', 'furigana', 'gender', 'department', 'grade']);
 
-		expect(select(result, 'gender')?.options.map((option) => option.value)).toEqual(['男性', '女性', 'その他', '回答しない']);
+		expect(select(result, 'gender')?.options.map((option) => option.value)).toEqual(['男性', '女性', 'その他']);
 		expect(select(result, 'department')?.options).toEqual(DEPARTMENT_OPTIONS);
 		expect(select(result, 'grade')?.options).toEqual(GRADE_OPTIONS);
 	});

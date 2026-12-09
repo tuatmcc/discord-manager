@@ -1,3 +1,4 @@
+import type { ResetCounts } from './ledger';
 import type {
 	ApplyDraft,
 	AuditEntry,
@@ -40,6 +41,13 @@ export type GuildAgentApi = {
 
 	/** モーダル送信の使い捨てトークンを受け付ける。2回目以降は false。 */
 	claimModalToken(token: string, ttlMs: number): Promise<boolean>;
+
+	/** 登録のリセットで消えるものの件数（実行前の確認用）。 */
+	resetStats(discordId: string): Promise<ResetCounts>;
+	/** 台帳から登録を丸ごと消す（入部フローのやり直し用）。 */
+	resetMember(discordId: string): Promise<ResetCounts>;
+	/** 指定したロールを外すジョブを積む（リセット時の学年ロール外し）。 */
+	queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }>;
 
 	/** 複数ステップの入部申請の下書き。 */
 	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): Promise<void>;

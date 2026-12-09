@@ -138,7 +138,6 @@ export const GENDER_OPTIONS = [
 	{ label: '男性', value: '男性' },
 	{ label: '女性', value: '女性' },
 	{ label: 'その他', value: 'その他' },
-	{ label: '回答しない', value: '回答しない' },
 ];
 
 export const INSURANCE_OPTIONS = [

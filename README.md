@@ -166,6 +166,7 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 詳細は [docs/design.md](docs/design.md) の「データモデル」。
 
 コマンドは `/member apply|whoami|list|roles` と `/year snapshot`（管理者のみ）。
+やり直し用に `/member reset user`（管理者のみ）があり、台帳・承認待ち・下書きを消して入部フローを再実行できる。
 `/member apply` は任意の `user`（管理者のみ・省略時は自分）を取り、登録情報はモーダル3枚で受ける
 （1枚5項目までの制約があるので、間は「次へ」ボタンでつなぐ）。1枚目=氏名・ふりがな・性別・学科・学年、
 2枚目=学籍番号・大学メール・緊急連絡先・保険加入・入学年度、3枚目=その他・同意。
