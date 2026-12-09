@@ -44,6 +44,12 @@ describe('planRollover', () => {
 		expect(plan.promotions[0]?.to).toBe(2);
 	});
 
+	it('上限を超える上書き（修士・博士・OB/OG）は自動で卒業にしない', () => {
+		const plan = planRollover([view({ discordId: 'a', enrolledYear: 2025, grade: 5, gradeOverride: 5 })], settings, 2027);
+		expect(plan.graduates).toHaveLength(0);
+		expect(plan.promotions[0]).toEqual({ discordId: 'a', from: 5, to: 5 });
+	});
+
 	it('入学年度が無い人は学年不明として据え置く', () => {
 		const plan = planRollover([view({ discordId: 'a', enrolledYear: null, grade: null })], settings, 2027);
 		expect(plan.unknown).toEqual([{ discordId: 'a' }]);
