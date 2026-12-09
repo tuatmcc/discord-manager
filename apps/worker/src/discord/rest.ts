@@ -94,4 +94,14 @@ export class DiscordRest {
 	getMember(guildId: string, userId: string): Promise<APIGuildMember> {
 		return this.request('GET', Routes.guildMember(guildId, userId));
 	}
+
+	/** DM チャンネルを開く（既にあれば使い回される）。 */
+	createDM(userId: string): Promise<{ id: string }> {
+		return this.request('POST', Routes.userChannels(), { recipient_id: userId });
+	}
+
+	/** チャンネル（DM 含む）にメッセージを送る。 */
+	sendMessage(channelId: string, body: unknown): Promise<{ id: string }> {
+		return this.request('POST', Routes.channelMessages(channelId), body);
+	}
 }

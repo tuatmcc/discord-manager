@@ -34,13 +34,13 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する
 （`apps/worker/src/agent/schema.ts` → `src/agent/sql.ts` の `migrate()`）。
 
-| テーブル                        | 役割                                                                                   |
-| ------------------------------- | -------------------------------------------------------------------------------------- |
-| `members`                       | Discord に紐づく台帳。表示名・状態・入学年度・学年の上書きだけ。**個人情報は持たない** |
-| `member_profile_fields`         | 個人情報。`(discord_id, field_key, value)` の縦持ちで、項目追加にスキーマ変更が不要    |
-| `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                     |
-| `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.max`, `grade.role.<n>`）                      |
-| `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                     |
+| テーブル                        | 役割                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `members`                       | Discord に紐づく台帳。表示名・状態・学年だけ。**個人情報は持たない**                |
+| `member_profile_fields`         | 個人情報。`(discord_id, field_key, value)` の縦持ちで、項目追加にスキーマ変更が不要 |
+| `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                  |
+| `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.max`, `grade.role.<n>`）                   |
+| `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                  |
 
 ### 学年の導出と上書き
 

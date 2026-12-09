@@ -5,6 +5,7 @@ import { container, separator, text, truncate } from '../discord/components';
 import type { ActionContext, Reply } from './types';
 import type { MemberView } from '../agent/types';
 import { describeRoleDrift, diffGradeRoles } from '../agent/role-sync';
+import { gradeLabel } from '../agent/grade';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
 
@@ -29,13 +30,11 @@ function blankToUndefined(value: unknown): unknown {
 }
 
 const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().trim().min(1).max(max).optional());
-const optionalYear = z.preprocess(blankToUndefined, z.coerce.number().int().min(2000).max(2100).optional());
 const optionalGrade = z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(10).optional());
 
 const registrationFields = {
 	display_name: z.string().trim().min(1).max(100),
 	// コマンド / モーダルの項目名（Discord は小文字のみ許可）に合わせる
-	enrolled_year: optionalYear,
 	grade: optionalGrade,
 	full_name: optionalText(100),
 	student_id: optionalText(50),
@@ -48,7 +47,6 @@ const registerExecuteInput = z.object({ user: snowflake, ...registrationFields, 
 type Registration = {
 	user: string;
 	display_name: string;
-	enrolled_year?: number;
 	grade?: number;
 	full_name?: string;
 	student_id?: string;
@@ -66,8 +64,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	const member = await ctx.ledger.upsertMember({
 		discordId: input.user,
 		displayName: input.display_name,
-		enrolledYear: input.enrolled_year ?? null,
-		gradeOverride: input.grade ?? undefined,
+		grade: input.grade ?? undefined,
 		status: input.activate ? 'active' : undefined,
 		consentAt: Object.keys(profile).length > 0 ? Date.now() : null,
 		source: 'command',
@@ -89,15 +86,14 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
 	// 学年が決まらないと /member roles が判定できないので、その場で知らせる。
 	if (member.grade === null) {
-		lines.push('※ 学年が決まらない（enrolled_year も grade も未指定）。`/member roles` はずれを判定できない。');
+		lines.push('※ 学年が未設定。`/member roles` はずれを判定できないので、`/member grade` で設定してくれ。');
 	}
 	return memberReply(lines.join('\n'));
 }
 
 function describeMember(member: MemberView): string {
-	const grade = member.grade === null ? '学年不明' : `${member.grade}年${member.gradeSource === 'override' ? '（上書き）' : ''}`;
-	const enrolled = member.enrolledYear === null ? '' : ` / ${member.enrolledYear}年度入学`;
-	return `- <@${member.discordId}> ${grade} / ${member.status}${enrolled}`;
+	const grade = member.grade === null ? '学年不明' : gradeLabel(member.grade);
+	return `- <@${member.discordId}> ${grade} / ${member.status}`;
 }
 
 function memberReply(body: string): Reply {
@@ -171,7 +167,7 @@ export const memberRoles = defineAction({
 		const discordMember = (await ctx.rest.getMember(ctx.guildId, userId)) as APIGuildMember;
 		const drift = diffGradeRoles({ grade: detail.member.grade, settings, actualRoleIds: discordMember.roles });
 
-		const facts = { enrolledYear: detail.member.enrolledYear, gradeOverride: detail.member.gradeOverride };
+		const facts = { grade: detail.member.grade };
 		return memberReply(describeRoleDrift({ userId, drift, facts }).join('\n'));
 	},
 });

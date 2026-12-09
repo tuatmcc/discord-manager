@@ -3,7 +3,7 @@ import { defineAction } from './registry';
 import { actionRow, container, separator, text, textButton, truncate } from '../discord/components';
 import type { Reply } from './types';
 import { ButtonStyle } from 'discord-api-types/v10';
-import { normalizeGrade } from '../agent/grade';
+import { gradeLabel, normalizeGrade } from '../agent/grade';
 
 /**
  * 学年 -> ロールの対応づけ。
@@ -16,15 +16,15 @@ function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
 }
 
-function describeSettings(settings: { maxGrade: number; fiscalStartMonth: number; gradeRoleIds: Record<number, string> }): string {
+function describeSettings(settings: { fiscalStartMonth: number; gradeRoleIds: Record<number, string> }): string {
 	const grades = Object.keys(settings.gradeRoleIds)
 		.map(Number)
 		.sort((a, b) => a - b);
 	const lines = [
-		`年度開始月: ${settings.fiscalStartMonth}月 / 学年上限: ${settings.maxGrade}`,
+		`年度開始月: ${settings.fiscalStartMonth}月`,
 		grades.length === 0
 			? '学年ロール: 未設定'
-			: `学年ロール:\n${grades.map((grade) => `- ${grade}年 → <@&${settings.gradeRoleIds[grade]}>`).join('\n')}`,
+			: `学年ロール:\n${grades.map((grade) => `- ${gradeLabel(grade)} → <@&${settings.gradeRoleIds[grade]}>`).join('\n')}`,
 	];
 	return lines.join('\n');
 }
@@ -226,7 +226,7 @@ export const memberResetExecute = defineAction({
 
 export const memberGrade = defineAction({
 	id: 'member.grade',
-	description: '学年の上書きを設定・解除する',
+	description: '学年を設定する（省略で学年不明に戻す）',
 	permission: 'admin',
 	input: z.object({
 		user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す'),
@@ -235,7 +235,7 @@ export const memberGrade = defineAction({
 	async run(ctx, input) {
 		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。
 		const grade = input.grade === undefined ? undefined : normalizeGrade(input.grade);
-		const member = await ctx.ledger.setGradeOverride(input.user, grade ?? null);
+		const member = await ctx.ledger.setMemberGrade(input.user, grade ?? null);
 		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
 
 		let queued = 0;
@@ -250,11 +250,11 @@ export const memberGrade = defineAction({
 			target: input.user,
 			detail: { grade: grade ?? null },
 		});
-		const gradeLine = grade === undefined ? '学年の上書きを解除した（導出値に戻す）。' : `学年を ${grade}年 に上書きした。`;
+		const gradeLine = grade === undefined ? '学年を不明に戻した。' : `学年を ${gradeLabel(grade)} にした。`;
 		return reply(
 			[
 				`<@${input.user}> の${gradeLine}`,
-				`現在: ${member.grade === null ? '学年不明' : `${member.grade}年（${member.gradeSource}）`}`,
+				`現在: ${member.grade === null ? '学年不明' : gradeLabel(member.grade)}`,
 				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 			]
 				.filter(Boolean)

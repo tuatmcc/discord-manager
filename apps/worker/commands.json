@@ -206,7 +206,7 @@
 			{
 				"type": 1,
 				"name": "rollover",
-				"description": "翌年度の学年更新を試算する（管理者のみ）",
+				"description": "4月の進級確認（DM）を始める（管理者のみ）",
 				"options": [
 					{
 						"type": 4,

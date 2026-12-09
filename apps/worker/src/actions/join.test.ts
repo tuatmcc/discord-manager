@@ -13,9 +13,6 @@ import {
 	applyStep2Modal,
 	applyStep3Modal,
 	DEPARTMENT_OPTIONS,
-	enrolledYearOptions,
-	GRADE_OPTIONS,
-	gradeLabel,
 	memberApply,
 	memberApplyStep2,
 	memberApplyCancel,
@@ -43,16 +40,13 @@ function activeMember(discordId: string): MemberView {
 		discordId,
 		displayName: 'OKAZU',
 		status: 'active',
-		enrolledYear: 2024,
-		gradeOverride: null,
+		grade: 3,
 		joinedAt: 1,
 		approvedAt: 1,
 		leftAt: null,
 		consentAt: null,
 		source: 'command',
 		updatedAt: 1,
-		grade: 3,
-		gradeSource: 'derived',
 	};
 }
 
@@ -230,7 +224,6 @@ const step2Input = {
 	email: 'okazu@st.go.tuat.ac.jp',
 	emergency_phone: '090-1234-5678',
 	insurance: '有',
-	enrolled_year: 2025,
 };
 
 /** 下書き（camelCase）に入る連絡先。 */
@@ -239,13 +232,7 @@ const contactDraft = {
 	email: 'okazu@st.go.tuat.ac.jp',
 	emergencyPhone: '090-1234-5678',
 	insurance: '有',
-	enrolledYear: 2025,
 };
-
-it('選択式の入学年度は文字列で届き、保存は今までどおり数値', () => {
-	const parsed = memberSubmitStep2.input.parse({ id: `${DRAFT}:s`, ...step2Input, enrolled_year: '2025' });
-	expect(parsed.enrolled_year).toBe(2025);
-});
 
 describe('applyStep1Modal', () => {
 	it('基本情報の5項目を出し、カスタム ID に対象ユーザーと nonce を載せる', () => {
@@ -260,7 +247,7 @@ describe('applyStep1Modal', () => {
 
 		expect(select(result, 'gender')?.options.map((option) => option.value)).toEqual(['男性', '女性', 'その他']);
 		expect(select(result, 'department')?.options).toEqual(DEPARTMENT_OPTIONS);
-		expect(select(result, 'grade')?.options).toEqual(GRADE_OPTIONS);
+		expect(select(result, 'grade')?.options).toHaveLength(7);
 	});
 
 	it('壊れた custom_id は拒否する', () => {
@@ -276,9 +263,8 @@ describe('applyStep2Modal / applyStep3Modal', () => {
 	it('2枚目は学籍と連絡先。下書き ID と本人/代理を custom_id に載せる', () => {
 		const result = applyStep2Modal(DRAFT, 'self');
 		expect(result.title).toBe('入部申請（2/3）');
-		expect(customIds(result)).toEqual(['student_id', 'email', 'emergency_phone', 'insurance', 'enrolled_year']);
+		expect(customIds(result)).toEqual(['student_id', 'email', 'emergency_phone', 'insurance']);
 		expect(result.custom_id).toBe(`act:member.submit.step2:${DRAFT}:s`);
-		expect(select(result, 'enrolled_year')?.options).toHaveLength(22);
 		expect(select(result, 'insurance')?.options.map((option) => option.value)).toEqual(['有', '無']);
 	});
 
@@ -298,34 +284,6 @@ describe('applyStep2Modal / applyStep3Modal', () => {
 		expect(parseStepPayload(`${DRAFT}:x`)).toBeNull();
 		expect(parseStepPayload(`${DRAFT}:s:extra`)).toBeNull();
 		expect(parseStepPayload(`${DRAFT}:s`)).toEqual({ draftId: DRAFT, mode: 'self' });
-	});
-});
-
-describe('選択肢', () => {
-	it('入学年度は JST の今年と来年から過去20年まで', () => {
-		const options = enrolledYearOptions(new Date('2026-12-09T00:00:00Z'));
-		expect(options).toHaveLength(22);
-		expect(options[0]).toEqual({ label: '2027年', value: '2027' });
-		expect(options[1]).toEqual({ label: '2026年', value: '2026' });
-		expect(options.at(-1)).toEqual({ label: '2006年', value: '2006' });
-
-		// UTC で年をまたいでも JST の年で並べる
-		expect(enrolledYearOptions(new Date('2026-12-31T16:00:00Z'))[1]?.value).toBe('2027');
-	});
-
-	it('学年は 学部1〜4年・修士1〜2年・OB/OG の7件', () => {
-		expect(GRADE_OPTIONS.map((option) => option.label)).toEqual([
-			'学部1年',
-			'学部2年',
-			'学部3年',
-			'学部4年',
-			'修士1年',
-			'修士2年',
-			'OB・OG',
-		]);
-		expect(GRADE_OPTIONS.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '10']);
-		expect(gradeLabel(6)).toBe('修士2年');
-		expect(gradeLabel(10)).toBe('OB・OG');
 	});
 });
 
@@ -521,7 +479,6 @@ describe('member.submit.step2', () => {
 			email: 'okazu@st.go.tuat.ac.jp',
 			emergencyPhone: '090-1234-5678',
 			insurance: '有',
-			enrolledYear: 2025,
 		});
 		const button = firstButton(result);
 		expect(button?.customId).toBe(`act:member.apply.step3:${DRAFT}:s`);
@@ -576,7 +533,7 @@ describe('member.submit.step3', () => {
 		expect(result.input).toMatchObject({
 			user: ACTOR,
 			display_name: 'OKAZU',
-			enrolled_year: 2025,
+			grade: 2,
 			full_name: '岡図 太郎',
 			student_id: '1234567',
 			profile: {
@@ -590,7 +547,7 @@ describe('member.submit.step3', () => {
 			},
 			activate: true,
 		});
-		expect(result.summary).toContain('学部2年（導出どおり）');
+		expect(result.summary).toContain('学年: 学部2年');
 		expect(result.summary).toContain('個人情報: 本名 / 学籍番号 / ふりがな / 性別 / 学科 / メール / 緊急連絡先 / 保険 / その他');
 		expect(claimModalToken).toHaveBeenCalledWith('ma_test', APPLY_MODAL_TTL_MS);
 		// 二重送信に理由を返せるように、消さずに送信済みにする
@@ -615,13 +572,14 @@ describe('member.submit.step3', () => {
 		expect(result.summary).toContain(`代理申請: <@${ACTOR}>`);
 	});
 
-	it('修士・OB/OG は上書きとして保存する', async () => {
+	it('学年は選んだ値がそのまま正として保存される', async () => {
 		const { ctx, drafts } = context();
 		drafts.set(DRAFT, seedFullDraft({ grade: 5 }));
 		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.input).toMatchObject({ grade: 5 });
-		expect(result.summary).toContain('修士1年（上書き）');
+		expect(result.summary).toContain('学年: 修士1年');
+		expect(result.fields?.find((field) => field.label === '学年')?.value).toBe('修士1年');
 	});
 
 	it('表示名を Discord から引けなくても、本人の申請は実行者名で積む', async () => {
@@ -630,16 +588,6 @@ describe('member.submit.step3', () => {
 		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.input).toMatchObject({ user: ACTOR, display_name: 'okazu' });
-	});
-
-	it('学年が導出と違うときは上書きの理由を項目に出す（目立たせる）', async () => {
-		const { ctx, drafts } = context();
-		drafts.set(DRAFT, seedFullDraft({ grade: 3, enrolledYear: 2026 }));
-		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
-		if (result.kind !== 'pending') throw new Error('pending を期待した');
-		const grade = result.fields?.find((field) => field.label === '学年');
-		expect(grade?.value).toBe('学部3年（上書き。入学年度からは学部1年）');
-		expect(grade?.emphasis).toBe(true);
 	});
 
 	it('承認待ちの申請がある本人申請は積まない', async () => {

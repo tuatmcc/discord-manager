@@ -157,21 +157,23 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 
 ## データモデル
 
-- `members` — Discord に紐づく台帳（表示名・状態・入学年度・学年の上書き）。個人情報は持たない
+- `members` — Discord に紐づく台帳（表示名・状態・学年）。個人情報は持たない
 - `member_profile_fields` — 個人情報。`(discord_id, field_key, value)` の縦持ち
 - `member_year_records` — 年度ごとのスナップショット（`year.snapshot` で記録）
-- `guild_settings` — `fiscal.start_month` / `grade.max` / `grade.role.<n>`
+- `promotion_campaigns` / `promotion_targets` — 4月の進級確認（対象者・DM 送信・回答）
+- `guild_settings` — `fiscal.start_month` / `grade.role.<n>`
 
-学年は「JST 4月始まりの年度 − 入学年度 + 1」で導出し、`grade_override` があれば優先する。
+学年は台帳の `grade` が正（入学年度は持たない）。昇級は 4月に DM で本人に確認する。
 詳細は [docs/design.md](docs/design.md) の「データモデル」。
 
-コマンドは `/member apply|whoami|list|roles` と `/year snapshot`（管理者のみ）。
+コマンドは `/member apply|whoami|list|roles` と `/year snapshot|rollover`（管理者のみ）。
+`/year rollover` は4月の進級確認を始める（対象者と期限を見せて承認 → DM。期限14日、未回答は据え置き）。
 やり直し用に `/member reset user`（管理者のみ）があり、台帳・承認待ち・下書きを消して入部フローを再実行できる。
 `/member apply` は任意の `user`（管理者のみ・省略時は自分）を取り、登録情報はモーダル3枚で受ける
 （1枚5項目までの制約があるので、間は「次へ」ボタンでつなぐ）。1枚目=氏名・ふりがな・性別・学科・学年、
-2枚目=学籍番号・大学メール・緊急連絡先・保険加入・入学年度、3枚目=その他・同意。
+2枚目=学籍番号・大学メール・緊急連絡先・保険加入、3枚目=その他・同意。
 表示名は Discord のアカウント（サーバーニックネーム優先）から取るので、フォームでは聞かない。
-入学年度と学年は String Select で選ばせ、送信時に今までどおり数値として保存する
+学年は String Select で選ばせ、送信時に数値として保存する
 （1〜4=学部、5〜6=修士、10=OB・OG。博士後期課程は OB/OG に寄せる）。
 入部は `apply` → 承認待ち → 承認の一本道で、管理者の代理申請も同じ経路を通る。
 

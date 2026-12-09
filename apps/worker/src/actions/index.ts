@@ -4,6 +4,7 @@
  */
 import './join';
 import './member';
+import './promotion';
 import './settings';
 import './year';
 

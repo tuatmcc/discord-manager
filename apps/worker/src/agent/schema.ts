@@ -138,4 +138,39 @@ export const MIGRATIONS: Migration[] = [
 			'ALTER TABLE pending_actions ADD COLUMN fields_json TEXT',
 		],
 	},
+	{
+		version: 6,
+		statements: [
+			// 学年が正になる。入学年度しか無い人は、その時点の年度から学年を埋めてから列を落とす。
+			`UPDATE members SET grade_override = MIN(MAX(
+				(CAST(strftime('%Y', 'now', '+9 hours') AS INTEGER)
+					- (CASE WHEN CAST(strftime('%m', 'now', '+9 hours') AS INTEGER) < 4 THEN 1 ELSE 0 END))
+				- enrolled_year + 1, 1), 10)
+			 WHERE grade_override IS NULL AND enrolled_year IS NOT NULL`,
+			'DROP INDEX IF EXISTS idx_members_enrolled_year',
+			'ALTER TABLE members DROP COLUMN enrolled_year',
+			'ALTER TABLE members RENAME COLUMN grade_override TO grade',
+			// 4月の進級確認（DM）のキャンペーンと対象者。
+			`CREATE TABLE IF NOT EXISTS promotion_campaigns (
+				fiscal_year INTEGER PRIMARY KEY,
+				started_at  INTEGER NOT NULL,
+				deadline_at INTEGER NOT NULL,
+				closed_at   INTEGER
+			)`,
+			`CREATE TABLE IF NOT EXISTS promotion_targets (
+				fiscal_year INTEGER NOT NULL,
+				discord_id  TEXT NOT NULL,
+				grade_from  INTEGER,
+				dm_state    TEXT NOT NULL DEFAULT 'pending',
+				dm_error    TEXT,
+				reminders   INTEGER NOT NULL DEFAULT 0,
+				answered_at INTEGER,
+				choice      TEXT,
+				note        TEXT,
+				grade_to    INTEGER,
+				PRIMARY KEY (fiscal_year, discord_id)
+			)`,
+			'CREATE INDEX IF NOT EXISTS idx_promotion_targets_open ON promotion_targets(fiscal_year, answered_at)',
+		],
+	},
 ];

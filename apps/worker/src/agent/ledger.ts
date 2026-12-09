@@ -7,17 +7,18 @@ import type {
 	ProfileField,
 	ProfileFields,
 	GuildSettings,
+	PromotionCampaign,
+	PromotionTarget,
 	YearRecord,
 } from './types';
-import { DEFAULT_FISCAL_START_MONTH, DEFAULT_MAX_GRADE } from './grade';
+import { DEFAULT_FISCAL_START_MONTH } from './grade';
 import type { SqlDatabase } from './sql';
 
 type MemberRow = {
 	discord_id: string;
 	display_name: string;
 	status: string;
-	enrolled_year: number | null;
-	grade_override: number | null;
+	grade: number | null;
 	joined_at: number | null;
 	approved_at: number | null;
 	left_at: number | null;
@@ -42,8 +43,7 @@ function toMember(row: MemberRow): Member {
 		discordId: row.discord_id,
 		displayName: row.display_name,
 		status: row.status as MemberStatus,
-		enrolledYear: row.enrolled_year,
-		gradeOverride: row.grade_override,
+		grade: row.grade,
 		joinedAt: row.joined_at,
 		approvedAt: row.approved_at,
 		leftAt: row.left_at,
@@ -66,20 +66,20 @@ function toYearRecord(row: YearRow): YearRecord {
 
 // --- 台帳 ---
 
-export function listMembers(db: SqlDatabase, filter: { status?: string; enrolledYear?: number } = {}): Member[] {
+export function listMembers(db: SqlDatabase, filter: { status?: string; grade?: number } = {}): Member[] {
 	const clauses: string[] = [];
 	const params: unknown[] = [];
 	if (filter.status) {
 		clauses.push('status = ?');
 		params.push(filter.status);
 	}
-	if (filter.enrolledYear !== undefined) {
-		clauses.push('enrolled_year = ?');
-		params.push(filter.enrolledYear);
+	if (filter.grade !== undefined) {
+		clauses.push('grade = ?');
+		params.push(filter.grade);
 	}
 	const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
 	return db
-		.exec<MemberRow>(`SELECT * FROM members ${where} ORDER BY enrolled_year DESC NULLS LAST, display_name`, ...params)
+		.exec<MemberRow>(`SELECT * FROM members ${where} ORDER BY grade NULLS LAST, display_name`, ...params)
 		.toArray()
 		.map(toMember);
 }
@@ -92,7 +92,7 @@ export function getMember(db: SqlDatabase, discordId: string): Member | null {
 /**
  * 台帳を登録・更新する。
  *
- * `gradeOverride` は undefined なら既存値を残し、null を渡すと解除する。
+ * `grade` は undefined なら既存値を残し、null を渡すと「学年不明」にする。
  */
 export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Date.now()): Member {
 	const existing = getMember(db, input.discordId);
@@ -101,32 +101,30 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 
 	db.exec(
 		`INSERT INTO members (
-			discord_id, display_name, status, enrolled_year, grade_override,
+			discord_id, display_name, status, grade,
 			joined_at, approved_at, left_at, consent_at, source, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(discord_id) DO UPDATE SET
-			display_name   = excluded.display_name,
-			status         = excluded.status,
-			enrolled_year  = COALESCE(excluded.enrolled_year, members.enrolled_year),
-			grade_override = CASE WHEN ? THEN excluded.grade_override ELSE members.grade_override END,
-			joined_at      = COALESCE(members.joined_at, excluded.joined_at),
-			approved_at    = excluded.approved_at,
-			left_at        = CASE WHEN excluded.status = 'left' THEN ? ELSE members.left_at END,
-			consent_at     = COALESCE(excluded.consent_at, members.consent_at),
-			source         = COALESCE(excluded.source, members.source),
-			updated_at     = excluded.updated_at`,
+			display_name = excluded.display_name,
+			status       = excluded.status,
+			grade        = CASE WHEN ? THEN excluded.grade ELSE members.grade END,
+			joined_at    = COALESCE(members.joined_at, excluded.joined_at),
+			approved_at  = excluded.approved_at,
+			left_at      = CASE WHEN excluded.status = 'left' THEN ? ELSE members.left_at END,
+			consent_at   = COALESCE(excluded.consent_at, members.consent_at),
+			source       = COALESCE(excluded.source, members.source),
+			updated_at   = excluded.updated_at`,
 		input.discordId,
 		input.displayName,
 		status,
-		input.enrolledYear ?? null,
-		input.gradeOverride ?? null,
+		input.grade ?? null,
 		input.joinedAt ?? existing?.joinedAt ?? now,
 		approvedAt,
 		status === 'left' ? now : null,
 		input.consentAt ?? null,
 		input.source ?? null,
 		now,
-		input.gradeOverride === undefined ? 0 : 1,
+		input.grade === undefined ? 0 : 1,
 		now,
 	);
 
@@ -154,8 +152,8 @@ export function setMemberStatus(db: SqlDatabase, discordId: string, status: Memb
 	return getMember(db, discordId);
 }
 
-export function setGradeOverride(db: SqlDatabase, discordId: string, grade: number | null, now: number = Date.now()): Member | null {
-	db.exec('UPDATE members SET grade_override = ?, updated_at = ? WHERE discord_id = ?', grade, now, discordId);
+export function setMemberGrade(db: SqlDatabase, discordId: string, grade: number | null, now: number = Date.now()): Member | null {
+	db.exec('UPDATE members SET grade = ?, updated_at = ? WHERE discord_id = ?', grade, now, discordId);
 	return getMember(db, discordId);
 }
 
@@ -193,12 +191,11 @@ export function setProfileField(db: SqlDatabase, discordId: string, key: string,
 
 export const SETTINGS_KEYS = {
 	fiscalStartMonth: 'fiscal.start_month',
-	maxGrade: 'grade.max',
 	gradeRolePrefix: 'grade.role.',
 } as const;
 
 export function defaultSettings(): GuildSettings {
-	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, maxGrade: DEFAULT_MAX_GRADE, gradeRoleIds: {} };
+	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {} };
 }
 
 export function readSettings(db: SqlDatabase): GuildSettings {
@@ -209,11 +206,6 @@ export function readSettings(db: SqlDatabase): GuildSettings {
 		if (row.key === SETTINGS_KEYS.fiscalStartMonth) {
 			const month = Number(row.value);
 			if (Number.isInteger(month) && month >= 1 && month <= 12) settings.fiscalStartMonth = month;
-			continue;
-		}
-		if (row.key === SETTINGS_KEYS.maxGrade) {
-			const max = Number(row.value);
-			if (Number.isInteger(max) && max > 0) settings.maxGrade = max;
 			continue;
 		}
 		if (row.key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) {
@@ -412,6 +404,7 @@ export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
 	db.exec('DELETE FROM member_profile_fields WHERE discord_id = ?', discordId);
 	db.exec('DELETE FROM member_year_records WHERE discord_id = ?', discordId);
 	db.exec('DELETE FROM apply_drafts WHERE discord_id = ?', discordId);
+	db.exec('DELETE FROM promotion_targets WHERE discord_id = ?', discordId);
 	db.exec('DELETE FROM members WHERE discord_id = ?', discordId);
 	for (const id of pendingIds) db.exec('DELETE FROM pending_actions WHERE id = ?', id);
 	db.exec("DELETE FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId);
@@ -425,4 +418,165 @@ export function claimModalToken(db: SqlDatabase, token: string, now: number, ttl
 	if (existing) return false;
 	db.exec('INSERT INTO modal_claims (token, expires_at) VALUES (?, ?)', token, now + ttlMs);
 	return true;
+}
+
+// --- 進級確認（4月の DM） ---
+
+type PromotionCampaignRow = {
+	fiscal_year: number;
+	started_at: number;
+	deadline_at: number;
+	closed_at: number | null;
+};
+
+type PromotionTargetRow = {
+	fiscal_year: number;
+	discord_id: string;
+	grade_from: number | null;
+	dm_state: string;
+	dm_error: string | null;
+	reminders: number;
+	answered_at: number | null;
+	choice: string | null;
+	note: string | null;
+	grade_to: number | null;
+};
+
+function toPromotionCampaign(row: PromotionCampaignRow): PromotionCampaign {
+	return { fiscalYear: row.fiscal_year, startedAt: row.started_at, deadlineAt: row.deadline_at, closedAt: row.closed_at };
+}
+
+function toPromotionTarget(row: PromotionTargetRow): PromotionTarget {
+	return {
+		fiscalYear: row.fiscal_year,
+		discordId: row.discord_id,
+		gradeFrom: row.grade_from,
+		dmState: row.dm_state as PromotionTarget['dmState'],
+		dmError: row.dm_error,
+		reminders: row.reminders,
+		answeredAt: row.answered_at,
+		choice: row.choice as PromotionTarget['choice'],
+		note: row.note,
+		gradeTo: row.grade_to,
+	};
+}
+
+export function getPromotionCampaign(db: SqlDatabase, fiscalYear: number): PromotionCampaign | null {
+	const row = db.exec<PromotionCampaignRow>('SELECT * FROM promotion_campaigns WHERE fiscal_year = ?', fiscalYear).toArray()[0];
+	return row ? toPromotionCampaign(row) : null;
+}
+
+export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | null {
+	const row = db
+		.exec<PromotionCampaignRow>('SELECT * FROM promotion_campaigns WHERE closed_at IS NULL ORDER BY fiscal_year DESC LIMIT 1')
+		.toArray()[0];
+	return row ? toPromotionCampaign(row) : null;
+}
+
+export function createPromotionCampaign(db: SqlDatabase, campaign: PromotionCampaign): void {
+	db.exec(
+		`INSERT INTO promotion_campaigns (fiscal_year, started_at, deadline_at, closed_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT(fiscal_year) DO UPDATE SET started_at = excluded.started_at, deadline_at = excluded.deadline_at, closed_at = NULL`,
+		campaign.fiscalYear,
+		campaign.startedAt,
+		campaign.deadlineAt,
+		campaign.closedAt,
+	);
+}
+
+export function addPromotionTargets(
+	db: SqlDatabase,
+	fiscalYear: number,
+	targets: readonly { discordId: string; gradeFrom: number | null }[],
+): void {
+	for (const target of targets) {
+		db.exec(
+			`INSERT INTO promotion_targets (fiscal_year, discord_id, grade_from, dm_state, reminders)
+			 VALUES (?, ?, ?, 'pending', 0)
+			 ON CONFLICT(fiscal_year, discord_id) DO NOTHING`,
+			fiscalYear,
+			target.discordId,
+			target.gradeFrom,
+		);
+	}
+}
+
+export function listPromotionTargets(db: SqlDatabase, fiscalYear: number): PromotionTarget[] {
+	return db
+		.exec<PromotionTargetRow>(
+			'SELECT * FROM promotion_targets WHERE fiscal_year = ? ORDER BY grade_from NULLS LAST, discord_id',
+			fiscalYear,
+		)
+		.toArray()
+		.map(toPromotionTarget);
+}
+
+export function getPromotionTarget(db: SqlDatabase, fiscalYear: number, discordId: string): PromotionTarget | null {
+	const row = db
+		.exec<PromotionTargetRow>('SELECT * FROM promotion_targets WHERE fiscal_year = ? AND discord_id = ?', fiscalYear, discordId)
+		.toArray()[0];
+	return row ? toPromotionTarget(row) : null;
+}
+
+export function markPromotionDm(
+	db: SqlDatabase,
+	fiscalYear: number,
+	discordId: string,
+	state: 'sent' | 'failed',
+	error: string | null = null,
+): void {
+	db.exec(
+		'UPDATE promotion_targets SET dm_state = ?, dm_error = ? WHERE fiscal_year = ? AND discord_id = ?',
+		state,
+		error,
+		fiscalYear,
+		discordId,
+	);
+}
+
+/** 回答を受け付ける。すでに回答済みなら false（二重回答を防ぐ）。 */
+export function markPromotionAnswered(
+	db: SqlDatabase,
+	fiscalYear: number,
+	discordId: string,
+	choice: PromotionTarget['choice'],
+	gradeTo: number | null,
+	note: string | null,
+	now: number = Date.now(),
+): boolean {
+	const target = getPromotionTarget(db, fiscalYear, discordId);
+	if (!target || target.answeredAt !== null) return false;
+	db.exec(
+		`UPDATE promotion_targets SET answered_at = ?, choice = ?, grade_to = ?, note = ?
+		 WHERE fiscal_year = ? AND discord_id = ? AND answered_at IS NULL`,
+		now,
+		choice,
+		gradeTo,
+		note,
+		fiscalYear,
+		discordId,
+	);
+	return true;
+}
+
+export function bumpPromotionReminder(db: SqlDatabase, fiscalYear: number, discordId: string): void {
+	db.exec('UPDATE promotion_targets SET reminders = reminders + 1 WHERE fiscal_year = ? AND discord_id = ?', fiscalYear, discordId);
+}
+
+/** 期限切れのキャンペーンを閉じる。未回答は据え置きとして記録する。 */
+export function closePromotionCampaign(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): number {
+	const unanswered = db
+		.exec<{ discord_id: string }>('SELECT discord_id FROM promotion_targets WHERE fiscal_year = ? AND answered_at IS NULL', fiscalYear)
+		.toArray();
+	for (const row of unanswered) {
+		db.exec(
+			`UPDATE promotion_targets SET answered_at = ?, choice = 'unanswered', note = NULL, grade_to = grade_from
+			 WHERE fiscal_year = ? AND discord_id = ? AND answered_at IS NULL`,
+			now,
+			fiscalYear,
+			row.discord_id,
+		);
+	}
+	db.exec('UPDATE promotion_campaigns SET closed_at = ? WHERE fiscal_year = ?', now, fiscalYear);
+	return unanswered.length;
 }

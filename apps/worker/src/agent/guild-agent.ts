@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import { resolveGrade, fiscalYearOf } from './grade';
+import { fiscalYearOf, OB_OG_GRADE } from './grade';
+import { isPromotionTarget, nextGrade, PROMOTION_REMINDER_OFFSETS_MS } from './promotion';
+import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
-import { planRollover } from './rollover';
 import { queueCounts, queueRoleDiff, runRoleQueueOnce, nextDueDelay } from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
@@ -10,6 +11,8 @@ import type {
 	ApplyDraft,
 	ApplyDraftStatus,
 	PendingField,
+	PromotionCampaign,
+	PromotionTarget,
 	AuditEntry,
 	GuildSettings,
 	Member,
@@ -95,27 +98,14 @@ export class GuildAgent extends DurableObject<Env> {
 		return this.ctx.storage.sql as unknown as SqlDatabase;
 	}
 
-	private view(member: Member, settings: GuildSettings, now: Date): MemberView {
-		const { grade, source } = resolveGrade(member, now, settings);
-		return { ...member, grade, gradeSource: source };
-	}
-
 	// --- 台帳 ---
 
 	listMembers(filter: { status?: string; grade?: number } = {}): MemberView[] {
-		const db = this.db();
-		const settings = ledger.readSettings(db);
-		const now = new Date();
-		return ledger
-			.listMembers(db, { status: filter.status })
-			.map((member) => this.view(member, settings, now))
-			.filter((view) => filter.grade === undefined || view.grade === filter.grade);
+		return ledger.listMembers(this.db(), filter);
 	}
 
 	getMember(discordId: string): MemberView | null {
-		const db = this.db();
-		const member = ledger.getMember(db, discordId);
-		return member ? this.view(member, ledger.readSettings(db), new Date()) : null;
+		return ledger.getMember(this.db(), discordId);
 	}
 
 	getMemberDetail(discordId: string): MemberDetail | null {
@@ -123,28 +113,22 @@ export class GuildAgent extends DurableObject<Env> {
 		const member = ledger.getMember(db, discordId);
 		if (!member) return null;
 		return {
-			member: this.view(member, ledger.readSettings(db), new Date()),
+			member,
 			profile: ledger.getProfile(db, discordId),
 			history: ledger.getMemberHistory(db, discordId),
 		};
 	}
 
 	upsertMember(input: NewMember): MemberView {
-		const db = this.db();
-		const member = ledger.upsertMember(db, input);
-		return this.view(member, ledger.readSettings(db), new Date());
+		return ledger.upsertMember(this.db(), input);
 	}
 
 	setMemberStatus(discordId: string, status: Member['status']): MemberView | null {
-		const db = this.db();
-		const member = ledger.setMemberStatus(db, discordId, status);
-		return member ? this.view(member, ledger.readSettings(db), new Date()) : null;
+		return ledger.setMemberStatus(this.db(), discordId, status);
 	}
 
-	setGradeOverride(discordId: string, grade: number | null): MemberView | null {
-		const db = this.db();
-		const member = ledger.setGradeOverride(db, discordId, grade);
-		return member ? this.view(member, ledger.readSettings(db), new Date()) : null;
+	setMemberGrade(discordId: string, grade: number | null): MemberView | null {
+		return ledger.setMemberGrade(this.db(), discordId, grade);
 	}
 
 	countByGrade(): { grade: number | null; count: number }[] {
@@ -275,7 +259,176 @@ export class GuildAgent extends DurableObject<Env> {
 		for (const job of result.processed) {
 			console.log('role queue', job.op, { discordId: job.discordId, roleId: job.roleId, ok: job.ok, error: job.error });
 		}
-		if (result.nextDelayMs !== null) await this.ctx.storage.setAlarm(Date.now() + result.nextDelayMs);
+
+		let nextPromotion: number | null = null;
+		try {
+			nextPromotion = await this.promotionTick();
+		} catch (error) {
+			// DM の失敗でロールキューの再開まで止めない。
+			console.error('promotion tick failed', { error: String(error) });
+		}
+
+		const delays = [result.nextDelayMs, nextPromotion].filter((value): value is number => value !== null);
+		if (delays.length > 0) await this.ctx.storage.setAlarm(Date.now() + Math.min(...delays));
+	}
+
+	// --- 進級確認（4月の DM） ---
+
+	private async ensureAlarm(at: number): Promise<void> {
+		const current = await this.ctx.storage.getAlarm();
+		if (current === null || at < current) await this.ctx.storage.setAlarm(at);
+	}
+
+	/** キャンペーンを作り、対象者（学部1〜修士2の在籍者）を並べる。既にあれば作らない。 */
+	async startPromotionCampaign(
+		fiscalYear: number,
+		deadlineAt: number,
+	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
+		const db = this.db();
+		const existing = ledger.getPromotionCampaign(db, fiscalYear);
+		if (existing) {
+			return { created: false, campaign: existing, targets: ledger.listPromotionTargets(db, fiscalYear) };
+		}
+
+		const startedAt = Date.now();
+		ledger.createPromotionCampaign(db, { fiscalYear, startedAt, deadlineAt, closedAt: null });
+		const targets = ledger
+			.listMembers(db, { status: 'active' })
+			.flatMap((member) => (isPromotionTarget(member.grade) ? [{ discordId: member.discordId, gradeFrom: member.grade }] : []));
+		ledger.addPromotionTargets(db, fiscalYear, targets);
+
+		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		if (!campaign) throw new Error('promotion campaign create failed');
+		await this.ensureAlarm(deadlineAt - (PROMOTION_REMINDER_OFFSETS_MS[0] ?? 0));
+		return { created: true, campaign, targets: ledger.listPromotionTargets(db, fiscalYear) };
+	}
+
+	getPromotionCampaign(fiscalYear: number): PromotionCampaign | null {
+		return ledger.getPromotionCampaign(this.db(), fiscalYear);
+	}
+
+	getOpenPromotionCampaign(): PromotionCampaign | null {
+		return ledger.getOpenPromotionCampaign(this.db());
+	}
+
+	/** その他の回答を承認したときに、学年と年度履歴を反映する。 */
+	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Member | null {
+		const db = this.db();
+		const member = ledger.setMemberGrade(db, discordId, grade);
+		if (!member) return null;
+		const status = grade === OB_OG_GRADE ? 'left' : member.status;
+		if (status === 'left' && member.status !== 'left') ledger.setMemberStatus(db, discordId, 'left');
+		ledger.upsertYearRecord(db, {
+			discordId,
+			fiscalYear,
+			grade,
+			status,
+			note,
+			recordedAt: Date.now(),
+		});
+		return ledger.getMember(db, discordId);
+	}
+
+	listPromotionTargets(fiscalYear: number): PromotionTarget[] {
+		return ledger.listPromotionTargets(this.db(), fiscalYear);
+	}
+
+	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error: string | null = null): void {
+		ledger.markPromotionDm(this.db(), fiscalYear, discordId, state, error);
+	}
+
+	/** 回答（進級・据え置き・卒業）を受け付けて学年を更新する。 */
+	answerPromotion(
+		fiscalYear: number,
+		discordId: string,
+		choice: 'advance' | 'stay' | 'graduate',
+	):
+		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
+		const db = this.db();
+		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
+		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
+
+		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
+		if (!target) return { ok: false, reason: 'not-target' };
+		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
+
+		const member = ledger.getMember(db, discordId);
+		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
+		const gradeTo = nextGrade(member.grade, choice);
+		if (gradeTo === null) return { ok: false, reason: 'invalid' };
+
+		if (!ledger.markPromotionAnswered(db, fiscalYear, discordId, choice, gradeTo, null)) {
+			return { ok: false, reason: 'answered' };
+		}
+
+		const gradeFrom = member.grade;
+		if (choice === 'graduate') {
+			ledger.setMemberStatus(db, discordId, 'left');
+			ledger.setMemberGrade(db, discordId, gradeTo);
+		} else {
+			ledger.setMemberGrade(db, discordId, gradeTo);
+		}
+		ledger.upsertYearRecord(db, {
+			discordId,
+			fiscalYear,
+			grade: gradeTo,
+			status: choice === 'graduate' ? 'left' : member.status,
+			note: choice === 'graduate' ? '卒業' : null,
+			recordedAt: Date.now(),
+		});
+		return { ok: true, gradeFrom, gradeTo };
+	}
+
+	/** その他の回答を受け付ける（学年の決定は管理者の承認待ち）。 */
+	markPromotionOther(fiscalYear: number, discordId: string, note: string): boolean {
+		const db = this.db();
+		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		if (!campaign || campaign.closedAt !== null || Date.now() > campaign.deadlineAt) return false;
+		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
+		if (!target || target.answeredAt !== null) return false;
+		return ledger.markPromotionAnswered(db, fiscalYear, discordId, 'other', null, note);
+	}
+
+	/**
+	 * リマインドと締め切り。次の確認までのミリ秒を返す（無ければ null）。
+	 * 期限を過ぎた未回答は据え置きとして閉じる。
+	 */
+	async promotionTick(): Promise<number | null> {
+		const db = this.db();
+		const campaign = ledger.getOpenPromotionCampaign(db);
+		if (!campaign) return null;
+
+		const now = Date.now();
+		if (now >= campaign.deadlineAt) {
+			const unanswered = ledger.closePromotionCampaign(db, campaign.fiscalYear, now);
+			console.log('promotion campaign closed', { fiscalYear: campaign.fiscalYear, unanswered });
+			return null;
+		}
+
+		let next = campaign.deadlineAt - now;
+		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		for (const target of ledger.listPromotionTargets(db, campaign.fiscalYear)) {
+			if (target.answeredAt !== null || target.dmState !== 'sent') continue;
+			if (target.reminders >= PROMOTION_REMINDER_OFFSETS_MS.length) continue;
+			const offset = PROMOTION_REMINDER_OFFSETS_MS[target.reminders];
+			if (offset === undefined) continue;
+			const at = campaign.deadlineAt - offset;
+			if (now < at) {
+				next = Math.min(next, at - now);
+				continue;
+			}
+			try {
+				const dm = await rest.createDM(target.discordId);
+				await rest.sendMessage(dm.id, promotionDmMessage(campaign, target, { reminder: true }));
+				ledger.bumpPromotionReminder(db, campaign.fiscalYear, target.discordId);
+			} catch (error) {
+				console.error('promotion reminder failed', { discordId: target.discordId, error: String(error) });
+				ledger.markPromotionDm(db, campaign.fiscalYear, target.discordId, 'failed', String(error));
+			}
+		}
+		return next;
 	}
 
 	// --- 年度ごとの履歴 ---
@@ -289,11 +442,10 @@ export class GuildAgent extends DurableObject<Env> {
 		let count = 0;
 		for (const member of ledger.listMembers(db)) {
 			if (member.status === 'left') continue;
-			const { grade } = resolveGrade(member, now, settings);
 			ledger.upsertYearRecord(db, {
 				discordId: member.discordId,
 				fiscalYear: year,
-				grade,
+				grade: member.grade,
 				status: member.status,
 				note: null,
 				recordedAt: Date.now(),
@@ -301,67 +453,6 @@ export class GuildAgent extends DurableObject<Env> {
 			count += 1;
 		}
 		return { fiscalYear: year, count };
-	}
-
-	/** dry-run と同じ計画を、実際に台帳へ適用する。 */
-	async applyRollover(targetYear: number): Promise<{
-		targetYear: number;
-		promoted: number;
-		graduated: number;
-		unknown: number;
-		queuedRoles: number;
-	}> {
-		const db = this.db();
-		const settings = ledger.readSettings(db);
-		const plan = planRollover(this.listMembers(), settings, targetYear);
-		const now = Date.now();
-
-		for (const promotion of plan.promotions) {
-			ledger.upsertYearRecord(db, {
-				discordId: promotion.discordId,
-				fiscalYear: targetYear,
-				grade: promotion.to,
-				status: 'active',
-				note: null,
-				recordedAt: now,
-			});
-		}
-
-		for (const graduate of plan.graduates) {
-			ledger.setMemberStatus(db, graduate.discordId, 'left');
-			ledger.upsertYearRecord(db, {
-				discordId: graduate.discordId,
-				fiscalYear: targetYear,
-				grade: graduate.grade,
-				status: 'left',
-				note: '卒業',
-				recordedAt: now,
-			});
-		}
-
-		// ロールは「新しい学年を付けて、古い学年を外す」。実送信は alarm が直列に行う。
-		let queued = 0;
-		const swap = (discordId: string, from: number | null, to: number | null) => {
-			const fromRole = from === null ? undefined : settings.gradeRoleIds[from];
-			const toRole = to === null ? undefined : settings.gradeRoleIds[to];
-			if (fromRole && fromRole !== toRole) {
-				queued += queueRoleDiff(db, { discordId, missing: [], unexpected: [fromRole] });
-			}
-			if (toRole && toRole !== fromRole) {
-				queued += queueRoleDiff(db, { discordId, missing: [toRole], unexpected: [] });
-			}
-		};
-		for (const promotion of plan.promotions) swap(promotion.discordId, promotion.from, promotion.to);
-		for (const graduate of plan.graduates) swap(graduate.discordId, graduate.grade, null);
-		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
-
-		return {
-			targetYear,
-			promoted: plan.promotions.length,
-			graduated: plan.graduates.length,
-			unknown: plan.unknown.length,
-			queuedRoles: queued,
-		};
 	}
 
 	listYearRecords(fiscalYear: number): YearRecord[] {
