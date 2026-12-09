@@ -76,8 +76,9 @@ export function parseApplyModalState(payload: string): ApplyModalState | null {
 }
 
 /**
- * 学年の選択肢。台帳は 1〜10 の整数で持つので、課程はそのまま番号に対応させる
- * （4=学部4年、5=修士1年、6=修士2年、7〜9=博士1〜3年、10=OB・OG）。
+ * 学年の選択肢。台帳は整数で持つので、課程はそのまま番号に対応させる
+ * （4=学部4年、5=修士1年、6=修士2年、10=OB・OG）。博士後期課程は選択肢に置かず OB・OG に寄せる。
+ * 7〜9 は使わない（既存データの番号を振り直さないため、OB・OG は 10 のまま）。
  * 値は文字列で届き、送信時に数値へ変換する（保存形式は変えない）。
  */
 export const GRADE_OPTIONS = [
@@ -87,9 +88,6 @@ export const GRADE_OPTIONS = [
 	{ label: '学部4年', value: '4' },
 	{ label: '修士1年', value: '5' },
 	{ label: '修士2年', value: '6' },
-	{ label: '博士1年（D1）', value: '7' },
-	{ label: '博士2年（D2）', value: '8' },
-	{ label: '博士3年（D3）', value: '9' },
 	{ label: 'OB・OG', value: '10' },
 ];
 
@@ -135,7 +133,7 @@ export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
 			modalStringSelect({
 				customId: 'grade',
 				options: GRADE_OPTIONS,
-				placeholder: '学部・修士・博士・OB/OG から選ぶ',
+				placeholder: '学部・修士・OB/OG から選ぶ',
 				required: true,
 			}),
 		),

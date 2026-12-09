@@ -134,7 +134,7 @@ describe('applyModal', () => {
 		expect(year?.options).toHaveLength(22);
 		expect(year?.options.every((option) => /^\d{4}$/.test(option.value))).toBe(true);
 
-		// 学年は必須の選択式で、学部・修士・博士・OB/OG を並べる
+		// 学年は必須の選択式で、学部・修士・OB/OG を並べる（博士後期課程は OB/OG に寄せる）
 		const grade = stringSelect(result, 'grade');
 		expect(grade?.required).toBe(true);
 		expect(grade?.options.map((option) => option.label)).toEqual([
@@ -144,12 +144,9 @@ describe('applyModal', () => {
 			'学部4年',
 			'修士1年',
 			'修士2年',
-			'博士1年（D1）',
-			'博士2年（D2）',
-			'博士3年（D3）',
 			'OB・OG',
 		]);
-		expect(grade?.options.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+		expect(grade?.options.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '10']);
 	});
 
 	it('管理者の代理申請は学年 Select つきで、表示名はフォームで聞かない', () => {
@@ -379,11 +376,10 @@ describe('member.submit', () => {
 		expect(getSettings).toHaveBeenCalled();
 	});
 
-	it('修士・博士・OB/OG は上書きとして保存する', async () => {
+	it('修士・OB/OG は上書きとして保存する', async () => {
 		const cases: [number, string][] = [
 			[5, '修士1年'],
 			[6, '修士2年'],
-			[9, '博士3年（D3）'],
 			[10, 'OB・OG'],
 		];
 		for (const [grade, label] of cases) {
