@@ -114,4 +114,19 @@ export const MIGRATIONS: Migration[] = [
 			'CREATE INDEX IF NOT EXISTS idx_modal_claims_expiry ON modal_claims(expires_at)',
 		],
 	},
+	{
+		version: 4,
+		statements: [
+			// 入部申請はモーダル3枚に分かれるので、途中までの入力を一時的に持つ。
+			`CREATE TABLE IF NOT EXISTS apply_drafts (
+				id         TEXT PRIMARY KEY,
+				discord_id TEXT NOT NULL,
+				data_json  TEXT NOT NULL,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL,
+				expires_at INTEGER NOT NULL
+			)`,
+			'CREATE INDEX IF NOT EXISTS idx_apply_drafts_expiry ON apply_drafts(expires_at)',
+		],
+	},
 ];

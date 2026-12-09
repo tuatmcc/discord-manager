@@ -1,4 +1,4 @@
-import type { Member, MemberStatus, NewMember, ProfileField, ProfileFields, GuildSettings, YearRecord } from './types';
+import type { ApplyDraft, Member, MemberStatus, NewMember, ProfileField, ProfileFields, GuildSettings, YearRecord } from './types';
 import { DEFAULT_FISCAL_START_MONTH, DEFAULT_MAX_GRADE } from './grade';
 import type { SqlDatabase } from './sql';
 
@@ -280,6 +280,50 @@ export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: numbe
  * 期限切れの行を先に消してから存在確認する。DO は1インスタンス内で直列なので、
  * この確認と INSERT の間に別のリクエストは入らない。
  */
+/** 入部申請の下書きを保存する（同じ id は上書き）。 */
+export function saveApplyDraft(
+	db: SqlDatabase,
+	input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number },
+	now: number = Date.now(),
+): void {
+	db.exec('DELETE FROM apply_drafts WHERE expires_at <= ?', now);
+	db.exec(
+		`INSERT INTO apply_drafts (id, discord_id, data_json, created_at, updated_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+			data_json  = excluded.data_json,
+			updated_at = excluded.updated_at,
+			expires_at = excluded.expires_at`,
+		input.id,
+		input.discordId,
+		JSON.stringify(input.data),
+		now,
+		now,
+		now + input.ttlMs,
+	);
+}
+
+export function getApplyDraft(db: SqlDatabase, id: string, now: number = Date.now()): ApplyDraft | null {
+	const row = db
+		.exec<{ id: string; discord_id: string; data_json: string; expires_at: number }>(
+			'SELECT id, discord_id, data_json, expires_at FROM apply_drafts WHERE id = ?',
+			id,
+		)
+		.toArray()[0];
+	if (!row || row.expires_at <= now) return null;
+	let data: Record<string, unknown>;
+	try {
+		data = JSON.parse(row.data_json) as Record<string, unknown>;
+	} catch {
+		return null;
+	}
+	return { id: row.id, discordId: row.discord_id, data, expiresAt: row.expires_at };
+}
+
+export function deleteApplyDraft(db: SqlDatabase, id: string): void {
+	db.exec('DELETE FROM apply_drafts WHERE id = ?', id);
+}
+
 export function claimModalToken(db: SqlDatabase, token: string, now: number, ttlMs: number): boolean {
 	db.exec('DELETE FROM modal_claims WHERE expires_at <= ?', now);
 	const existing = db.exec<{ token: string }>('SELECT token FROM modal_claims WHERE token = ?', token).toArray()[0];

@@ -85,9 +85,10 @@ async function processInteraction(env: Env, interaction: SupportedInteraction): 
 	}
 }
 
-/** コマンドの action がモーダル応答を宣言していたら、その actionId を返す。 */
+/** コマンド / ボタンの action がモーダル応答を宣言していたら、その actionId を返す。 */
 function peekModalAction(interaction: SupportedInteraction): string | null {
-	if (interaction.type !== InteractionType.ApplicationCommand) return null;
+	// モーダル送信の応答でもう1枚のモーダルは開けない（Discord の制約）ので、コマンドとボタンだけ。
+	if (interaction.type !== InteractionType.ApplicationCommand && interaction.type !== InteractionType.MessageComponent) return null;
 	try {
 		const resolved = resolveInteraction(interaction);
 		if (resolved.kind !== 'action') return null;

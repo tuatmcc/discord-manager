@@ -38,6 +38,14 @@ export type ProfileFields = Record<string, string | null>;
 
 export type GradeSource = 'derived' | 'override' | 'unknown';
 
+/** 複数ステップの入部申請で、途中までの入力を保持する下書き。 */
+export type ApplyDraft = {
+	id: string;
+	discordId: string;
+	data: Record<string, unknown>;
+	expiresAt: number;
+};
+
 /** 台帳 + 個人情報 + 履歴。個人情報を含むので、返す先は限定する。 */
 export type MemberDetail = {
 	member: MemberView;

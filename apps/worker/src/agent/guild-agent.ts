@@ -7,6 +7,7 @@ import { queueCounts, queueRoleDiff, runRoleQueueOnce, nextDueDelay } from './ro
 import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
 import type {
+	ApplyDraft,
 	AuditEntry,
 	GuildSettings,
 	Member,
@@ -201,6 +202,20 @@ export class GuildAgent extends DurableObject<Env> {
 	/** モーダルの使い捨てトークンを予約する（二重送信の防止）。 */
 	claimModalToken(token: string, ttlMs: number): boolean {
 		return ledger.claimModalToken(this.db(), token, Date.now(), ttlMs);
+	}
+
+	// --- 入部申請の下書き ---
+
+	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): void {
+		ledger.saveApplyDraft(this.db(), input);
+	}
+
+	getApplyDraft(id: string): ApplyDraft | null {
+		return ledger.getApplyDraft(this.db(), id);
+	}
+
+	deleteApplyDraft(id: string): void {
+		ledger.deleteApplyDraft(this.db(), id);
 	}
 
 	/** ロールキューを1件進める。次のジョブがあれば alarm を引き直す。 */

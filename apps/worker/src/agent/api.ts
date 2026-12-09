@@ -1,4 +1,5 @@
 import type {
+	ApplyDraft,
 	AuditEntry,
 	GuildSettings,
 	Member,
@@ -39,6 +40,11 @@ export type GuildAgentApi = {
 
 	/** モーダル送信の使い捨てトークンを受け付ける。2回目以降は false。 */
 	claimModalToken(token: string, ttlMs: number): Promise<boolean>;
+
+	/** 複数ステップの入部申請の下書き。 */
+	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): Promise<void>;
+	getApplyDraft(id: string): Promise<ApplyDraft | null>;
+	deleteApplyDraft(id: string): Promise<void>;
 
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	/** 学年更新を適用する（dry-run は action 側で planRollover を呼ぶ）。 */
