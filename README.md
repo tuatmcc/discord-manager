@@ -132,8 +132,7 @@ export const memberRegister = defineAction({
 ## CI / デプロイ
 
 - `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と fmt / lint / typecheck / test / build
-- `.github/workflows/deploy.yml`: PR では build と `cf deploy --prebuilt --dry-run`、main への push で `cf deploy --prebuilt`
-- リポジトリ secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する
+- デプロイは CI では行わない。手元で `cf auth login` 済ませてから `pnpm deploy` を実行する
 
 ### アセットの配り方
 
