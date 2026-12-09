@@ -18,6 +18,7 @@ import {
 	gradeLabel,
 	memberApply,
 	memberApplyStep2,
+	memberApplyCancel,
 	memberApplyStep3,
 	memberSubmit,
 	memberSubmitStep2,
@@ -70,7 +71,7 @@ function guildMember(
 	} as unknown as APIGuildMember;
 }
 
-type DraftRow = { id: string; discordId: string; data: Record<string, unknown>; expiresAt: number };
+type DraftRow = { id: string; discordId: string; data: Record<string, unknown>; status: string; expiresAt: number };
 
 function context(
 	options: {
@@ -79,12 +80,34 @@ function context(
 		claimed?: boolean;
 		discordMember?: APIGuildMember;
 		restFails?: boolean;
+		restStatus?: number;
+		pending?: { input: Record<string, unknown> }[];
 	} = {},
 ) {
 	const drafts = new Map<string, DraftRow>();
 	const saveApplyDraft = vi.fn(async (input: { id: string; discordId: string; data: Record<string, unknown> }) => {
-		drafts.set(input.id, { id: input.id, discordId: input.discordId, data: input.data, expiresAt: Date.now() + 60_000 });
+		const existing = drafts.get(input.id);
+		drafts.set(input.id, {
+			id: input.id,
+			discordId: input.discordId,
+			data: input.data,
+			status: existing?.status ?? 'open',
+			expiresAt: Date.now() + 60_000,
+		});
 	});
+	const setApplyDraftStatus = vi.fn(async (id: string, status: string) => {
+		const row = drafts.get(id);
+		if (row) drafts.set(id, { ...row, status });
+	});
+	const supersedeApplyDrafts = vi.fn(async (discordId: string, keepId: string) => {
+		for (const [id, row] of drafts) {
+			if (row.discordId === discordId && id !== keepId && row.status === 'open') {
+				drafts.set(id, { ...row, status: 'superseded' });
+			}
+		}
+		return 0;
+	});
+	const listPending = vi.fn(async () => options.pending ?? []);
 	const getApplyDraft = vi.fn(async (id: string) => drafts.get(id) ?? null);
 	const deleteApplyDraft = vi.fn(async (id: string) => {
 		drafts.delete(id);
@@ -99,9 +122,13 @@ function context(
 		saveApplyDraft,
 		getApplyDraft,
 		deleteApplyDraft,
+		setApplyDraftStatus,
+		supersedeApplyDrafts,
+		listPending,
 	} as unknown as GuildAgentApi;
 	const restGetMember = vi.fn(async (_guildId: string, userId: string) => {
 		if (options.restFails) throw new Error('discord api 500');
+		if (options.restStatus !== undefined) throw Object.assign(new Error('discord api error'), { status: options.restStatus });
 		return options.discordMember ?? guildMember(userId, { nick: 'OKAZU' });
 	});
 	const ctx: ActionContext = {
@@ -121,6 +148,9 @@ function context(
 		getMember,
 		getSettings,
 		claimModalToken,
+		listPending,
+		setApplyDraftStatus,
+		supersedeApplyDrafts,
 		restGetMember,
 	};
 }
@@ -351,6 +381,17 @@ describe('member.submit（ステップ1）', () => {
 		expect(button?.customId).toBe(`act:member.apply.step2:${draftId}:s`);
 	});
 
+	it('新しい申請を始めると、前の下書きは置き換え（無効化）される', async () => {
+		const { ctx, drafts } = context();
+		const first = await memberSubmit.run(ctx, { id: payload(state()), ...step1Input });
+		const firstDraftId = [...drafts.keys()][0] as string;
+		expect(first.kind).toBe('reply');
+
+		await memberSubmit.run(ctx, { id: payload(state({ nonce: 'ma_second' })), ...step1Input });
+		expect(drafts.get(firstDraftId)?.status).toBe('superseded');
+		expect([...drafts.values()].filter((row) => row.status === 'open')).toHaveLength(1);
+	});
+
 	it('代理申請の下書きは代理として保存する', async () => {
 		const { ctx, drafts } = context({ isAdmin: true });
 		await memberSubmit.run(ctx, { id: payload(state({ user: TARGET, mode: 'proxy' })), ...step1Input });
@@ -381,9 +422,45 @@ describe('member.submit（ステップ1）', () => {
 	});
 });
 
+describe('member.apply.cancel', () => {
+	it('自分の下書きをキャンセルする', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, {
+			id: DRAFT,
+			discordId: ACTOR,
+			data: draftData() as unknown as Record<string, unknown>,
+			status: 'open',
+			expiresAt: Date.now() + 60_000,
+		});
+		const result = await memberApplyCancel.run(ctx, { id: `${DRAFT}:s` });
+		expect(replyText(result)).toContain('キャンセルした');
+		expect(drafts.get(DRAFT)?.status).toBe('cancelled');
+	});
+
+	it('他人の下書きはキャンセルしない', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, {
+			id: DRAFT,
+			discordId: TARGET,
+			data: draftData() as unknown as Record<string, unknown>,
+			status: 'open',
+			expiresAt: Date.now() + 60_000,
+		});
+		await memberApplyCancel.run(ctx, { id: `${DRAFT}:s` });
+		expect(drafts.get(DRAFT)?.status).toBe('open');
+	});
+});
+
 describe('member.apply.step2 / step3', () => {
 	it('下書き ID から次のモーダルを開く', async () => {
-		const { ctx } = context();
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, {
+			id: DRAFT,
+			discordId: ACTOR,
+			data: draftData() as unknown as Record<string, unknown>,
+			status: 'open',
+			expiresAt: Date.now() + 60_000,
+		});
 		const step2 = await memberApplyStep2.run(ctx, { id: `${DRAFT}:s` });
 		if (step2.kind !== 'modal') throw new Error('modal を期待した');
 		expect(step2.modal.custom_id).toBe(`act:member.submit.step2:${DRAFT}:s`);
@@ -391,6 +468,34 @@ describe('member.apply.step2 / step3', () => {
 		const step3 = await memberApplyStep3.run(ctx, { id: `${DRAFT}:p` });
 		if (step3.kind !== 'modal') throw new Error('modal を期待した');
 		expect(step3.modal.custom_id).toBe(`act:member.submit.step3:${DRAFT}:p`);
+	});
+
+	it('古い「次へ」はモーダルを開かず、理由を返す', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, {
+			id: DRAFT,
+			discordId: ACTOR,
+			data: draftData() as unknown as Record<string, unknown>,
+			status: 'superseded',
+			expiresAt: Date.now() + 60_000,
+		});
+		const result = await memberApplyStep2.run(ctx, { id: `${DRAFT}:s` });
+		expect(result.kind).toBe('reply');
+		expect(replyText(result)).toContain('新しい申請に置き換わった');
+	});
+
+	it('他人の下書きの「次へ」は開かない', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, {
+			id: DRAFT,
+			discordId: TARGET,
+			data: draftData() as unknown as Record<string, unknown>,
+			status: 'open',
+			expiresAt: Date.now() + 60_000,
+		});
+		const result = await memberApplyStep3.run(ctx, { id: `${DRAFT}:s` });
+		expect(result.kind).toBe('reply');
+		expect(replyText(result)).toContain('使えなくなった');
 	});
 });
 
@@ -400,6 +505,7 @@ describe('member.submit.step2', () => {
 			id: DRAFT,
 			discordId: ACTOR,
 			data: draftData() as unknown as Record<string, unknown>,
+			status: 'open',
 			expiresAt: Date.now() + 60_000,
 			...overrides,
 		};
@@ -425,13 +531,27 @@ describe('member.submit.step2', () => {
 		const { ctx, drafts } = context();
 		drafts.set(DRAFT, seedDraft({ discordId: TARGET }));
 		const result = await memberSubmitStep2.run(ctx, { id: `${DRAFT}:s`, ...step2Input });
-		expect(replyText(result)).toContain('下書きが見つからない');
+		expect(replyText(result)).toContain('使えなくなった');
 	});
 
 	it('下書きが無い・期限切れならやり直させる', async () => {
 		const { ctx } = context();
 		const result = await memberSubmitStep2.run(ctx, { id: `${DRAFT}:s`, ...step2Input });
-		expect(replyText(result)).toContain('下書きが見つからない');
+		expect(replyText(result)).toContain('使えなくなった');
+	});
+
+	it('新しい申請に置き換わった下書きは、その旨を返す', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, seedDraft({ status: 'superseded' }));
+		const result = await memberSubmitStep2.run(ctx, { id: `${DRAFT}:s`, ...step2Input });
+		expect(replyText(result)).toContain('新しい申請に置き換わった');
+	});
+
+	it('キャンセル済みの下書きは、その旨を返す', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, seedDraft({ status: 'cancelled' }));
+		const result = await memberSubmitStep2.run(ctx, { id: `${DRAFT}:s`, ...step2Input });
+		expect(replyText(result)).toContain('キャンセル済み');
 	});
 });
 
@@ -441,12 +561,13 @@ describe('member.submit.step3', () => {
 			id: DRAFT,
 			discordId: ACTOR,
 			data: { ...draftData(), ...contactDraft, ...overrides } as unknown as Record<string, unknown>,
+			status: 'open',
 			expiresAt: Date.now() + 60_000,
 		};
 	}
 
 	it('同意があれば承認待ちに積み、下書きを消す', async () => {
-		const { ctx, drafts, claimModalToken, deleteApplyDraft } = context();
+		const { ctx, drafts, claimModalToken, setApplyDraftStatus } = context();
 		drafts.set(DRAFT, seedFullDraft());
 		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, note: 'よろしく', consent: 'はい' });
 		expect(result.kind).toBe('pending');
@@ -472,8 +593,9 @@ describe('member.submit.step3', () => {
 		expect(result.summary).toContain('学部2年（導出どおり）');
 		expect(result.summary).toContain('個人情報: 本名 / 学籍番号 / ふりがな / 性別 / 学科 / メール / 緊急連絡先 / 保険 / その他');
 		expect(claimModalToken).toHaveBeenCalledWith('ma_test', APPLY_MODAL_TTL_MS);
-		expect(deleteApplyDraft).toHaveBeenCalledWith(DRAFT);
-		expect(drafts.size).toBe(0);
+		// 二重送信に理由を返せるように、消さずに送信済みにする
+		expect(setApplyDraftStatus).toHaveBeenCalledWith(DRAFT, 'submitted');
+		expect(drafts.get(DRAFT)?.status).toBe('submitted');
 	});
 
 	it('同意が無い本人申請は積まない', async () => {
@@ -508,6 +630,30 @@ describe('member.submit.step3', () => {
 		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.input).toMatchObject({ user: ACTOR, display_name: 'okazu' });
+	});
+
+	it('学年が導出と違うときは上書きの理由を項目に出す（目立たせる）', async () => {
+		const { ctx, drafts } = context();
+		drafts.set(DRAFT, seedFullDraft({ grade: 3, enrolledYear: 2026 }));
+		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		const grade = result.fields?.find((field) => field.label === '学年');
+		expect(grade?.value).toBe('学部3年（上書き。入学年度からは学部1年）');
+		expect(grade?.emphasis).toBe(true);
+	});
+
+	it('承認待ちの申請がある本人申請は積まない', async () => {
+		const { ctx, drafts } = context({ pending: [{ input: { user: ACTOR } }] });
+		drafts.set(DRAFT, seedFullDraft());
+		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
+		expect(replyText(result)).toContain('すでに承認待ちの申請がある');
+	});
+
+	it('ギルドに居ない（404）なら申請を積まない', async () => {
+		const { ctx, drafts } = context({ restStatus: 404 });
+		drafts.set(DRAFT, seedFullDraft());
+		const result = await memberSubmitStep3.run(ctx, { id: `${DRAFT}:s`, consent: 'はい' });
+		expect(replyText(result)).toContain('MCC サーバーに居ない');
 	});
 
 	it('同じ申請の二重送信は積まない', async () => {

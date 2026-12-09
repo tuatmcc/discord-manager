@@ -129,4 +129,13 @@ export const MIGRATIONS: Migration[] = [
 			'CREATE INDEX IF NOT EXISTS idx_apply_drafts_expiry ON apply_drafts(expires_at)',
 		],
 	},
+	{
+		version: 5,
+		statements: [
+			// 下書きの状態（送信済み・無効・キャンセル）を持たせて、二重送信や古いボタンに答えられるようにする。
+			"ALTER TABLE apply_drafts ADD COLUMN status TEXT NOT NULL DEFAULT 'open'",
+			// 承認待ちは表示用の項目を構造化して持つ（action id を見せないため）。
+			'ALTER TABLE pending_actions ADD COLUMN fields_json TEXT',
+		],
+	},
 ];

@@ -4,9 +4,10 @@ import '../actions';
 import { getAction } from '../actions/registry';
 import type { Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
-import type { PendingAction } from '../agent/types';
+import type { PendingAction, PendingField } from '../agent/types';
 import { ButtonStyle } from 'discord-api-types/v10';
-import { actionRow, container, plainText, text, textButton, truncate } from '../discord/components';
+import { container, plainText, text, textButton, truncate } from '../discord/components';
+import { detailView } from '../discord/views';
 import type { DiscordRest } from '../discord/rest';
 import { encodeComponentId, type ResolvedInteraction } from './resolve';
 
@@ -25,13 +26,27 @@ function notice(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))])] };
 }
 
-function pendingView(pending: PendingAction): Reply {
-	const body = ['**承認待ち**', pending.summary, `action: \`${pending.actionId}\``, `申請者: <@${pending.requestedBy}>`].join('\n');
-	const buttons = actionRow([
-		textButton(encodeComponentId('pending.approve', pending.id), '承認', ButtonStyle.Success),
-		textButton(encodeComponentId('pending.deny', pending.id), '却下', ButtonStyle.Danger),
-	]);
-	return { kind: 'reply', components: [container([text(truncate(body)), buttons])] };
+/** 承認待ちの表示項目。古い申請など項目が無いものは summary を1項目として出す。 */
+function pendingFields(pending: PendingAction): PendingField[] {
+	return pending.fields.length > 0 ? pending.fields : [{ label: '内容', value: pending.summary }];
+}
+
+function pendingView(args: { pending: PendingAction; canApprove: boolean; title?: string; footer?: string }): Reply {
+	const buttons = args.canApprove
+		? [
+				textButton(encodeComponentId('pending.approve', args.pending.id), '承認', ButtonStyle.Success),
+				textButton(encodeComponentId('pending.deny', args.pending.id), '却下', ButtonStyle.Danger),
+			]
+		: [];
+	return {
+		kind: 'reply',
+		components: detailView({
+			title: args.title ?? '承認待ち',
+			fields: pendingFields(args.pending),
+			footer: args.footer ?? (args.canApprove ? '承認すると実行する。内容を確認してから押してくれ。' : '管理者が承認するまで待ってくれ。'),
+			buttons,
+		}),
+	};
 }
 
 async function runActionById(
@@ -71,11 +86,12 @@ async function runActionById(
 			// 承認後に別の action を走らせたいことがある（入部申請 -> register.execute など）。
 			actionId: result.actionId ?? action.id,
 			input: result.input ?? rawInput,
+			fields: result.fields,
 			summary: result.summary,
 			requestedBy: args.actor.id,
 			ttlMs: PENDING_TTL_MS,
 		});
-		return pendingView(pending);
+		return pendingView({ pending, canApprove: args.actor.isAdmin });
 	}
 	return result;
 }
@@ -88,13 +104,13 @@ async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendi
 	if (pending.state !== 'open') return notice(`この申請はすでに \`${pending.state}\` になっている。`);
 	if (pending.expiresAt < Date.now()) {
 		await args.ledger.resolvePending(pendingId, 'expired', args.actor.id);
-		return notice('この申請は期限切れ。');
+		return pendingView({ pending, canApprove: false, title: '期限切れ', footer: 'この申請は期限切れ。もう一度申請からやり直してくれ。' });
 	}
 
 	if (verb === 'deny') {
 		await args.ledger.resolvePending(pendingId, 'denied', args.actor.id);
 		await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
-		return notice('却下した。');
+		return pendingView({ pending, canApprove: false, title: '却下した', footer: `却下: <@${args.actor.id}>` });
 	}
 
 	await args.ledger.resolvePending(pendingId, 'approved', args.actor.id);

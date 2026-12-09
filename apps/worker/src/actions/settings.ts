@@ -154,17 +154,24 @@ export const memberReset = defineAction({
 			return reply(`<@${input.user}> は台帳にも承認待ちにも下書きにも無い。`);
 		}
 
+		const fields = [
+			{ label: '対象', value: `<@${input.user}>` },
+			{
+				label: '台帳',
+				value: member ? `${member.displayName} / ${member.status} / ${member.grade === null ? '学年不明' : `${member.grade}年`}` : 'なし',
+			},
+			{ label: '個人情報', value: `${counts.profileFields} 項目` },
+			{ label: '年度履歴', value: `${counts.yearRecords} 件` },
+			{ label: '承認待ち', value: `${counts.pending} 件` },
+			{ label: '入部申請の下書き', value: `${counts.drafts} 件` },
+			{ label: '未処理のロールジョブ', value: `${counts.queuedRoles} 件` },
+		];
 		const summary = [
 			`**登録のリセット: <@${input.user}>**`,
-			member
-				? `台帳: ${member.displayName} / ${member.status} / ${member.grade === null ? '学年不明' : `${member.grade}年`}`
-				: '台帳: なし',
-			`個人情報: ${counts.profileFields} 項目 / 年度履歴: ${counts.yearRecords} 件`,
-			`承認待ち: ${counts.pending} 件 / 入部申請の下書き: ${counts.drafts} 件`,
-			`未処理のロールジョブ: ${counts.queuedRoles} 件`,
+			...fields.map((field) => `${field.label}: ${field.value}`),
 			'承認すると、これらを消して学年ロールも外す。元に戻せない。',
 		].join('\n');
-		return { kind: 'pending', actionId: 'member.reset.execute', input: { user: input.user }, summary };
+		return { kind: 'pending', actionId: 'member.reset.execute', input: { user: input.user }, summary, fields };
 	},
 });
 
