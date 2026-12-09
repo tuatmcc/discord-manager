@@ -194,7 +194,12 @@ function fakeLedger(): GuildAgentApi {
 }
 
 const testEnv = {} as Env;
-const testRest = {} as DiscordRest;
+/** Discord の応答を差し替えられる REST。reset のようにロールを読む action も通せるようにする。 */
+const testRest = {
+	getMember: async () => ({ roles: [] }),
+	removeMemberRole: async () => undefined,
+	addMemberRole: async () => undefined,
+} as unknown as DiscordRest;
 
 defineAction({
 	id: 'test.needsApproval',

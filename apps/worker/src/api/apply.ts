@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { csrfToken, readCookie, verifySession, type SessionPayload } from '../auth/session';
 import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS, INSURANCE_OPTIONS, profileFromForm } from '../apply/form';
 import { GRADE_OPTIONS } from '../agent/grade';
+import { DiscordRest } from '../discord/rest';
+import { logError } from '../errors';
 import { SESSION_COOKIE } from '../routes/auth';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction } from '../agent/types';
@@ -152,6 +154,7 @@ applyApi.post('/', async (c) => {
 	}
 
 	const ledger = c.get('ledger');
+	const rest = new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN });
 	const now = Date.now();
 	const existingPending = await ledger.listApplyPending(session.userId);
 	const { status, latest } = stateOf(existingPending, now);
@@ -160,7 +163,22 @@ applyApi.post('/', async (c) => {
 	const member = await ledger.getMember(session.userId);
 	// 部員は情報の更新申請として通す（入部のやり直しは /member reset）。
 	const updating = member?.status === 'active';
-	const displayName = (member?.displayName ?? session.name).slice(0, 100);
+
+	// 表示名は Discord から引く（ニックネーム → グローバル表示名 → ユーザー名）。
+	// 引けないときにセッションの名前で黙って埋めない。
+	let discordMember: { nick?: string | null; user: { global_name?: string | null; username: string } };
+	try {
+		discordMember = await rest.getMember(c.env.DISCORD_GUILD_ID, session.userId);
+	} catch (error) {
+		const status = (error as { status?: number }).status;
+
+		if (status === 404) return c.json({ error: 'not in guild' }, 403);
+		logError('apply: failed to resolve display name', error, { discordId: session.userId });
+		return c.json({ error: 'discord lookup failed' }, 502);
+	}
+	const resolved = (discordMember.nick ?? discordMember.user.global_name ?? discordMember.user.username).trim();
+	if (resolved === '') return c.json({ error: 'display name is empty' }, 502);
+	const displayName = resolved.slice(0, 100);
 
 	const request = buildApplyPending({
 		user: session.userId,

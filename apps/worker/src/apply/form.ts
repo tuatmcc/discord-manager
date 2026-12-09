@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GRADE_OPTIONS, gradeLabel, normalizeGrade } from '../agent/grade';
+import { assertKnownGrade, GRADE_OPTIONS, gradeLabel } from '../agent/grade';
 import { REGISTER_EXECUTE_ACTION_ID } from '../agent/apply';
 import type { PendingField } from '../agent/types';
 
@@ -116,7 +116,11 @@ export function profileFromForm(form: ApplyForm): Record<string, string> {
 export function profileKeys(profile: Record<string, string>): string[] {
 	return Object.keys(profile)
 		.sort((a, b) => PROFILE_ORDER.indexOf(a as (typeof PROFILE_ORDER)[number]) - PROFILE_ORDER.indexOf(b as (typeof PROFILE_ORDER)[number]))
-		.map((key) => PROFILE_LABELS[key] ?? key);
+		.map((key) => {
+			const label = PROFILE_LABELS[key];
+			if (label === undefined) throw new Error(`個人情報の項目 ${key} の表示名が無い`);
+			return label;
+		});
 }
 
 export const DISPLAY_NAME_MAX = 100;
@@ -140,7 +144,7 @@ export function buildApplyPending(params: {
 	fields: PendingField[];
 } {
 	const { profile } = params;
-	const grade = normalizeGrade(params.grade);
+	const grade = assertKnownGrade(params.grade);
 	const kind = params.updating ? '部員情報の更新申請' : '入部申請';
 	const keys = profileKeys(profile);
 	const gradeText = gradeLabel(grade);

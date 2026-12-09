@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
-import { MessageFlags } from 'discord-api-types/v10';
 import type { APIInteractionGuildMember, APIUser } from 'discord-api-types/v10';
 import { DiscordRest } from '../discord/rest';
 import { PONG, deferredResponseFor, isPing, isSupportedInteraction, readInteraction, type SupportedInteraction } from '../discord/protocol';
-import { container, plainText, text, v2Message, type Component } from '../discord/components';
+import { container, text, v2Message, type Component } from '../discord/components';
 import { getGuildAgent } from '../agent/client';
+import { describeError, logError } from '../errors';
 import { verifyDiscordSignature } from '../discord/verify';
 import { dispatch } from '../interactions/dispatch';
 import { InteractionResolutionError, resolveInteraction } from '../interactions/resolve';
@@ -35,8 +35,7 @@ function toActor(interaction: SupportedInteraction): Actor {
 }
 
 function errorComponents(error: unknown): Component[] {
-	const message = error instanceof Error ? error.message : String(error);
-	return [container([text(`処理に失敗した。\n\`${message}\``)])];
+	return [container([text(`処理に失敗した。\n\`${describeError(error)}\``)])];
 }
 
 async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
@@ -65,7 +64,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 		components = reply.kind === 'reply' ? reply.components : [container([text('モーダルはこの経路では開けない。')])];
 		stage('action-ok', { actionId });
 	} catch (error) {
-		console.error('interaction failed', { interactionId: interaction.id, error: String(error) });
+		logError('interaction failed', error, { interactionId: interaction.id, actionId });
 		components = errorComponents(error);
 	}
 
@@ -76,13 +75,9 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral }));
 		stage('edit-ok');
 	} catch (error) {
-		console.error('edit with components v2 failed', { interactionId: interaction.id, error: String(error) });
-		// Components v2 が拒否される状況でも、素のテキストで応答だけは返す
-		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, {
-			content: plainText(components) || '処理に失敗した。',
-			...(ephemeral ? { flags: MessageFlags.Ephemeral } : {}),
-		});
-		stage('edit-ok-plain');
+		// ここで失敗したら Discord 側に返せる手段がもう無い（defer 済みで応答は編集しかない）。
+		// 別の形で送り直さず、ログに残して終わる。
+		logError('interaction edit failed (no response possible)', error, { interactionId: interaction.id, actionId });
 	}
 }
 

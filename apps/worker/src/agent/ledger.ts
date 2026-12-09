@@ -302,11 +302,14 @@ function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 	return rows
 		.filter((row) => {
 			if (row.requested_by === discordId) return true;
+			let parsed: { user?: unknown };
 			try {
-				return (JSON.parse(row.input_json) as { user?: unknown }).user === discordId;
-			} catch {
-				return false;
+				parsed = JSON.parse(row.input_json) as { user?: unknown };
+			} catch (error) {
+				// 壊れた input_json を「対象外」で隠さない（消し残しにつながる）。
+				throw new Error(`承認待ち ${row.id} の入力を読めない: ${error instanceof Error ? error.message : String(error)}`);
 			}
+			return parsed.user === discordId;
 		})
 		.map((row) => row.id);
 }

@@ -31,6 +31,14 @@ describe('DiscordRest', () => {
 		expect(call).toBe(2);
 	});
 
+	it('429 の retry_after が読めないときは既定値で続けない', async () => {
+		const fetcher = (() => Promise.resolve(new Response('not json', { status: 429 }))) as unknown as typeof fetch;
+		const sleep = vi.fn(async () => {});
+		const rest = new DiscordRest({ token: 't', fetcher, sleep });
+		await expect(rest.getMember('1', '2')).rejects.toThrow(/retry_after/);
+		expect(sleep).not.toHaveBeenCalled();
+	});
+
 	it('エラー応答は DiscordApiError にする', async () => {
 		const fetcher = (() => Promise.resolve(new Response('missing access', { status: 403 }))) as unknown as typeof fetch;
 		const rest = new DiscordRest({ token: 't', fetcher });

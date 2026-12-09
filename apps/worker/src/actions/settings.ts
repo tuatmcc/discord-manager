@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
+import { logError } from '../errors';
 import { actionRow, container, separator, text, textButton, truncate } from '../discord/components';
 import type { Reply } from './types';
 import { ButtonStyle } from 'discord-api-types/v10';
-import { gradeLabel, normalizeGrade } from '../agent/grade';
+import { assertKnownGrade, gradeLabel } from '../agent/grade';
 
 /**
  * 学年 -> ロールの対応づけ。
@@ -189,8 +190,11 @@ export const memberResetExecute = defineAction({
 			const known = new Set(Object.values(settings.gradeRoleIds));
 			gradeRoleIds = discordMember.roles.filter((roleId) => known.has(roleId));
 		} catch (error) {
+			// 404（もうサーバーに居ない）は外すロールも無いので続けてよい。
+			// それ以外はロールを読めていないので、消さずに失敗として返す。
 			if ((error as { status?: number }).status !== 404) {
-				console.error('reset: failed to read guild member', { discordId: input.user, error: String(error) });
+				logError('reset: failed to read guild member', error, { discordId: input.user });
+				return reply('Discord からロールを読めなかったので、リセットは実行していない。時間をおいてもう一度試してくれ。');
 			}
 		}
 
@@ -198,11 +202,13 @@ export const memberResetExecute = defineAction({
 
 		// ロールの付け外しは reset の後（reset は未処理のロールジョブも消すため）。
 		let roleJobs = 0;
+		let roleFailure: string | null = null;
 		if (gradeRoleIds.length > 0) {
 			try {
 				roleJobs = (await ctx.ledger.queueRoleRemovals(input.user, gradeRoleIds)).queued;
 			} catch (error) {
-				console.error('reset: failed to queue grade role removals', { discordId: input.user, error: String(error) });
+				logError('reset: failed to queue grade role removals', error, { discordId: input.user });
+				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外すキューに積めなかった。\`/member sync_roles\` で外してくれ。`;
 			}
 		}
 
@@ -214,9 +220,10 @@ export const memberResetExecute = defineAction({
 				`個人情報: ${counts.profileFields} 項目 / 年度履歴: ${counts.yearRecords} 件`,
 				`承認待ち: ${counts.pending} 件`,
 				`未処理のロールジョブ: ${counts.queuedRoles} 件`,
-				roleJobs > 0
-					? `学年ロール: ${roleJobs} 件を外すキューに積んだ（\`/member sync_roles\` で確認できる）。`
-					: '学年ロール: 外すものは無い。',
+				roleFailure ??
+					(roleJobs > 0
+						? `学年ロール: ${roleJobs} 件を外すキューに積んだ（\`/member sync_roles\` で確認できる）。`
+						: '学年ロール: 外すものは無い。'),
 				'もう一度 `/member apply` から登録を試せる。',
 			].join('\n'),
 		);
@@ -233,15 +240,17 @@ export const memberGrade = defineAction({
 	}),
 	async run(ctx, input) {
 		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。
-		const grade = input.grade === undefined ? undefined : normalizeGrade(input.grade);
+		const grade = input.grade === undefined ? undefined : assertKnownGrade(input.grade);
 		const member = await ctx.ledger.setMemberGrade(input.user, grade ?? null);
 		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
 
 		let queued = 0;
+		let syncFailure = false;
 		try {
 			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
 		} catch (error) {
-			console.error('role sync failed after grade change', { discordId: input.user, error: String(error) });
+			logError('role sync failed after grade change', error, { discordId: input.user });
+			syncFailure = true;
 		}
 		await ctx.ledger.recordAudit({
 			actorId: ctx.actor.id,
@@ -254,7 +263,11 @@ export const memberGrade = defineAction({
 			[
 				`<@${input.user}> の${gradeLine}`,
 				`現在: ${member.grade === null ? '学年不明' : gradeLabel(member.grade)}`,
-				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
+				syncFailure
+					? '学年ロール: 同期に失敗した（`/member sync_roles` でやり直せる）。'
+					: queued > 0
+						? `学年ロール: ${queued} 件をキューに積んだ。`
+						: '',
 			]
 				.filter(Boolean)
 				.join('\n'),

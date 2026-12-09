@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fiscalYearOf, gradeLabel, GRADE_OPTIONS, normalizeGrade, OB_OG_GRADE } from './grade';
+import { assertKnownGrade, fiscalYearOf, gradeLabel, GRADE_OPTIONS, isKnownGrade, OB_OG_GRADE } from './grade';
 
 const jst = (iso: string) => new Date(iso);
 
@@ -36,17 +36,28 @@ describe('学年の表記', () => {
 		expect(gradeLabel(1)).toBe('学部1年');
 		expect(gradeLabel(6)).toBe('修士2年');
 		expect(gradeLabel(10)).toBe('OB・OG');
-		expect(gradeLabel(8)).toBe('8年');
+	});
+
+	it('使わない番号（7〜9 など）はラベルを作らずに失敗する', () => {
+		for (const grade of [0, 7, 8, 9, 11]) {
+			expect(() => gradeLabel(grade)).toThrow(/使わない/);
+		}
 	});
 });
 
-describe('normalizeGrade', () => {
-	it('旧・博士後期課程の 7〜9 は OB/OG に寄せる', () => {
-		expect(OB_OG_GRADE).toBe(10);
-		for (const grade of [7, 8, 9]) expect(normalizeGrade(grade)).toBe(10);
+describe('学年の検証', () => {
+	it('学部1〜4・修士1〜2・OB/OG だけ通す', () => {
+		for (const grade of [1, 2, 3, 4, 5, 6, 10]) {
+			expect(isKnownGrade(grade)).toBe(true);
+			expect(assertKnownGrade(grade)).toBe(grade);
+		}
 	});
 
-	it('学部・修士・OB/OG はそのまま', () => {
-		for (const grade of [1, 2, 3, 4, 5, 6, 10]) expect(normalizeGrade(grade)).toBe(grade);
+	it('旧・博士後期課程の 7〜9 は OB/OG に寄せず、エラーにする', () => {
+		expect(OB_OG_GRADE).toBe(10);
+		for (const grade of [7, 8, 9]) {
+			expect(isKnownGrade(grade)).toBe(false);
+			expect(() => assertKnownGrade(grade)).toThrow(/使わない/);
+		}
 	});
 });
