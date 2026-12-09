@@ -6,7 +6,6 @@ import {
 	container,
 	modal,
 	modalLabel,
-	modalRow,
 	modalStringSelect,
 	modalTextInput,
 	separator,
@@ -81,29 +80,38 @@ const GRADE_OPTIONS = Array.from({ length: 10 }, (_, index) => {
 	return { label: `${grade}年`, value: String(grade) };
 });
 
+/** 入学年度の選択肢に出す年数（今年の前）。Discord の選択肢上限25に余裕を持たせる。 */
+const ENROLLED_YEAR_BACK = 10;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
+ * 入学年度の選択肢。今年と来年（1月の申請は翌年入学になる）から過去10年まで。
+ * 値は西暦の文字列で、送信時は今までどおり数値に変換して保存する。
+ */
+export function enrolledYearOptions(now: Date = new Date()): { label: string; value: string }[] {
+	const jstYear = new Date(now.getTime() + JST_OFFSET_MS).getUTCFullYear();
+	const years: number[] = [];
+	for (let year = jstYear + 1; year >= jstYear - ENROLLED_YEAR_BACK; year -= 1) years.push(year);
+	return years.map((year) => ({ label: `${year}年`, value: String(year) }));
+}
+
 /** 本人の入部申請。表示名は Discord から取るので、個人情報の同意だけモーダルで取る。 */
 export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
 	return modal(encodeApplyModalCustomId(state), '入部申請', [
-		modalRow(
-			modalTextInput({
+		modalLabel(
+			'入学年度',
+			modalStringSelect({
 				customId: 'enrolled_year',
-				label: '入学年度（西暦4桁）',
+				options: enrolledYearOptions(),
+				placeholder: '西暦を選ぶ',
 				required: true,
-				placeholder: '2026',
-				minLength: 4,
-				maxLength: 4,
 			}),
 		),
-		modalRow(modalTextInput({ customId: 'full_name', label: '本名（任意・個人情報）', maxLength: 100 })),
-		modalRow(modalTextInput({ customId: 'student_id', label: '学籍番号（任意・個人情報）', maxLength: 50 })),
-		modalRow(
-			modalTextInput({
-				customId: 'consent',
-				label: '個人情報の取り扱いに同意する（はい/いいえ）',
-				required: true,
-				placeholder: 'はい',
-				maxLength: 10,
-			}),
+		modalLabel('本名（任意・個人情報）', modalTextInput({ customId: 'full_name', maxLength: 100 })),
+		modalLabel('学籍番号（任意・個人情報）', modalTextInput({ customId: 'student_id', maxLength: 50 })),
+		modalLabel(
+			'個人情報の取り扱いに同意する（はい/いいえ）',
+			modalTextInput({ customId: 'consent', required: true, placeholder: 'はい', maxLength: 10 }),
 		),
 	]);
 }
@@ -111,7 +119,14 @@ export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
 /** 管理者による代理申請。register 側のモーダル（学年の上書きつき）を引き継ぐ。 */
 export function proxyApplyModal(state: ApplyModalState): ReturnType<typeof modal> {
 	return modal(encodeApplyModalCustomId(state), '部員を登録', [
-		modalLabel('入学年度（西暦4桁・任意）', modalTextInput({ customId: 'enrolled_year', placeholder: '2026', minLength: 4, maxLength: 4 })),
+		modalLabel(
+			'入学年度（任意）',
+			modalStringSelect({
+				customId: 'enrolled_year',
+				options: enrolledYearOptions(),
+				placeholder: '未指定（学年は導出できない）',
+			}),
+		),
 		modalLabel(
 			'学年（任意・上書き）',
 			modalStringSelect({

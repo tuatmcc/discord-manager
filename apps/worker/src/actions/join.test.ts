@@ -7,7 +7,15 @@ import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
 import { REGISTER_EXECUTE_ACTION_ID } from './member';
-import { APPLY_MODAL_TTL_MS, applyModal, memberApply, memberSubmit, parseApplyModalState, type ApplyModalState } from './join';
+import {
+	APPLY_MODAL_TTL_MS,
+	applyModal,
+	enrolledYearOptions,
+	memberApply,
+	memberSubmit,
+	parseApplyModalState,
+	type ApplyModalState,
+} from './join';
 
 const ACTOR = '111111111111111111';
 const TARGET = '222222222222222222';
@@ -118,6 +126,12 @@ describe('applyModal', () => {
 		expect(parseApplyModalState(payload(value))).toEqual(value);
 		expect(customIds(result)).toEqual(['enrolled_year', 'full_name', 'student_id', 'consent']);
 		expect(stringSelect(result, 'grade')).toBeUndefined();
+
+		// 入学年度はテキストではなく選択式（今年と来年 + 過去10年）
+		const year = stringSelect(result, 'enrolled_year');
+		expect(year?.required).toBe(true);
+		expect(year?.options).toHaveLength(12);
+		expect(year?.options.every((option) => /^\d{4}$/.test(option.value))).toBe(true);
 	});
 
 	it('管理者の代理申請は学年 Select つきで、表示名はフォームで聞かない', () => {
@@ -128,9 +142,36 @@ describe('applyModal', () => {
 		expect(parseApplyModalState(payload(value))).toEqual(value);
 		expect(customIds(result)).toEqual(['enrolled_year', 'grade', 'full_name', 'student_id']);
 
+		// 入学年度も学年も選択式。どちらも任意。
+		const year = stringSelect(result, 'enrolled_year');
+		expect(year?.required).toBe(false);
+		expect(year?.options).toHaveLength(12);
+
 		const grade = stringSelect(result, 'grade');
 		expect(grade?.options).toHaveLength(10);
 		expect(grade?.options.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+	});
+
+	it('入学年度の選択肢は JST の今年と来年から過去10年まで', () => {
+		const options = enrolledYearOptions(new Date('2026-12-09T00:00:00Z'));
+		expect(options.map((option) => option.value)).toEqual([
+			'2027',
+			'2026',
+			'2025',
+			'2024',
+			'2023',
+			'2022',
+			'2021',
+			'2020',
+			'2019',
+			'2018',
+			'2017',
+			'2016',
+		]);
+		expect(options[0]).toEqual({ label: '2027年', value: '2027' });
+
+		// UTC で年をまたいでも JST の年で並べる
+		expect(enrolledYearOptions(new Date('2026-12-31T16:00:00Z'))[1]?.value).toBe('2027');
 	});
 
 	it('壊れた custom_id は拒否する', () => {
@@ -191,6 +232,17 @@ describe('member.submit', () => {
 		expect(parsed.full_name).toBeUndefined();
 		expect(parsed.student_id).toBeUndefined();
 		expect(parsed.consent).toBe('はい');
+	});
+
+	it('選択式の入学年度・学年は文字列で届き、保存は今までどおり数値', () => {
+		const parsed = memberSubmit.input.parse({
+			id: payload(state({ mode: 'proxy', user: TARGET })),
+			enrolled_year: '2025',
+			grade: '3',
+			consent: 'はい',
+		});
+		expect(parsed.enrolled_year).toBe(2025);
+		expect(parsed.grade).toBe(3);
 	});
 
 	it('本人の申請は承認待ちを積み、表示名は Discord のニックネームから取る', async () => {
