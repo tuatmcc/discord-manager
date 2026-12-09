@@ -116,7 +116,9 @@ function fakeLedger(): GuildAgentApi {
 		async resetStats() {
 			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };
 		},
-		async resetMember() {
+		async resetMember(id: string) {
+			members.delete(id);
+			profiles.delete(id);
 			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };
 		},
 		async queueRoleRemovals() {
@@ -308,7 +310,7 @@ describe('dispatch', () => {
 		expect(pending[0]?.summary).toBe('okazu を処理する');
 	});
 
-	it('承認待ちは Section で項目を並べ、action の内部名を出さない', async () => {
+	it('承認待ちは項目を並べ、action の内部名を出さない', async () => {
 		const ledger = fakeLedger();
 		const reply = await dispatch({
 			env: testEnv,
@@ -329,8 +331,9 @@ describe('dispatch', () => {
 		};
 		walk(reply.components as unknown as AnyComponent[]);
 
-		expect(types.has(9)).toBe(true); // Section
 		expect(types.has(14)).toBe(true); // Separator
+		// Section は accessory が必須なので使わない（無しだと Discord が 400 にする）
+		expect(types.has(9)).toBe(false);
 		expect(types.has(2)).toBe(true); // Button
 		const body = plainText(reply.components);
 		expect(body).toContain('申請者');
@@ -351,6 +354,65 @@ describe('dispatch', () => {
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(JSON.stringify(reply.components)).not.toContain('pending.approve');
 		expect(plainText(reply.components)).toContain('管理者が承認するまで待ってくれ');
+	});
+
+	it('reset の確認は Container の中に承認・却下ボタンを出す', async () => {
+		const ledger = fakeLedger();
+		// 対象が台帳に居る状態を作る（居ないと「消すものが無い」で終わる）
+		await ledger.upsertMember({ discordId: '111111111111111111', displayName: 'OKAZU', status: 'active', grade: 3 });
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'member.reset', input: { user: '111111111111111111' } },
+			ledger,
+			rest: testRest,
+		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
+
+		type Node = { type: number; components?: Node[]; label?: string; custom_id?: string };
+		const container = reply.components[0] as Node;
+		expect(container?.type).toBe(17);
+		const rows = (container.components ?? []).filter((child) => child.type === 1);
+		expect(rows).toHaveLength(1);
+		const buttons = rows[0]?.components ?? [];
+		expect(buttons.map((button) => button.label)).toEqual(['承認', '却下']);
+		expect(buttons[0]?.custom_id?.startsWith('act:pending.approve:pa_')).toBe(true);
+		// Section は accessory 無しで出さない（Discord が 400 にする）
+		expect((container.components ?? []).every((child) => child.type !== 9)).toBe(true);
+	});
+
+	it('reset の確認で承認を押すと member.reset.execute が走る', async () => {
+		const ledger = fakeLedger();
+		await ledger.upsertMember({ discordId: '111111111111111111', displayName: 'OKAZU', status: 'active', grade: 3 });
+
+		// 1) 確認（pending を作る）
+		const confirm = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'member.reset', input: { user: '111111111111111111' } },
+			ledger,
+			rest: testRest,
+		});
+		if (confirm.kind !== 'reply') throw new Error('reply を期待した');
+		const pending = (await ledger.listPending('open'))[0];
+		expect(pending?.actionId).toBe('member.reset.execute');
+		if (!pending) throw new Error('pending を期待した');
+
+		// 2) 承認（pending の action を実行する）
+		const approved = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'pending', verb: 'approve', pendingId: pending.id },
+			ledger,
+			rest: testRest,
+		});
+		if (approved.kind !== 'reply') throw new Error('reply を期待した');
+		expect(firstText(approved.components)).toContain('登録を消した');
+		expect(await ledger.getMember('111111111111111111')).toBeNull();
+		expect((await ledger.getPending(pending.id))?.state).toBe('approved');
 	});
 
 	it('承認すると元の action が approval つきで再実行される', async () => {
