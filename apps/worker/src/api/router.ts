@@ -11,13 +11,52 @@ import { maskProfile } from '../agent/privacy';
  *
  * 個人情報はここでは返さない（`/members/:id` はマスク済みの値だけ）。
  */
-export const api = new Hono<{ Variables: { ledger: GuildAgentApi } }>()
+const ROLE_ID_PATTERN = /^\d{17,20}$/;
+
+function parseGrade(value: string): number | null {
+	return /^(?:[1-9]|10)$/.test(value) ? Number(value) : null;
+}
+
+export const api = new Hono<{ Variables: { ledger: GuildAgentApi; actor: { id: string } } }>()
 	.get('/summary', async (c) => {
 		const [counts, pending] = await Promise.all([c.get('ledger').countByGrade(), c.get('ledger').listPending('open')]);
 		return c.json({ counts, pending: pending.length });
 	})
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
+	})
+	.put('/settings/grade-roles/:grade', async (c) => {
+		const grade = parseGrade(c.req.param('grade'));
+		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);
+
+		const body = await c.req.json().catch(() => null);
+		const roleId = body !== null && typeof body === 'object' ? (body as { roleId?: unknown }).roleId : undefined;
+		if (typeof roleId !== 'string' || !ROLE_ID_PATTERN.test(roleId)) {
+			return c.json({ error: 'roleId must be a 17-20 digit string' }, 400);
+		}
+
+		const ledger = c.get('ledger');
+		const settings = await ledger.setGradeRole(grade, roleId);
+		await ledger.recordAudit({
+			actorId: c.get('actor').id,
+			action: 'member.roles.set',
+			target: String(grade),
+			detail: { roleId },
+		});
+		return c.json({ settings });
+	})
+	.delete('/settings/grade-roles/:grade', async (c) => {
+		const grade = parseGrade(c.req.param('grade'));
+		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);
+
+		const ledger = c.get('ledger');
+		const settings = await ledger.clearGradeRole(grade);
+		await ledger.recordAudit({
+			actorId: c.get('actor').id,
+			action: 'member.roles.clear',
+			target: String(grade),
+		});
+		return c.json({ settings });
 	})
 	.get('/pending', async (c) => {
 		// 承認 UI（dashboard）。個人情報は summary に入れない方針なので、そのまま返す。
@@ -36,6 +75,20 @@ export const api = new Hono<{ Variables: { ledger: GuildAgentApi } }>()
 		}
 		const members = await c.get('ledger').listMembers({ status, grade });
 		return c.json({ members });
+	})
+	.post('/members/:discordId/sync-roles', async (c) => {
+		const ledger = c.get('ledger');
+		const result = await ledger.syncMemberRoles(c.req.param('discordId'));
+		return c.json({ queued: result.queued, status: await ledger.roleQueueStatus() });
+	})
+	.post('/sync-roles', async (c) => {
+		const ledger = c.get('ledger');
+		const members = await ledger.listMembers({ status: 'active' });
+		let queued = 0;
+		for (const member of members) {
+			queued += (await ledger.syncMemberRoles(member.discordId)).queued;
+		}
+		return c.json({ queued, status: await ledger.roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('ledger').getMemberDetail(c.req.param('discordId'));

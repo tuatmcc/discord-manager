@@ -203,3 +203,157 @@ describe('app', () => {
 		});
 	});
 });
+
+describe('設定・ロール同期 API', () => {
+	const roleId = '123456789012345678';
+	const settings = { fiscalStartMonth: 4, maxGrade: 10, gradeRoleIds: { 2: roleId } };
+	const queue = { queued: 3, done: 1, failed: 0 };
+
+	function tokenEnv(members: { discordId: string }[] = []) {
+		const setGradeRole = vi.fn(async () => settings);
+		const clearGradeRole = vi.fn(async () => settings);
+		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
+		const roleQueueStatus = vi.fn(async () => queue);
+		const listMembers = vi.fn(async () => members);
+		const recordAudit = vi.fn(async () => {});
+		const env = {
+			DASHBOARD_TOKEN: 'secret',
+			DISCORD_GUILD_ID: 'g',
+			GUILD_AGENT: {
+				idFromName: (name: string) => name,
+				get: () => ({ setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listMembers, recordAudit }),
+			},
+		} as unknown as Env;
+		return { env, setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listMembers, recordAudit };
+	}
+
+	function tokenRequest(path: string, init: RequestInit = {}) {
+		const headers = new Headers(init.headers);
+		headers.set('authorization', 'Bearer secret');
+		return app.request(path, { ...init, headers }, tokenEnv().env, executionCtx);
+	}
+
+	it('未認証は新しい書き込みエンドポイントでも 401', async () => {
+		const requests = [
+			{ path: '/api/settings/grade-roles/2', method: 'PUT', body: JSON.stringify({ roleId }) },
+			{ path: '/api/settings/grade-roles/2', method: 'DELETE' },
+			{ path: `/api/members/${roleId}/sync-roles`, method: 'POST' },
+			{ path: '/api/sync-roles', method: 'POST' },
+		];
+		for (const request of requests) {
+			const response = await app.request(
+				request.path,
+				{
+					method: request.method,
+					body: request.body,
+					headers: request.body ? { 'content-type': 'application/json' } : undefined,
+				},
+				{} as Env,
+				executionCtx,
+			);
+			expect(response.status).toBe(401);
+		}
+	});
+
+	it('学年とロール ID が不正なら 400', async () => {
+		const invalidGrades = ['0', '11', '2.5', 'abc', '1e1', '0x1'];
+		for (const grade of invalidGrades) {
+			const response = await tokenRequest(`/api/settings/grade-roles/${grade}`, {
+				method: 'PUT',
+				body: JSON.stringify({ roleId }),
+				headers: { 'content-type': 'application/json' },
+			});
+			expect(response.status).toBe(400);
+		}
+
+		const invalidRoleIds = ['', '123', '123456789012345678901', '12345678901234567x'];
+		for (const invalidRoleId of invalidRoleIds) {
+			const response = await tokenRequest('/api/settings/grade-roles/2', {
+				method: 'PUT',
+				body: JSON.stringify({ roleId: invalidRoleId }),
+				headers: { 'content-type': 'application/json' },
+			});
+			expect(response.status).toBe(400);
+		}
+
+		const missingBody = await tokenRequest('/api/settings/grade-roles/2', {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+		});
+		expect(missingBody.status).toBe(400);
+
+		const invalidDelete = await tokenRequest('/api/settings/grade-roles/11', { method: 'DELETE' });
+		expect(invalidDelete.status).toBe(400);
+	});
+
+	it('PUT /api/settings/grade-roles/:grade は設定を更新して監査ログを残す', async () => {
+		const { env, setGradeRole, recordAudit } = tokenEnv();
+		const response = await app.request(
+			'/api/settings/grade-roles/2',
+			{
+				method: 'PUT',
+				headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+				body: JSON.stringify({ roleId }),
+			},
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ settings });
+		expect(setGradeRole).toHaveBeenCalledWith(2, roleId);
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'token',
+			action: 'member.roles.set',
+			target: '2',
+			detail: { roleId },
+		});
+	});
+
+	it('DELETE /api/settings/grade-roles/:grade は対応を消す', async () => {
+		const { env, clearGradeRole, recordAudit } = tokenEnv();
+		const response = await app.request(
+			'/api/settings/grade-roles/2',
+			{ method: 'DELETE', headers: { authorization: 'Bearer secret' } },
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ settings });
+		expect(clearGradeRole).toHaveBeenCalledWith(2);
+		expect(recordAudit).toHaveBeenCalledWith({ actorId: 'token', action: 'member.roles.clear', target: '2' });
+	});
+
+	it('POST /api/members/:discordId/sync-roles は1人分を積んで状態を返す', async () => {
+		const { env, syncMemberRoles, roleQueueStatus } = tokenEnv();
+		const response = await app.request(
+			`/api/members/${roleId}/sync-roles`,
+			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ queued: 1, status: queue });
+		expect(syncMemberRoles).toHaveBeenCalledWith(roleId);
+		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
+	});
+
+	it('POST /api/sync-roles は在籍メンバー全員分を積んで合計を返す', async () => {
+		const { env, syncMemberRoles, roleQueueStatus, listMembers } = tokenEnv([
+			{ discordId: '111111111111111111' },
+			{ discordId: '222222222222222222' },
+		]);
+		const response = await app.request(
+			'/api/sync-roles',
+			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ queued: 2, status: queue });
+		expect(listMembers).toHaveBeenCalledWith({ status: 'active' });
+		expect(syncMemberRoles).toHaveBeenCalledTimes(2);
+		expect(syncMemberRoles).toHaveBeenNthCalledWith(1, '111111111111111111');
+		expect(syncMemberRoles).toHaveBeenNthCalledWith(2, '222222222222222222');
+		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
+	});
+});
