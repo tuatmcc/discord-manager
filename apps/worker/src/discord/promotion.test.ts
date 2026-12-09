@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ButtonStyle, ComponentType } from 'discord-api-types/v10';
+import { ComponentType } from 'discord-api-types/v10';
 import type { PromotionCampaign, PromotionTarget } from '../agent/types';
 import { plainText } from './components';
 import { promotionDmComponents, promotionDmMessage } from './promotion';
@@ -45,16 +45,16 @@ function rows(components: unknown[]): AnyComponent[] {
 }
 
 describe('進級確認の DM', () => {
-	it('学部1〜3 は来年度を提示して 合ってる / 違う / 退部する', () => {
+	it('学部1〜3 は来年度を提示して 合ってる / 違う', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(2));
-		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う', '退部する']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う']);
 		const body = plainText(view);
 		expect(body).toContain('MCC 進級の確認（2026年度）');
 		expect(body).toContain('来年度は 学部3年 になります。合ってますか？');
 		expect(body).toContain('回答期限: 2026-04-14 23:59（JST）');
 	});
 
-	it('学部4 は 卒業 / 留年してもう1年 / 違う の3つ（退部は出さない）', () => {
+	it('学部4 は 卒業 / 留年してもう1年 / 違う の3つ', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(4));
 		expect(buttons(view).map((button) => button.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
 		expect(rows(view)).toHaveLength(1);
@@ -78,9 +78,11 @@ describe('進級確認の DM', () => {
 		]);
 	});
 
-	it('学部1〜3 は 退部する が danger で出る', () => {
-		const found = buttons(promotionDmComponents(CAMPAIGN, target(2)));
-		expect(found.find((button) => button.label === '退部する')?.style).toBe(ButtonStyle.Danger);
+	it('どの学年にも 退部する は出さない', () => {
+		for (const grade of [1, 3, 4, 5, 6]) {
+			const found = buttons(promotionDmComponents(CAMPAIGN, target(grade)));
+			expect(found.some((button) => button.label === '退部する')).toBe(false);
+		}
 	});
 
 	it('リマインドは本文に未回答であることを添える', () => {

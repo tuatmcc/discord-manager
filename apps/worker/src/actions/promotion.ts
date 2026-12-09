@@ -11,7 +11,7 @@ import type { Reply } from './types';
  * 4月の進級確認の回答。
  *
  * DM では来年度の学年をこちらで計算して提示し、正しいかを確認する。
- * 「合ってる」「留年」「卒業」「退部」はその場で反映し、
+ * 「合ってる」「留年」「卒業」はその場で反映し、
  * 「違う」はモーダルで学年（＋理由）を受け、想定内なら反映・想定外や自由記述は管理者の承認待ちに積む。
  */
 
@@ -33,9 +33,9 @@ const REASON_MESSAGES = {
 
 export const promotionAnswer = defineAction({
 	id: 'promotion.answer',
-	description: '進級確認に回答する（合ってる・留年・卒業・退部）',
+	description: '進級確認に回答する（合ってる・留年・卒業）',
 	permission: 'member',
-	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate|leave)$/, '回答の形式が不正') }),
+	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate)$/, '回答の形式が不正') }),
 	async run(ctx, input) {
 		const [yearRaw, choice] = input.id.split(':') as [string, PromotionChoice];
 		const fiscalYear = Number(yearRaw);
@@ -56,10 +56,7 @@ export const promotionAnswer = defineAction({
 			detail: { fiscalYear, choice, gradeFrom: result.gradeFrom },
 		});
 
-		const head =
-			result.status === 'left'
-				? `**退部**として受け付けた（${fiscalYear}年度）。また戻ってきたら \`/member apply\` で。`
-				: `**${fiscalYear}年度: ${gradeLabel(result.gradeTo)}** として受け付けた。`;
+		const head = `**${fiscalYear}年度: ${gradeLabel(result.gradeTo)}** として受け付けた。`;
 		const reason =
 			result.note === '卒業'
 				? '卒業おめでとう。OB・OG として台帳に残す。'
@@ -68,11 +65,7 @@ export const promotionAnswer = defineAction({
 					: result.note === '留年'
 						? '留年で受け付けた。'
 						: '';
-		return reply(
-			[head, reason, result.status === 'left' ? '学年ロールを外す。' : '', queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '']
-				.filter(Boolean)
-				.join('\n'),
-		);
+		return reply([head, reason, queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : ''].filter(Boolean).join('\n'));
 	},
 });
 
