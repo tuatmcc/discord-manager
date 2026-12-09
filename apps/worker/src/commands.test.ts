@@ -62,14 +62,19 @@ describe('commands.json と操作層の対応', () => {
 		}
 	});
 
-	it('member.register はモーダルで聞く項目をコマンド引数に持たない', () => {
+	it('member.apply は管理者用の user だけをコマンド引数に持つ', () => {
 		const member = commands.find((command) => command.name === 'member');
-		const register = member?.options?.find((option) => option.name === 'register');
-		const names = new Set((register?.options ?? []).map((option) => option.name));
+		const apply = member?.options?.find((option) => option.name === 'apply');
+		const names = new Set((apply?.options ?? []).map((option) => option.name));
 		expect(names.has('user')).toBe(true);
-		expect(names.has('activate')).toBe(true);
 		// 表示名・入学年度・学年・個人情報はモーダル側で受ける
-		expect(shapeKeys(getAction('member.register')?.input).sort()).toEqual(['activate', 'user']);
+		expect(shapeKeys(getAction('member.apply')?.input).sort()).toEqual(['user']);
+	});
+
+	it('member.register はコマンドから削除されている', () => {
+		const member = commands.find((command) => command.name === 'member');
+		expect(member?.options?.some((option) => option.name === 'register')).toBe(false);
+		expect(getAction('member.register')).toBeUndefined();
 	});
 
 	it('コマンド名とオプション名は Discord の制約（小文字・32文字以内）を満たす', () => {

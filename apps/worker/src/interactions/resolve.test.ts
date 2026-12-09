@@ -50,32 +50,20 @@ function modal(customId: string): APIModalSubmitInteraction {
 
 describe('resolveInteraction', () => {
 	it('サブコマンドの options（1段深い）から値を読む', () => {
-		// /member register user:@x display_name:OKAZU enrolled_year:2024 full_name:岡図 activate:true
+		// /member apply user:@x
 		const resolved = resolveInteraction(
 			command('member', [
 				{
 					type: 1,
-					name: 'register',
-					options: [
-						{ type: 6, name: 'user', value: '111111111111111111' },
-						{ type: 3, name: 'display_name', value: 'OKAZU' },
-						{ type: 4, name: 'enrolled_year', value: 2024 },
-						{ type: 3, name: 'full_name', value: '岡図' },
-						{ type: 5, name: 'activate', value: true },
-					],
+					name: 'apply',
+					options: [{ type: 6, name: 'user', value: '111111111111111111' }],
 				},
 			]),
 		);
 		expect(resolved).toEqual({
 			kind: 'action',
-			actionId: 'member.register',
-			input: {
-				user: '111111111111111111',
-				display_name: 'OKAZU',
-				enrolled_year: 2024,
-				full_name: '岡図',
-				activate: true,
-			},
+			actionId: 'member.apply',
+			input: { user: '111111111111111111' },
 		});
 	});
 
@@ -126,18 +114,18 @@ describe('resolveInteraction', () => {
 	});
 
 	it('モーダル送信も同じ規則で解決する', () => {
-		expect(resolveInteraction(modal(encodeComponentId('member.register', 'pa_1')))).toEqual({
+		expect(resolveInteraction(modal(encodeComponentId('member.submit', 'pa_1')))).toEqual({
 			kind: 'action',
-			actionId: 'member.register',
+			actionId: 'member.submit',
 			input: { id: 'pa_1' },
 		});
 	});
 
 	it('custom_id の actionId より後ろのコロンは arg としてまとめる', () => {
-		expect(resolveInteraction(modal(encodeComponentId('member.register.submit', 'user:123:nonce:1')))).toEqual({
+		expect(resolveInteraction(modal(encodeComponentId('member.submit', 'user:123:nonce:s')))).toEqual({
 			kind: 'action',
-			actionId: 'member.register.submit',
-			input: { id: 'user:123:nonce:1' },
+			actionId: 'member.submit',
+			input: { id: 'user:123:nonce:s' },
 		});
 	});
 

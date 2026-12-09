@@ -6,10 +6,10 @@
 
 `/member`
 
-- `apply` … 入部申請モーダルを開く（表示名・入学年度・本名・学籍番号・同意）
+- `apply [user]` … 入部申請モーダルを開く（表示名・入学年度・本名・学籍番号・同意）。
+  `user` は管理者のみ指定でき、省略時は自分。代理申請も承認待ちを積むところまで。
 - `whoami` … 自分の登録内容（ephemeral）
 - `list [grade] [status]` … 部員一覧
-- `register user [activate]` … 登録モーダルを開く（表示名・入学年度・学年・本名・学籍番号）
 - `leave user` … 退部にする（学年ロールも外す）
 - `grade user [grade]` … 学年の上書き設定 / 解除
 - `pending` … 承認待ち一覧（承認ボタンつき）
@@ -26,8 +26,8 @@
 
 ## 仕組み
 
-- 入部フロー: `apply` モーダル → `member.submit` が承認待ちを積む（承認時に `member.register.execute` が走る）
-- 直接登録: `register user [activate]` → モーダル → `member.register.submit` が登録してロールキューに積む
+- 入部フロー: `apply` モーダル → `member.submit` が承認待ちを積む（承認時に `member.register.execute` が登録してロールキューに積む）。
+  管理者が `user` を指定した代理申請も同じ経路で、承認待ちを積むところまで。
   （モーダルは 15 分で失効・nonce で二重送信を防ぐ。キャンセルは Discord がイベントを送らないため、
   開く時点で状態を作らないことで後始末を不要にしている）
 - 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の `POST /api/pending/:id/approve|deny`

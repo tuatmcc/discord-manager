@@ -6,7 +6,15 @@
 			{
 				"type": 1,
 				"name": "apply",
-				"description": "入部を申請する（モーダルが開く）"
+				"description": "入部を申請する（モーダルが開く）",
+				"options": [
+					{
+						"type": 6,
+						"name": "user",
+						"description": "対象のユーザー（管理者のみ・省略時は自分）",
+						"required": false
+					}
+				]
 			},
 			{
 				"type": 1,
@@ -45,25 +53,6 @@
 								"value": "left"
 							}
 						]
-					}
-				]
-			},
-			{
-				"type": 1,
-				"name": "register",
-				"description": "部員を登録する（モーダルが開く。管理者のみ）",
-				"options": [
-					{
-						"type": 6,
-						"name": "user",
-						"description": "対象のユーザー",
-						"required": true
-					},
-					{
-						"type": 5,
-						"name": "activate",
-						"description": "在籍として登録する",
-						"required": false
 					}
 				]
 			},
