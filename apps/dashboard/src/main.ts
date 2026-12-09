@@ -1,27 +1,38 @@
 import { api } from './api';
 import { compactTime, formatJst, gradeText, statusText } from './format';
-import type { MemberView } from '@worker/agent/types';
+import type { GuildSettings, MemberView, PendingAction } from '@worker/agent/types';
 import type { RoleJobView } from '@worker/agent/role-queue';
 
-type Settings = { fiscalStartMonth: number; gradeRoleIds: Record<string, string> };
-type PendingAction = { id: string; actionId: string; summary: string; requestedBy: string; expiresAt: number };
 type QueueStatus = { queued: number; done: number; failed: number };
 
 const REFRESH_INTERVAL_MS = 30_000;
-const GRADE_CHOICES: (number | null)[] = [1, 2, 3, 4, 5, 6, 10, null];
+const BASE_GRADE_CHOICES: (number | null)[] = [1, 2, 3, 4, 5, 6, 10, null];
 const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '完了', failed: '失敗' };
+const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '剥奪' };
 
 let members: MemberView[] = [];
+let pendingTotal = 0;
 let inFlight: Promise<void> | null = null;
+let noticeIsError = false;
 
 function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
 }
 
-function message(text: string): void {
+function setNotice(text: string, isError = false): void {
 	const notice = el<HTMLParagraphElement>('#notice');
 	if (!notice) return;
 	notice.textContent = text;
+	notice.className = isError ? 'note error' : 'note';
+	noticeIsError = isError;
+}
+
+function message(text: string): void {
+	setNotice(text);
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** URL の `?login=` は /auth/callback からの戻り。理由を日本語で出す。 */
@@ -93,20 +104,33 @@ function appendEmptyRow(body: HTMLTableSectionElement, colSpan: number, text: st
 	body.append(tr);
 }
 
+function gradeChoices(all: MemberView[]): (number | null)[] {
+	const seen = new Set(BASE_GRADE_CHOICES);
+	const extra: number[] = [];
+	for (const member of all) {
+		if (member.grade !== null && !seen.has(member.grade)) {
+			seen.add(member.grade);
+			extra.push(member.grade);
+		}
+	}
+	extra.sort((a, b) => a - b);
+	return [...BASE_GRADE_CHOICES, ...extra];
+}
+
 function renderSummary(all: MemberView[], pendingCount: number): void {
 	const target = el<HTMLDListElement>('#summary');
 	if (!target) return;
 	const active = all.filter((member) => member.status === 'active');
 	target.innerHTML = '';
 	appendRow(target, '在籍', String(active.length));
-	appendRow(target, '承認待ち', String(pendingCount));
+	appendRow(target, '承認待ち（申請）', String(pendingCount));
 	appendRow(target, '退部', String(all.filter((member) => member.status === 'left').length));
-	for (const grade of GRADE_CHOICES) {
+	for (const grade of gradeChoices(all)) {
 		appendRow(target, gradeText(grade), String(active.filter((member) => member.grade === grade).length));
 	}
 }
 
-function renderSettings(settings: Settings): void {
+function renderSettings(settings: GuildSettings): void {
 	const target = el<HTMLDListElement>('#settings');
 	if (!target) return;
 	target.innerHTML = '';
@@ -122,8 +146,10 @@ function renderSettings(settings: Settings): void {
 async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
 	const response = await fetch(`/api/pending/${id}/${verb}`, { method: 'POST', credentials: 'include' });
 	const body = (await response.json()) as { ok?: boolean; message?: string };
-	message(body.message ?? (response.ok ? '処理した。' : `失敗した（${response.status}）`));
-	await refresh();
+	await refresh({ wait: true });
+	if (body.message) message(body.message);
+	else if (!response.ok) setNotice(`失敗した（${response.status}）`, true);
+	else message('処理した。');
 }
 
 function renderPending(pending: PendingAction[]): void {
@@ -222,7 +248,7 @@ function renderQueue(queue: QueueStatus, jobs: RoleJobView[]): void {
 		const tr = document.createElement('tr');
 		const values = [
 			job.displayName ?? job.discordId,
-			job.op,
+			ROLE_OP_LABELS[job.op] ?? job.op,
 			job.roleId,
 			QUEUE_STATE_LABELS[job.state] ?? job.state,
 			String(job.attempts),
@@ -240,13 +266,7 @@ function renderQueue(queue: QueueStatus, jobs: RoleJobView[]): void {
 }
 
 function showError(error: unknown): void {
-	const target = el<HTMLDListElement>('#summary');
-	if (!target) return;
-	target.textContent = '';
-	const dd = document.createElement('dd');
-	dd.className = 'error';
-	dd.textContent = error instanceof Error ? error.message : String(error);
-	target.append(dd);
+	setNotice(errorText(error), true);
 }
 
 function appendOption(select: HTMLSelectElement, value: string, label: string): void {
@@ -254,6 +274,18 @@ function appendOption(select: HTMLSelectElement, value: string, label: string): 
 	option.value = value;
 	option.textContent = label;
 	select.append(option);
+}
+
+function setGradeOptions(): void {
+	const grade = el<HTMLSelectElement>('#member-grade');
+	if (!grade) return;
+	const selected = grade.value;
+	grade.innerHTML = '';
+	appendOption(grade, '', 'すべて');
+	for (const value of gradeChoices(members)) {
+		appendOption(grade, value === null ? 'null' : String(value), gradeText(value));
+	}
+	grade.value = selected;
 }
 
 function initFilters(): void {
@@ -266,12 +298,19 @@ function initFilters(): void {
 		status.addEventListener('change', renderMembers);
 	}
 
-	const grade = el<HTMLSelectElement>('#member-grade');
-	if (grade) {
-		appendOption(grade, '', 'すべて');
-		for (const value of GRADE_CHOICES) appendOption(grade, value === null ? 'null' : String(value), gradeText(value));
-		grade.addEventListener('change', renderMembers);
-	}
+	el<HTMLSelectElement>('#member-grade')?.addEventListener('change', renderMembers);
+	setGradeOptions();
+}
+
+type JsonResult = { ok: boolean; status: number };
+
+function sectionError(label: string, result: PromiseSettledResult<JsonResult>): string {
+	if (result.status === 'rejected') return `${label}: ${errorText(result.reason)}`;
+	return `${label}: ${result.value.status}`;
+}
+
+function isUnauthorized(result: PromiseSettledResult<JsonResult>): boolean {
+	return result.status === 'fulfilled' && result.value.status === 401;
 }
 
 async function load(): Promise<void> {
@@ -284,45 +323,93 @@ async function load(): Promise<void> {
 	}
 	renderSession(me.user?.name ?? '');
 
-	const [membersResponse, settingsResponse, pendingResponse, queueResponse] = await Promise.all([
+	const [membersResult, settingsResult, pendingResult, queueResult] = await Promise.allSettled([
 		api.members.$get(),
 		api.settings.$get(),
 		api.pending.$get(),
 		api['role-queue'].$get(),
 	]);
-	if (membersResponse.status === 401) {
+
+	if ([membersResult, settingsResult, pendingResult, queueResult].some(isUnauthorized)) {
 		showAuth();
 		return;
 	}
-	if (!membersResponse.ok) throw new Error(`members: ${membersResponse.status}`);
-	if (!settingsResponse.ok) throw new Error(`settings: ${settingsResponse.status}`);
-	if (!pendingResponse.ok) throw new Error(`pending: ${pendingResponse.status}`);
-	if (!queueResponse.ok) throw new Error(`role-queue: ${queueResponse.status}`);
 
-	const membersBody = await membersResponse.json();
-	const settingsBody = await settingsResponse.json();
-	const pendingBody = await pendingResponse.json();
-	const queueBody = await queueResponse.json();
-
-	members = membersBody.members;
 	showApp();
-	renderSummary(members, pendingBody.pending.length);
-	renderMembers();
-	renderSettings(settingsBody.settings as Settings);
-	renderPending(pendingBody.pending as PendingAction[]);
-	renderQueue(queueBody.queue as QueueStatus, queueBody.jobs as RoleJobView[]);
+	const errors: string[] = [];
+
+	if (pendingResult.status === 'fulfilled' && pendingResult.value.ok) {
+		try {
+			const body = await pendingResult.value.json();
+			if ('pending' in body) {
+				pendingTotal = body.pending.length;
+				renderPending(body.pending);
+			}
+		} catch (error) {
+			errors.push(`承認待ち: ${errorText(error)}`);
+		}
+	} else {
+		errors.push(sectionError('承認待ち', pendingResult));
+	}
+
+	if (membersResult.status === 'fulfilled' && membersResult.value.ok) {
+		try {
+			const body = await membersResult.value.json();
+			if ('members' in body) {
+				members = body.members;
+				setGradeOptions();
+				renderMembers();
+				renderSummary(members, pendingTotal);
+			}
+		} catch (error) {
+			errors.push(`部員一覧: ${errorText(error)}`);
+		}
+	} else {
+		errors.push(sectionError('部員一覧', membersResult));
+	}
+
+	if (settingsResult.status === 'fulfilled' && settingsResult.value.ok) {
+		try {
+			const body = await settingsResult.value.json();
+			if ('settings' in body) renderSettings(body.settings);
+		} catch (error) {
+			errors.push(`設定: ${errorText(error)}`);
+		}
+	} else {
+		errors.push(sectionError('設定', settingsResult));
+	}
+
+	if (queueResult.status === 'fulfilled' && queueResult.value.ok) {
+		try {
+			const body = await queueResult.value.json();
+			if ('jobs' in body) renderQueue(body.queue, body.jobs);
+		} catch (error) {
+			errors.push(`ロール同期キュー: ${errorText(error)}`);
+		}
+	} else {
+		errors.push(sectionError('ロール同期キュー', queueResult));
+	}
+
+	if (errors.length > 0) showError(errors.join(' / '));
+	else if (noticeIsError) message('');
 }
 
-/** 自動更新と手動更新で同時に走らせない。 */
-function refresh(): Promise<void> {
-	if (inFlight) return inFlight;
+/** 自動更新と手動更新で同時に走らせない。`wait` は進行中を待ってから新しいロードを始める。 */
+function refresh(options: { wait?: boolean } = {}): Promise<void> {
+	const previous = inFlight;
+	if (previous && !options.wait) return previous;
+
 	const button = el<HTMLButtonElement>('#refresh');
 	if (button) button.disabled = true;
-	inFlight = load().finally(() => {
-		inFlight = null;
-		if (button) button.disabled = false;
-	});
-	return inFlight;
+	const next: Promise<void> = (previous ? previous.catch(() => {}) : Promise.resolve())
+		.then(() => load())
+		.finally(() => {
+			if (inFlight !== next) return;
+			inFlight = null;
+			if (button) button.disabled = false;
+		});
+	inFlight = next;
+	return next;
 }
 
 initFilters();

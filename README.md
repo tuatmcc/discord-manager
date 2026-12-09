@@ -57,8 +57,7 @@ pnpm dev              # dashboard をビルドしてから cf dev（http://127.0
 pnpm dev:dashboard    # HMR したいとき（vite dev, :5173。/api は worker へプロキシ）
 ```
 
-dashboard から API を叩くには `apps/dashboard/.env` に `VITE_API_TOKEN`（worker の
-`DASHBOARD_TOKEN` と同じ値）を入れる。**これは開発用の仮認証**で、ビルドに埋め込まれるので本番では使わない。
+dashboard は worker と同じ origin の `/api` を叩く。開発中は `vite dev` の proxy が worker へ流す。
 
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
@@ -197,8 +196,8 @@ dashboard 側の `hc<ApiType>` が自動で追従する（`apps/dashboard/src/ap
 const res = await api.pending.$get(); // パスもレスポンスも型が付く
 ```
 
-`/api` の認証は `DASHBOARD_TOKEN`（secret）の Bearer 一致だけの仮置き。未設定なら 503 を返す。
-Discord OAuth のセッションに置き換える前提。
+`/api` の認証は Discord OAuth のセッション Cookie（管理者のみ）か、スクリプト用の
+`DASHBOARD_TOKEN` の Bearer 一致。どちらも無ければ 401 を返す。
 
 ## まだ無いもの
 
