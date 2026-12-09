@@ -8,6 +8,8 @@ import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
 import type {
 	ApplyDraft,
+	ApplyDraftStatus,
+	PendingField,
 	AuditEntry,
 	GuildSettings,
 	Member,
@@ -28,6 +30,7 @@ type PendingRow = {
 	id: string;
 	action_id: string;
 	input_json: string;
+	fields_json: string | null;
 	summary: string;
 	requested_by: string;
 	requested_at: number;
@@ -42,6 +45,7 @@ function toPending(row: PendingRow): PendingAction {
 		id: row.id,
 		actionId: row.action_id,
 		input: JSON.parse(row.input_json) as Record<string, unknown>,
+		fields: parsePendingFields(row.fields_json),
 		summary: row.summary,
 		requestedBy: row.requested_by,
 		requestedAt: row.requested_at,
@@ -50,6 +54,24 @@ function toPending(row: PendingRow): PendingAction {
 		resolvedBy: row.resolved_by,
 		resolvedAt: row.resolved_at,
 	};
+}
+
+/** 承認待ちの表示用項目。壊れていたら空にして summary にフォールバックする。 */
+function parsePendingFields(json: string | null): PendingField[] {
+	if (!json) return [];
+	try {
+		const parsed = JSON.parse(json) as unknown;
+		if (!Array.isArray(parsed)) return [];
+		return parsed.filter(
+			(field): field is PendingField =>
+				typeof field === 'object' &&
+				field !== null &&
+				typeof (field as PendingField).label === 'string' &&
+				typeof (field as PendingField).value === 'string',
+		);
+	} catch {
+		return [];
+	}
 }
 
 /**
@@ -214,6 +236,14 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.resetMember(this.db(), discordId);
 	}
 
+	setApplyDraftStatus(id: string, status: ApplyDraftStatus): void {
+		ledger.setApplyDraftStatus(this.db(), id, status);
+	}
+
+	supersedeApplyDrafts(discordId: string, keepId: string): number {
+		return ledger.supersedeApplyDrafts(this.db(), discordId, keepId);
+	}
+
 	async queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }> {
 		const queued = queueRoleDiff(this.db(), { discordId, missing: [], unexpected: [...roleIds] });
 		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
@@ -343,6 +373,7 @@ export class GuildAgent extends DurableObject<Env> {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
+		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
 		ttlMs?: number;
@@ -350,11 +381,12 @@ export class GuildAgent extends DurableObject<Env> {
 		const now = Date.now();
 		const id = newId('pa');
 		this.ctx.storage.sql.exec(
-			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 'open')`,
+			`INSERT INTO pending_actions (id, action_id, input_json, fields_json, summary, requested_by, requested_at, expires_at, state)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
 			id,
 			input.actionId,
 			JSON.stringify(input.input),
+			input.fields && input.fields.length > 0 ? JSON.stringify(input.fields) : null,
 			input.summary,
 			input.requestedBy,
 			now,

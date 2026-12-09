@@ -165,6 +165,14 @@ interactions.post('/', async (c) => {
 		return c.text('invalid interaction payload', 400);
 	}
 
+	// DM ではギルドの台帳もロールも扱えない。モーダルを開く前にここで断る。
+	if (!interaction.guild_id) {
+		return c.json({
+			type: InteractionResponseType.ChannelMessageWithSource,
+			data: v2Message([container([text('この操作は MCC サーバー内で実行してくれ（DM では使えない）。')])], { ephemeral: true }),
+		});
+	}
+
 	// モーダルを開く action は defer できない（defer 後はモーダルを返せない）ので、
 	// ACK の前に実行して、そのまま type 9 を返す。この action は I/O を持たない前提。
 	const peeked = peekModalAction(interaction);

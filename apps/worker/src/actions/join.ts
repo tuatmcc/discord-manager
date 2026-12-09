@@ -14,6 +14,7 @@ import {
 	truncate,
 } from '../discord/components';
 import { deriveGrade, normalizeGrade, OB_OG_GRADE } from '../agent/grade';
+import type { ApplyDraft, ApplyDraftStatus, PendingField } from '../agent/types';
 import { encodeComponentId } from '../interactions/resolve';
 import { newId } from '../lib/id';
 import { REGISTER_EXECUTE_ACTION_ID } from './member';
@@ -43,6 +44,7 @@ import type { ActionContext, ActionResult, Reply } from './types';
 const APPLY_SUBMIT_ACTION_ID = 'member.submit';
 const APPLY_OPEN_STEP2_ACTION_ID = 'member.apply.step2';
 const APPLY_OPEN_STEP3_ACTION_ID = 'member.apply.step3';
+const APPLY_CANCEL_ACTION_ID = 'member.apply.cancel';
 const APPLY_SUBMIT_STEP2_ACTION_ID = 'member.submit.step2';
 const APPLY_SUBMIT_STEP3_ACTION_ID = 'member.submit.step3';
 /** Discord のモーダル自体の寿命（interaction token）に合わせる。各ステップで引き直す。 */
@@ -281,12 +283,16 @@ function nextStepReply(next: 2 | 3, draftId: string, mode: ApplyModalMode): Repl
 		next === 2
 			? 'ステップ 1/3 を受け付けた。続けて学籍番号と連絡先を入れてくれ。'
 			: 'ステップ 2/3 を受け付けた。最後に備考と同意を入れてくれ。';
+	const payload = encodeStepPayload(draftId, mode);
 	return {
 		kind: 'reply',
 		components: [
 			container([
 				text(body),
-				actionRow([textButton(encodeComponentId(actionId, encodeStepPayload(draftId, mode)), label, ButtonStyle.Primary)]),
+				actionRow([
+					textButton(encodeComponentId(actionId, payload), label, ButtonStyle.Primary),
+					textButton(encodeComponentId(APPLY_CANCEL_ACTION_ID, payload), 'キャンセル', ButtonStyle.Secondary),
+				]),
 			]),
 		],
 	};
@@ -354,27 +360,50 @@ function consented(value: string | undefined): boolean {
 	return ['はい', 'yes', 'true', '同意'].includes(value.toLowerCase());
 }
 
-/** `apply_drafts` の JSON を型に戻す。他人の下書きは触らせない。 */
-function draftDataOf(draft: { discordId: string; data: Record<string, unknown> } | null, actorId: string): ApplyDraftData | null {
-	if (!draft || draft.discordId !== actorId) return null;
+/** `apply_drafts` の JSON を型に戻す。形が違えば捨てる。 */
+function draftDataOf(draft: ApplyDraft): ApplyDraftData | null {
 	const data = draft.data as Partial<ApplyDraftData>;
 	if (typeof data.user !== 'string' || (data.mode !== 'self' && data.mode !== 'proxy')) return null;
 	if (typeof data.fullName !== 'string' || typeof data.grade !== 'number') return null;
 	return data as ApplyDraftData;
 }
 
+/** 下書きが無いときの共通の返事（期限切れ・別の申請・リセットのどれか）。 */
+function staleDraftReply(): Reply {
+	return reply(
+		'この申請フォームは使えなくなった（15分の期限切れ・新しい申請の開始・リセットのいずれか）。もう一度 `/member apply` からやり直してくれ。',
+	);
+}
+
+/** 下書きの状態に応じた返事。開いているなら null。 */
+function draftStatusReply(status: ApplyDraftStatus): Reply | null {
+	switch (status) {
+		case 'submitted':
+			return reply('この申請はすでに送信済み。管理者の承認を待ってくれ（二重送信はしない）。');
+		case 'superseded':
+			return reply('この申請は新しい申請に置き換わった。最新の「次へ」から続けてくれ（無ければ `/member apply` からやり直せる）。');
+		case 'cancelled':
+			return reply('この申請はキャンセル済み。もう一度 `/member apply` からやり直してくれ。');
+		default:
+			return null;
+	}
+}
+
 /**
  * Discord の表示名を引く。サーバーニックネーム → グローバル表示名 → ユーザー名の順。
  * 引けなければ null（呼び出し側がフォールバックやエラーを決める）。
  */
-async function discordDisplayName(ctx: ActionContext, userId: string): Promise<string | null> {
+type DisplayNameResult = { ok: true; name: string } | { ok: false; reason: 'not-in-guild' | 'error' };
+
+async function discordDisplayName(ctx: ActionContext, userId: string): Promise<DisplayNameResult> {
 	try {
 		const member = await ctx.rest.getMember(ctx.guildId, userId);
 		const name = (member.nick ?? member.user.global_name ?? member.user.username).trim();
-		return name === '' ? null : name.slice(0, DISPLAY_NAME_MAX);
+		return name === '' ? { ok: false, reason: 'error' } : { ok: true, name: name.slice(0, DISPLAY_NAME_MAX) };
 	} catch (error) {
-		console.error('failed to resolve display name from discord', { userId, error: String(error) });
-		return null;
+		const status = (error as { status?: number }).status;
+		console.error('failed to resolve display name from discord', { userId, status, error: String(error) });
+		return { ok: false, reason: status === 404 ? 'not-in-guild' : 'error' };
 	}
 }
 
@@ -421,6 +450,8 @@ export const memberSubmit = defineAction({
 			grade: normalizeGrade(Number(input.grade)),
 		};
 		await ctx.ledger.saveApplyDraft({ id: draftId, discordId: ctx.actor.id, data, ttlMs: APPLY_MODAL_TTL_MS });
+		// 同じ人が並行して始めていたら、古い「次へ」は無効にする（下書きは失効まで残して理由を返せるようにする）。
+		await ctx.ledger.supersedeApplyDrafts(ctx.actor.id, draftId);
 		return nextStepReply(2, draftId, state.mode);
 	},
 });
@@ -431,10 +462,14 @@ export const memberApplyStep2 = defineAction({
 	permission: 'member',
 	response: 'modal',
 	input: z.object({ id: z.string().min(1) }),
-	async run(_ctx, input) {
-		// 3秒以内にモーダルを返すので、下書きはここでは読まない（送信時に本人確認する）。
+	async run(ctx, input) {
 		const parsed = parseStepPayload(input.id);
 		if (!parsed) return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
+		// 古いボタンを後から押されたときに、モーダルを開く前に理由を返す（下書き1回の読み取りだけ）。
+		const draft = await ctx.ledger.getApplyDraft(parsed.draftId);
+		if (!draft || draft.discordId !== ctx.actor.id) return staleDraftReply();
+		const blocked = draftStatusReply(draft.status);
+		if (blocked) return blocked;
 		return { kind: 'modal', modal: applyStep2Modal(parsed.draftId, parsed.mode) };
 	},
 });
@@ -448,8 +483,12 @@ export const memberSubmitStep2 = defineAction({
 		const parsed = parseStepPayload(input.id);
 		if (!parsed) return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
 
-		const draft = draftDataOf(await ctx.ledger.getApplyDraft(parsed.draftId), ctx.actor.id);
-		if (!draft) return reply('申請の下書きが見つからないか期限切れ（15分）。もう一度 `/member apply` からやり直してくれ。');
+		const stored = await ctx.ledger.getApplyDraft(parsed.draftId);
+		if (!stored || stored.discordId !== ctx.actor.id) return staleDraftReply();
+		const blocked = draftStatusReply(stored.status);
+		if (blocked) return blocked;
+		const draft = draftDataOf(stored);
+		if (!draft) return staleDraftReply();
 		if (draft.mode !== parsed.mode) return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
 
 		const next: ApplyDraftData = {
@@ -471,9 +510,13 @@ export const memberApplyStep3 = defineAction({
 	permission: 'member',
 	response: 'modal',
 	input: z.object({ id: z.string().min(1) }),
-	async run(_ctx, input) {
+	async run(ctx, input) {
 		const parsed = parseStepPayload(input.id);
 		if (!parsed) return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
+		const draft = await ctx.ledger.getApplyDraft(parsed.draftId);
+		if (!draft || draft.discordId !== ctx.actor.id) return staleDraftReply();
+		const blocked = draftStatusReply(draft.status);
+		if (blocked) return blocked;
 		return { kind: 'modal', modal: applyStep3Modal(parsed.draftId, parsed.mode) };
 	},
 });
@@ -481,16 +524,30 @@ export const memberApplyStep3 = defineAction({
 /** 申請を承認待ちに積む。3ステップ目の送信で呼ぶ。 */
 async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: string | undefined): Promise<ActionResult> {
 	// 表示名はフォームで聞かない。本人なら interaction の実行者名にフォールバックできる。
-	const displayName = (await discordDisplayName(ctx, draft.user)) ?? (draft.mode === 'self' ? ctx.actor.name : null);
-	if (displayName === null) {
+	const resolvedName = await discordDisplayName(ctx, draft.user);
+	let displayName: string;
+	if (resolvedName.ok) {
+		displayName = resolvedName.name;
+	} else if (resolvedName.reason === 'not-in-guild') {
+		// 途中でギルドを抜けた・まだ居ない。ここで止めないと台帳だけ作ってしまう。
 		return reply(
-			'対象ユーザーの表示名を Discord から取得できなかった。ギルドに参加しているか確認して、もう一度 `/member apply` からやり直してくれ。',
+			'申請の対象が MCC サーバーに居ない（退出した可能性）。サーバーに参加してから、もう一度 `/member apply` からやり直してくれ。',
 		);
+	} else if (draft.mode === 'self') {
+		displayName = ctx.actor.name;
+	} else {
+		return reply('対象ユーザーの表示名を Discord から取得できなかった。時間をおいて、もう一度 `/member apply` からやり直してくれ。');
 	}
 
 	const existing = await ctx.ledger.getMember(draft.user);
 	if (draft.mode === 'self' && existing?.status === 'active') {
 		return reply('すでに部員として登録されている。内容の変更は管理者に伝えてくれ。');
+	}
+
+	// 本人の申請がすでに承認待ちなら、二重に積まない（平行して2件作らない）。
+	if (draft.mode === 'self') {
+		const open = (await ctx.ledger.listPending('open')).some((item) => (item.input as { user?: unknown }).user === draft.user);
+		if (open) return reply('すでに承認待ちの申請がある。承認されるか却下されるのを待ってくれ。');
 	}
 
 	// register 側から移した二重送信防止。同じフォームの2回目以降はここで止まる。
@@ -535,8 +592,27 @@ async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: st
 		...Object.keys(profile).map((key) => profileLabels[key] ?? key),
 	];
 
+	const kind = existing?.status === 'active' ? '部員情報の更新申請' : '入部申請';
+	// 学年が導出と違うときは、何を上書きしたのか分かるようにする。
+	const gradeText =
+		gradeOverride === undefined
+			? `${gradeLabel(draft.grade)}（入学年度から導出）`
+			: derivedGrade === null
+				? `${gradeLabel(draft.grade)}（上書き）`
+				: `${gradeLabel(draft.grade)}（上書き。入学年度からは${gradeLabel(derivedGrade)}）`;
+
+	const fields: PendingField[] = [
+		{ label: '申請の種類', value: kind },
+		{ label: '申請者', value: `<@${draft.user}>` },
+		{ label: '表示名', value: displayName },
+		{ label: '入学年度', value: draft.enrolledYear === undefined ? '未指定' : `${draft.enrolledYear}年度` },
+		{ label: '学年', value: gradeText, ...(gradeOverride === undefined ? {} : { emphasis: true }) },
+		{ label: '個人情報', value: profileKeys.join(' / ') },
+		...(draft.mode === 'proxy' ? [{ label: '代理申請', value: `<@${ctx.actor.id}>` }] : []),
+	];
+
 	const summary = [
-		`${existing?.status === 'active' ? '部員情報の更新申請' : '入部申請'}: <@${draft.user}>`,
+		`${kind}: <@${draft.user}>`,
 		`表示名: ${displayName}`,
 		`入学年度: ${draft.enrolledYear ?? '未指定'}`,
 		`学年: ${gradeLabel(draft.grade)}${gradeOverride === undefined ? '（導出どおり）' : '（上書き）'}`,
@@ -558,8 +634,27 @@ async function finalizeApply(ctx: ActionContext, draft: ApplyDraftData, note: st
 			activate: true,
 		},
 		summary,
+		fields,
 	};
 }
+
+export const memberApplyCancel = defineAction({
+	id: APPLY_CANCEL_ACTION_ID,
+	description: '入部申請をキャンセルする',
+	permission: 'member',
+	input: z.object({ id: z.string().min(1) }),
+	async run(ctx, input) {
+		const parsed = parseStepPayload(input.id);
+		if (parsed) {
+			const draft = await ctx.ledger.getApplyDraft(parsed.draftId);
+			// 本人の、まだ開いている下書きだけ無効にする。
+			if (draft && draft.discordId === ctx.actor.id && draft.status === 'open') {
+				await ctx.ledger.setApplyDraftStatus(parsed.draftId, 'cancelled');
+			}
+		}
+		return reply('申請をキャンセルした。もう一度 `/member apply` からやり直せる。');
+	},
+});
 
 export const memberSubmitStep3 = defineAction({
 	id: APPLY_SUBMIT_STEP3_ACTION_ID,
@@ -570,8 +665,12 @@ export const memberSubmitStep3 = defineAction({
 		const parsed = parseStepPayload(input.id);
 		if (!parsed) return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
 
-		const draft = draftDataOf(await ctx.ledger.getApplyDraft(parsed.draftId), ctx.actor.id);
-		if (!draft) return reply('申請の下書きが見つからないか期限切れ（15分）。もう一度 `/member apply` からやり直してくれ。');
+		const stored = await ctx.ledger.getApplyDraft(parsed.draftId);
+		if (!stored || stored.discordId !== ctx.actor.id) return staleDraftReply();
+		const blocked = draftStatusReply(stored.status);
+		if (blocked) return blocked;
+		const draft = draftDataOf(stored);
+		if (!draft) return staleDraftReply();
 		if (draft.mode !== parsed.mode) return reply('申請フォームの情報が不正。もう一度 `/member apply` からやり直してくれ。');
 		if (draft.studentId === undefined) {
 			return reply('申請の下書きが途中で切れている。もう一度 `/member apply` からやり直してくれ。');
@@ -582,7 +681,8 @@ export const memberSubmitStep3 = defineAction({
 		}
 
 		const result = await finalizeApply(ctx, draft, input.note);
-		await ctx.ledger.deleteApplyDraft(parsed.draftId);
+		// 送信済みは消さずに残す（同じ「次へ」から二重送信されたときに理由を返すため。15分で失効する）。
+		if (result.kind === 'pending') await ctx.ledger.setApplyDraftStatus(parsed.draftId, 'submitted');
 		return result;
 	},
 });

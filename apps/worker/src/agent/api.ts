@@ -1,6 +1,8 @@
 import type { ResetCounts } from './ledger';
 import type {
 	ApplyDraft,
+	ApplyDraftStatus,
+	PendingField,
 	AuditEntry,
 	GuildSettings,
 	Member,
@@ -53,6 +55,9 @@ export type GuildAgentApi = {
 	saveApplyDraft(input: { id: string; discordId: string; data: Record<string, unknown>; ttlMs: number }): Promise<void>;
 	getApplyDraft(id: string): Promise<ApplyDraft | null>;
 	deleteApplyDraft(id: string): Promise<void>;
+	setApplyDraftStatus(id: string, status: ApplyDraftStatus): Promise<void>;
+	/** 新しい申請を始めた人に合わせて、古い下書きを無効にする。 */
+	supersedeApplyDrafts(discordId: string, keepId: string): Promise<number>;
 
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	/** 学年更新を適用する（dry-run は action 側で planRollover を呼ぶ）。 */
@@ -68,6 +73,7 @@ export type GuildAgentApi = {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
+		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
 		ttlMs?: number;

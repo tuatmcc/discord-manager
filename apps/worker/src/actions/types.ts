@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
+import type { PendingField } from '../agent/types';
 import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
 
@@ -40,6 +41,8 @@ export type Reply =
 export type PendingRequest = {
 	kind: 'pending';
 	summary: string;
+	/** 承認待ちの表示に使う項目。値に個人情報を入れない。 */
+	fields?: PendingField[];
 	actionId?: string;
 	input?: Record<string, unknown>;
 };

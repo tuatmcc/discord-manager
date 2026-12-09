@@ -6,6 +6,8 @@ import {
 	resetStats,
 	getApplyDraft,
 	saveApplyDraft,
+	setApplyDraftStatus,
+	supersedeApplyDrafts,
 	defaultSettings,
 	getMember,
 	getMemberHistory,
@@ -231,6 +233,22 @@ describe('apply_drafts', () => {
 		saveApplyDraft(db, draft);
 		deleteApplyDraft(db, 'ad_1');
 		expect(getApplyDraft(db, 'ad_1')).toBeNull();
+	});
+
+	it('状態を変えられる（送信済み・キャンセル）と、新しい申請で古いものを無効にできる', () => {
+		saveApplyDraft(db, draft);
+		expect(getApplyDraft(db, 'ad_1')?.status).toBe('open');
+
+		setApplyDraftStatus(db, 'ad_1', 'submitted');
+		expect(getApplyDraft(db, 'ad_1')?.status).toBe('submitted');
+
+		saveApplyDraft(db, { ...draft, id: 'ad_2' });
+		saveApplyDraft(db, { ...draft, id: 'ad_3' });
+		expect(supersedeApplyDrafts(db, 'u1', 'ad_3')).toBe(1);
+		expect(getApplyDraft(db, 'ad_2')?.status).toBe('superseded');
+		expect(getApplyDraft(db, 'ad_3')?.status).toBe('open');
+		// 送信済みは置き換えの対象にしない
+		expect(getApplyDraft(db, 'ad_1')?.status).toBe('submitted');
 	});
 
 	it('壊れた JSON は捨てる', () => {

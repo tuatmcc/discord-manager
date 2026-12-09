@@ -38,11 +38,23 @@ export type ProfileFields = Record<string, string | null>;
 
 export type GradeSource = 'derived' | 'override' | 'unknown';
 
+export const ApplyDraftStatus = {
+	Open: 'open',
+	/** 送信済み。二重送信に「すでに送信済み」と答えるため、失効までは残す。 */
+	Submitted: 'submitted',
+	/** 同じ人が新しい申請を始めたので無効。 */
+	Superseded: 'superseded',
+	Cancelled: 'cancelled',
+} as const;
+
+export type ApplyDraftStatus = (typeof ApplyDraftStatus)[keyof typeof ApplyDraftStatus];
+
 /** 複数ステップの入部申請で、途中までの入力を保持する下書き。 */
 export type ApplyDraft = {
 	id: string;
 	discordId: string;
 	data: Record<string, unknown>;
+	status: ApplyDraftStatus;
 	expiresAt: number;
 };
 
@@ -99,10 +111,20 @@ export const PendingState = {
 
 export type PendingState = (typeof PendingState)[keyof typeof PendingState];
 
+/** 承認待ちの表示に使う項目。値に個人情報を入れない（項目名だけにする）。 */
+export type PendingField = {
+	label: string;
+	value: string;
+	/** 目立たせたい項目（学年の上書きなど）。 */
+	emphasis?: boolean;
+};
+
 export type PendingAction = {
 	id: string;
 	actionId: string;
 	input: Record<string, unknown>;
+	/** 表示用の構造化された項目。空なら summary をそのまま出す。 */
+	fields: PendingField[];
 	summary: string;
 	requestedBy: string;
 	requestedAt: number;

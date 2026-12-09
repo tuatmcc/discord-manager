@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
 import type { AuditEntry, Member, MemberView, NewMember, PendingAction, PendingState } from '../agent/types';
 import { defaultSettings } from '../agent/ledger';
+import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { defineAction } from '../actions/registry';
 import type { Actor } from '../actions/types';
@@ -110,6 +111,10 @@ function fakeLedger(): GuildAgentApi {
 		async queueRoleRemovals() {
 			return { queued: 0 };
 		},
+		async setApplyDraftStatus() {},
+		async supersedeApplyDrafts() {
+			return 0;
+		},
 		async saveApplyDraft() {},
 		async getApplyDraft() {
 			return null;
@@ -118,11 +123,18 @@ function fakeLedger(): GuildAgentApi {
 		async listYearRecords() {
 			return [];
 		},
-		async createPending(input) {
+		async createPending(input: {
+			actionId: string;
+			input: Record<string, unknown>;
+			fields?: PendingAction['fields'];
+			summary: string;
+			requestedBy: string;
+		}) {
 			const row: PendingAction = {
 				id: `pa_${pending.size + 1}`,
 				actionId: input.actionId,
 				input: input.input,
+				fields: input.fields ?? [],
 				summary: input.summary,
 				requestedBy: input.requestedBy,
 				requestedAt: Date.now(),
@@ -167,6 +179,26 @@ defineAction({
 	async run(ctx, input) {
 		if (ctx.approval === null) return { kind: 'pending', summary: `${input.target} を処理する` };
 		return { kind: 'reply', components: [{ type: 10, content: `approved by ${ctx.approval.approvedBy}` }] };
+	},
+});
+
+defineAction({
+	id: 'test.needsApprovalWithFields',
+	description: 'test',
+	permission: 'member',
+	input: z.object({ target: z.string() }),
+	async run(ctx, input) {
+		if (ctx.approval === null) {
+			return {
+				kind: 'pending',
+				summary: `${input.target} の申請`,
+				fields: [
+					{ label: '申請者', value: `<@${input.target}>` },
+					{ label: '学年', value: '学部3年（上書き。入学年度からは学部2年）', emphasis: true },
+				],
+			};
+		}
+		return { kind: 'reply', components: [] };
 	},
 });
 
@@ -237,6 +269,51 @@ describe('dispatch', () => {
 		expect(pending[0]?.summary).toBe('okazu を処理する');
 	});
 
+	it('承認待ちは Section で項目を並べ、action の内部名を出さない', async () => {
+		const ledger = fakeLedger();
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'test.needsApprovalWithFields', input: { target: 'okazu' } },
+			ledger,
+			rest: testRest,
+		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
+
+		const types = new Set<number>();
+		const walk = (nodes: AnyComponent[]) => {
+			for (const node of nodes) {
+				types.add(node.type);
+				if (node.components) walk(node.components);
+			}
+		};
+		walk(reply.components as unknown as AnyComponent[]);
+
+		expect(types.has(9)).toBe(true); // Section
+		expect(types.has(14)).toBe(true); // Separator
+		expect(types.has(2)).toBe(true); // Button
+		const body = plainText(reply.components);
+		expect(body).toContain('申請者');
+		expect(body).toContain('⚠️ **学部3年（上書き。入学年度からは学部2年）**');
+		expect(JSON.stringify(reply.components)).not.toContain('test.needsApprovalWithFields');
+	});
+
+	it('管理者でない人には承認・却下ボタンを出さない', async () => {
+		const ledger = fakeLedger();
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.needsApprovalWithFields', input: { target: 'okazu' } },
+			ledger,
+			rest: testRest,
+		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
+		expect(JSON.stringify(reply.components)).not.toContain('pending.approve');
+		expect(plainText(reply.components)).toContain('管理者が承認するまで待ってくれ');
+	});
+
 	it('承認すると元の action が approval つきで再実行される', async () => {
 		const ledger = fakeLedger();
 		const created = await ledger.createPending({
@@ -275,7 +352,10 @@ describe('dispatch', () => {
 			rest: testRest,
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
-		expect(firstText(reply.components)).toContain('却下');
+		expect(plainText(reply.components)).toContain('却下');
+		// 却下結果も項目を出し、action の内部名は出さない
+		expect(plainText(reply.components)).toContain('内容');
+		expect(JSON.stringify(reply.components)).not.toContain('test.needsApproval');
 		expect((await ledger.getPending(created.id))?.state).toBe('denied');
 	});
 

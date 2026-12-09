@@ -36,6 +36,9 @@
 - 入部フロー: `apply` → モーダル3枚（`member.submit` → `member.submit.step2` → `member.submit.step3`）→
   承認待ち（承認時に `member.register.execute` が登録してロールキューに積む）。
   途中までの入力は `apply_drafts`（DO）に持ち、ステップごとに15分延長・失効する。
+  下書きは `open` / `submitted` / `superseded` / `cancelled` の状態を持ち、古い「次へ」を押されても
+  「期限切れ」「新しい申請に置き換わった」「キャンセル済み」を返す（ボタンの時点で下書きを1回読む）。
+  各ステップのメッセージには「キャンセル」ボタンを置き、押すと下書きを無効にしてボタンを消す。
   個人情報は `member_profile_fields` に項目名で入れる（full_name / furigana / gender / department /
   student_id / email / emergency_phone / insurance / note）。
   管理者が `user` を指定した代理申請も同じ経路で、承認待ちを積むところまで。
@@ -51,6 +54,9 @@
   開く時点で状態を作らないことで後始末を不要にしている）
 - 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の `POST /api/pending/:id/approve|deny`
   はセッションの管理者として dispatch を通す
+- 承認待ちは `pending_actions.fields_json` の項目（Container + Section + Separator）で表示する。
+  action の内部名は出さない。学年が導出と違うときは ⚠️ で理由（入学年度からは何年か）を添える。
+  管理者でない人には承認・却下ボタンを出さない。却下結果も同じレイアウトで項目を出す
 - ロール付与は `role_jobs` キュー + DO alarm（1ティック1件・1.2秒間隔、404 は即失敗、他はバックオフ再試行）
 - 学年更新は `planRollover` が導出（卒業判定だけ上限なしで計算）→ 承認 → 年度レコード・卒業処理・ロール付け替え。
   `grade_override` がある人（院生・OB/OG・留年）は自動で卒業・昇級させない
@@ -73,6 +79,7 @@
 - モーダルは defer 後は返せないので `response: 'modal'` の action だけ ACK 前に実行する（I/O 禁止）
 - モーダル送信の応答でもう1枚のモーダルは開けない。次のモーダルはボタン（MessageComponent）から開く
   （`peekModalAction` はコマンドとボタンの両方を見る）
+- DM ではギルドの台帳もロールも扱えないので、interaction に `guild_id` が無ければモーダルを開く前に断る
 - モーダルの custom_id は `act:<actionId>:<payload>`。actionId より後ろのコロンはまとめて arg として渡る
 - `deriveGrade` は maxGrade で頭打ち。卒業判定は上限なしで計算する
 - `ApiType` に Cloudflare の `Env` を持ち込むと dashboard の typecheck が壊れるので、書き込み系 API は `app.ts` 側に置く
