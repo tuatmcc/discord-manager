@@ -324,6 +324,69 @@ export function deleteApplyDraft(db: SqlDatabase, id: string): void {
 	db.exec('DELETE FROM apply_drafts WHERE id = ?', id);
 }
 
+/** リセットで消えるものの件数。実行前の確認に出す。 */
+export type ResetCounts = {
+	profileFields: number;
+	yearRecords: number;
+	pending: number;
+	drafts: number;
+	queuedRoles: number;
+};
+
+function countRows(db: SqlDatabase, query: string, ...bindings: unknown[]): number {
+	return Number(db.exec<{ count: number }>(query, ...bindings).toArray()[0]?.count ?? 0);
+}
+
+/** そのユーザーに紐づく承認待ちの id。`requested_by` か input の `user` で拾う。 */
+function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
+	const rows = db
+		.exec<{ id: string; requested_by: string; input_json: string }>(
+			"SELECT id, requested_by, input_json FROM pending_actions WHERE state = 'open'",
+		)
+		.toArray();
+	return rows
+		.filter((row) => {
+			if (row.requested_by === discordId) return true;
+			try {
+				return (JSON.parse(row.input_json) as { user?: unknown }).user === discordId;
+			} catch {
+				return false;
+			}
+		})
+		.map((row) => row.id);
+}
+
+/** 登録を消す前に、何が消えるかを数える。 */
+export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
+	return {
+		profileFields: countRows(db, 'SELECT COUNT(*) AS count FROM member_profile_fields WHERE discord_id = ?', discordId),
+		yearRecords: countRows(db, 'SELECT COUNT(*) AS count FROM member_year_records WHERE discord_id = ?', discordId),
+		pending: pendingIdsFor(db, discordId).length,
+		drafts: countRows(db, 'SELECT COUNT(*) AS count FROM apply_drafts WHERE discord_id = ?', discordId),
+		queuedRoles: countRows(db, "SELECT COUNT(*) AS count FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId),
+	};
+}
+
+/**
+ * 台帳から登録を丸ごと消す（入部フローのやり直し用）。
+ *
+ * 消すのは members / 個人情報 / 年度履歴 / 承認待ち / 入部申請の下書き / 未処理のロールジョブ。
+ * 監査ログは履歴なので残す。ロールの付け外しは action 側で（消す前に）キューに積む。
+ */
+export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
+	const counts = resetStats(db, discordId);
+	const pendingIds = pendingIdsFor(db, discordId);
+
+	db.exec('DELETE FROM member_profile_fields WHERE discord_id = ?', discordId);
+	db.exec('DELETE FROM member_year_records WHERE discord_id = ?', discordId);
+	db.exec('DELETE FROM apply_drafts WHERE discord_id = ?', discordId);
+	db.exec('DELETE FROM members WHERE discord_id = ?', discordId);
+	for (const id of pendingIds) db.exec('DELETE FROM pending_actions WHERE id = ?', id);
+	db.exec("DELETE FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId);
+
+	return counts;
+}
+
 export function claimModalToken(db: SqlDatabase, token: string, now: number, ttlMs: number): boolean {
 	db.exec('DELETE FROM modal_claims WHERE expires_at <= ?', now);
 	const existing = db.exec<{ token: string }>('SELECT token FROM modal_claims WHERE token = ?', token).toArray()[0];

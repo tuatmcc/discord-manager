@@ -101,6 +101,15 @@ function fakeLedger(): GuildAgentApi {
 		async claimModalToken() {
 			return true;
 		},
+		async resetStats() {
+			return { profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 };
+		},
+		async resetMember() {
+			return { profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 };
+		},
+		async queueRoleRemovals() {
+			return { queued: 0 };
+		},
 		async saveApplyDraft() {},
 		async getApplyDraft() {
 			return null;

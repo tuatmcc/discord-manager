@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	claimModalToken,
 	deleteApplyDraft,
+	resetMember,
+	resetStats,
 	getApplyDraft,
 	saveApplyDraft,
 	defaultSettings,
@@ -238,5 +240,70 @@ describe('apply_drafts', () => {
 			Date.now() + 60_000,
 		);
 		expect(getApplyDraft(db, 'ad_bad')).toBeNull();
+	});
+});
+
+describe('resetStats / resetMember', () => {
+	function seed(discordId: string) {
+		upsertMember(db, {
+			discordId,
+			displayName: 'OKAZU',
+			status: 'active',
+			enrolledYear: 2024,
+			profile: { full_name: '岡図 太郎', student_id: '1234567' },
+		});
+		upsertYearRecord(db, { discordId, fiscalYear: 2026, grade: 3, status: 'active', note: null, recordedAt: 1 });
+		saveApplyDraft(db, { id: `ad_${discordId}`, discordId, data: {}, ttlMs: 60_000 });
+		// 対象ユーザーの承認待ち（本人申請）と、input.user が対象の代理申請
+		db.exec(
+			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
+			 VALUES (?, 'member.register.execute', ?, 's', ?, 0, ?, 'open')`,
+			`pa_self_${discordId}`,
+			JSON.stringify({ user: discordId }),
+			discordId,
+			Date.now() + 60_000,
+		);
+		db.exec(
+			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
+			 VALUES (?, 'member.register.execute', ?, 's', 'admin', 0, ?, 'open')`,
+			`pa_proxy_${discordId}`,
+			JSON.stringify({ user: discordId }),
+			Date.now() + 60_000,
+		);
+		db.exec(
+			`INSERT INTO role_jobs (id, discord_id, role_id, op, state, attempts, not_before, last_error, created_at, updated_at)
+			 VALUES (?, ?, 'r1', 'remove', 'queued', 0, 0, NULL, 0, 0)`,
+			`rj_${discordId}`,
+			discordId,
+		);
+	}
+
+	it('消えるものを数える', () => {
+		seed('u1');
+		expect(resetStats(db, 'u1')).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, drafts: 1, queuedRoles: 1 });
+	});
+
+	it('登録・個人情報・履歴・承認待ち・下書き・未処理ジョブを消す', () => {
+		seed('u1');
+		seed('u2');
+		const counts = resetMember(db, 'u1');
+
+		expect(counts).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, drafts: 1, queuedRoles: 1 });
+		expect(getMember(db, 'u1')).toBeNull();
+		expect(getProfile(db, 'u1')).toEqual({});
+		expect(getMemberHistory(db, 'u1')).toEqual([]);
+		expect(getApplyDraft(db, 'ad_u1')).toBeNull();
+		expect(db.exec("SELECT id FROM pending_actions WHERE id IN ('pa_self_u1', 'pa_proxy_u1')").toArray()).toEqual([]);
+		expect(db.exec("SELECT id FROM role_jobs WHERE discord_id = 'u1'").toArray()).toEqual([]);
+
+		// 他の部員は残る
+		expect(getMember(db, 'u2')).not.toBeNull();
+		expect(getApplyDraft(db, 'ad_u2')).not.toBeNull();
+	});
+
+	it('二度目は 0 件', () => {
+		seed('u1');
+		resetMember(db, 'u1');
+		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, drafts: 0, queuedRoles: 0 });
 	});
 });
