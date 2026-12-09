@@ -62,6 +62,15 @@ describe('DM のボタン', () => {
 		}
 	});
 
+	it('どの学年にも leave は存在しない（型にも値にも）', () => {
+		const grades = [1, 2, 3, 4, 5, 6, 0, 10];
+		for (const grade of grades) {
+			// 型に無いので、実行時に紛れ込んでも選択肢として出ない
+			expect((promotionOptions(grade) as { choice: string }[]).some((option) => option.choice === 'leave')).toBe(false);
+			expect((promotionOptions(grade) as { label: string }[]).some((option) => option.label.includes('退部'))).toBe(false);
+		}
+	});
+
 	it('OB/OG・学年不明は選択肢が無い', () => {
 		expect(promotionOptions(10)).toEqual([]);
 		expect(promotionOptions(0)).toEqual([]);
@@ -106,6 +115,22 @@ describe('提示どおりの回答', () => {
 	it('その他の選択は台帳に反映しない（違うは correctPromotion が扱う）', () => {
 		expect(promotionOutcome(2, 'other')).toBeNull();
 		expect(promotionOutcome(2, 'correct')).toBeNull();
+	});
+
+	it('退部（leave）は全学年で受け付けない', () => {
+		for (const grade of [1, 2, 3, 4, 5, 6, 10]) {
+			// 型から消えているが、古い custom_id（leave）が届いても台帳は動かさない
+			expect(promotionOutcome(grade, 'leave' as never)).toBeNull();
+		}
+	});
+
+	it('返り値に status（left）は無い（退部はギルド退出の同期だけが行う）', () => {
+		for (const grade of [1, 2, 3, 4, 5, 6]) {
+			for (const choice of ['confirm', 'stay', 'graduate', 'correct', 'other'] as const) {
+				const outcome = promotionOutcome(grade, choice);
+				expect(outcome === null || !('status' in outcome)).toBe(true);
+			}
+		}
 	});
 });
 

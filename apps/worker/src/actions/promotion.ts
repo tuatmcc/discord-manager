@@ -36,10 +36,17 @@ export const promotionAnswer = defineAction({
 	id: 'promotion.answer',
 	description: '進級確認に回答する（合ってる・留年・卒業）',
 	permission: 'member',
-	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate)$/, '回答の形式が不正') }),
+	// 古い DM に残っている `leave` も受けて、台帳を触らずに断る（退部は DM からはできない）。
+	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate|leave)$/, '回答の形式が不正') }),
 	async run(ctx, input) {
 		const [yearRaw, choice] = input.id.split(':') as [string, PromotionChoice];
 		const fiscalYear = Number(yearRaw);
+
+		if ((choice as string) === 'leave') {
+			return reply(
+				'退部はこの DM からはできない。抜けたいときは MCC の Discord サーバーから退出するか、管理者に `/member leave` を頼んでくれ。',
+			);
+		}
 
 		const result = await ctx.ledger.answerPromotion(fiscalYear, ctx.actor.id, choice);
 		if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
