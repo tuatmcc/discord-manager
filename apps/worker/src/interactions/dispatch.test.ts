@@ -62,9 +62,6 @@ function fakeLedger(): GuildAgentApi {
 			members.set(id, next);
 			return next;
 		},
-		async countByGrade() {
-			return [];
-		},
 		async getSettings() {
 			return settings;
 		},
@@ -112,6 +109,9 @@ function fakeLedger(): GuildAgentApi {
 		},
 		async roleQueueStatus() {
 			return { queued: 0, done: 0, failed: 0 };
+		},
+		async listRoleJobs() {
+			return [];
 		},
 		async resetStats() {
 			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };

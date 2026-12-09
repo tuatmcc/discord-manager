@@ -60,7 +60,6 @@ td {
 
 .error {
 	color: #c0392b;
-	grid-column: 1 / -1;
 }
 
 .bar {
@@ -72,6 +71,37 @@ td {
 }
 
 .bar h1 {
+	margin: 0;
+}
+
+.bar-actions {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+}
+
+#refresh {
+	font: inherit;
+	font-size: 0.9rem;
+	padding: 0.2rem 0.8rem;
+	cursor: pointer;
+}
+
+#refresh:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1rem;
+	margin-bottom: 0.5rem;
+	font-size: 0.9rem;
+}
+
+.filters .note {
 	margin: 0;
 }
 
@@ -112,6 +142,11 @@ td {
 #pending td {
 	vertical-align: top;
 	padding: 0.4rem 0.6rem;
+}
+
+#jobs td {
+	vertical-align: top;
+	word-break: break-all;
 }
 
 #pending .summary-text {

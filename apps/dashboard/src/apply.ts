@@ -5,6 +5,8 @@
  * 送信は POST /api/apply。承認待ちの重複・二重送信・期限はサーバ側でも止める。
  */
 
+import { formatJst, gradeText } from './format';
+
 type Option = { label: string; value: string };
 
 type ApplyState = {
@@ -33,26 +35,6 @@ function show(id: 'login' | 'join' | 'reauth' | 'status' | 'form', hidden = fals
 function notice(text: string): void {
 	const target = el<HTMLParagraphElement>('#notice');
 	if (target) target.textContent = text;
-}
-
-function formatJst(ms: number): string {
-	const date = new Date(ms + 9 * 60 * 60 * 1000);
-	const pad = (value: number) => String(value).padStart(2, '0');
-	return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
-}
-
-function gradeText(grade: number | null): string {
-	if (grade === null) return '学年不明';
-	const labels: Record<number, string> = {
-		1: '学部1年',
-		2: '学部2年',
-		3: '学部3年',
-		4: '学部4年',
-		5: '修士1年',
-		6: '修士2年',
-		10: 'OB・OG',
-	};
-	return labels[grade] ?? `${grade}年`;
 }
 
 function fillSelect(name: string, options: Option[]): void {

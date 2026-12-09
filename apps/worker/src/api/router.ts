@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { GuildAgentApi } from '../agent/api';
+import type { RoleJobView } from '../agent/role-queue';
 import { maskProfile } from '../agent/privacy';
 
 /**
@@ -18,10 +19,6 @@ function parseGrade(value: string): number | null {
 }
 
 export const api = new Hono<{ Variables: { ledger: GuildAgentApi; actor: { id: string } } }>()
-	.get('/summary', async (c) => {
-		const [counts, pending] = await Promise.all([c.get('ledger').countByGrade(), c.get('ledger').listPending('open')]);
-		return c.json({ counts, pending: pending.length });
-	})
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
@@ -64,7 +61,21 @@ export const api = new Hono<{ Variables: { ledger: GuildAgentApi; actor: { id: s
 		return c.json({ pending });
 	})
 	.get('/role-queue', async (c) => {
-		return c.json({ queue: await c.get('ledger').roleQueueStatus() });
+		const ledger = c.get('ledger');
+		const [queue, failed, recent] = await Promise.all([
+			ledger.roleQueueStatus(),
+			ledger.listRoleJobs({ states: ['failed'], limit: 10 }),
+			ledger.listRoleJobs({ limit: 20 }),
+		]);
+		const jobs: RoleJobView[] = [];
+		const seen = new Set<string>();
+		for (const job of [...failed, ...recent]) {
+			if (jobs.length >= 20) break;
+			if (seen.has(job.id)) continue;
+			seen.add(job.id);
+			jobs.push(job);
+		}
+		return c.json({ queue, jobs });
 	})
 	.get('/members', async (c) => {
 		const status = c.req.query('status');

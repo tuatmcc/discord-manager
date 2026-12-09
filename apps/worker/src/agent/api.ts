@@ -1,4 +1,5 @@
 import type { ResetCounts } from './ledger';
+import type { RoleJobView, RoleQueueState } from './role-queue';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -28,7 +29,6 @@ export type GuildAgentApi = {
 	upsertMember(input: NewMember): Promise<MemberView>;
 	setMemberStatus(discordId: string, status: Member['status']): Promise<MemberView | null>;
 	setMemberGrade(discordId: string, grade: number | null): Promise<MemberView | null>;
-	countByGrade(): Promise<{ grade: number | null; count: number }[]>;
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;
@@ -41,6 +41,8 @@ export type GuildAgentApi = {
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
 	/** キューの状態（管理者向けの可視化用）。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number }>;
+	/** キューのジョブ（管理者向け。新しい順）。 */
+	listRoleJobs(input?: { states?: RoleQueueState[]; limit?: number }): Promise<RoleJobView[]>;
 
 	/** モーダル送信の使い捨てトークンを受け付ける。2回目以降は false。 */
 

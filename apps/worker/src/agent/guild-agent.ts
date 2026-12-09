@@ -5,7 +5,15 @@ import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
-import { queueCounts, queueRoleDiff, runRoleQueueOnce, nextDueDelay } from './role-queue';
+import {
+	queueCounts,
+	queueRoleDiff,
+	runRoleQueueOnce,
+	nextDueDelay,
+	listRoleJobs,
+	type RoleJobView,
+	type RoleQueueState,
+} from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
 import type {
@@ -132,14 +140,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.setMemberGrade(this.db(), discordId, grade);
 	}
 
-	countByGrade(): { grade: number | null; count: number }[] {
-		const counts = new Map<number | null, number>();
-		for (const member of this.listMembers({ status: 'active' })) {
-			counts.set(member.grade, (counts.get(member.grade) ?? 0) + 1);
-		}
-		return [...counts.entries()].map(([grade, count]) => ({ grade, count })).sort((a, b) => (a.grade ?? 99) - (b.grade ?? 99));
-	}
-
 	// --- 設定 ---
 
 	getSettings(): GuildSettings {
@@ -204,6 +204,10 @@ export class GuildAgent extends DurableObject<Env> {
 
 	roleQueueStatus(): { queued: number; done: number; failed: number } {
 		return queueCounts(this.db());
+	}
+
+	listRoleJobs(input: { states?: RoleQueueState[]; limit?: number } = {}): RoleJobView[] {
+		return listRoleJobs(this.db(), { states: input.states, limit: input.limit ?? 20 });
 	}
 
 	// --- 登録のリセット ---

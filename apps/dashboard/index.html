@@ -10,7 +10,10 @@
 		<main>
 			<header class="bar">
 				<h1>discord-manager</h1>
-				<div id="session" class="session"></div>
+				<div class="bar-actions">
+					<button id="refresh" type="button">更新</button>
+					<div id="session" class="session"></div>
+				</div>
 			</header>
 			<p id="notice" class="note"></p>
 			<section id="auth-section" hidden>
@@ -22,7 +25,8 @@
 			<div id="app" hidden>
 				<section>
 					<h2>サマリ</h2>
-					<dl id="summary"><dd>loading…</dd></dl>
+					<p class="note">在籍者の学年別内訳。30秒ごとに自動で更新する。</p>
+					<dl id="summary"></dl>
 				</section>
 				<section>
 					<h2>承認待ち</h2>
@@ -31,6 +35,7 @@
 						<thead>
 							<tr>
 								<th>申請</th>
+								<th>期限</th>
 								<th>操作</th>
 							</tr>
 						</thead>
@@ -39,21 +44,47 @@
 				</section>
 				<section>
 					<h2>設定</h2>
-					<dl id="settings"><dd>loading…</dd></dl>
+					<dl id="settings"></dl>
 					<p class="note">学年ロールの対応は <code>/member roles set grade:N role:@…</code> で設定する（画面からの編集は今後）。</p>
 				</section>
 				<section>
 					<h2>ロール同期キュー</h2>
-					<dl id="queue"><dd>loading…</dd></dl>
+					<dl id="queue"></dl>
+					<table id="jobs">
+						<thead>
+							<tr>
+								<th>相手</th>
+								<th>操作</th>
+								<th>ロール ID</th>
+								<th>状態</th>
+								<th>試行</th>
+								<th>最終エラー</th>
+								<th>更新</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
 				</section>
 				<section>
 					<h2>部員</h2>
+					<div class="filters">
+						<label
+							>状態
+							<select id="member-status"></select
+						></label>
+						<label
+							>学年
+							<select id="member-grade"></select
+						></label>
+						<span id="member-count" class="note"></span>
+					</div>
 					<table id="members">
 						<thead>
 							<tr>
-								<th>名前</th>
+								<th>表示名</th>
 								<th>学年</th>
 								<th>状態</th>
+								<th>承認 / 参加</th>
 							</tr>
 						</thead>
 						<tbody></tbody>
