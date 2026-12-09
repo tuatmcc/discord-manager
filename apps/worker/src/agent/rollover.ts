@@ -51,7 +51,8 @@ export function planRollover(members: readonly MemberView[], settings: GuildSett
 			continue;
 		}
 
-		if (to > settings.maxGrade) {
+		// 上書きは人間が決めた学年（院生・留年・OB/OG など）なので、年度更新で自動的に卒業させない。
+		if (member.gradeOverride === null && to > settings.maxGrade) {
 			plan.graduates.push({ discordId: member.discordId, grade: member.grade });
 		} else {
 			plan.promotions.push({ discordId: member.discordId, from: member.grade, to });

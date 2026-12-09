@@ -13,6 +13,7 @@ import {
 	textButton,
 	truncate,
 } from '../discord/components';
+import { deriveGrade } from '../agent/grade';
 import { encodeComponentId } from '../interactions/resolve';
 import { newId } from '../lib/id';
 import { REGISTER_EXECUTE_ACTION_ID } from './member';
@@ -74,18 +75,40 @@ export function parseApplyModalState(payload: string): ApplyModalState | null {
 	return { user, mode: mode === 'p' ? 'proxy' : 'self', issuedAt: at, nonce };
 }
 
-/** 学年は 1〜10 の単一選択。任意にして、未選択なら入学年度からの導出を維持する。 */
-const GRADE_OPTIONS = Array.from({ length: 10 }, (_, index) => {
-	const grade = index + 1;
-	return { label: `${grade}年`, value: String(grade) };
-});
+/**
+ * 学年の選択肢。台帳は 1〜10 の整数で持つので、課程はそのまま番号に対応させる
+ * （4=学部4年、5=修士1年、6=修士2年、7〜9=博士1〜3年、10=OB・OG）。
+ * 値は文字列で届き、送信時に数値へ変換する（保存形式は変えない）。
+ */
+export const GRADE_OPTIONS = [
+	{ label: '学部1年', value: '1' },
+	{ label: '学部2年', value: '2' },
+	{ label: '学部3年', value: '3' },
+	{ label: '学部4年', value: '4' },
+	{ label: '修士1年', value: '5' },
+	{ label: '修士2年', value: '6' },
+	{ label: '博士1年（D1）', value: '7' },
+	{ label: '博士2年（D2）', value: '8' },
+	{ label: '博士3年（D3）', value: '9' },
+	{ label: 'OB・OG', value: '10' },
+];
 
-/** 入学年度の選択肢に出す年数（今年の前）。Discord の選択肢上限25に余裕を持たせる。 */
-const ENROLLED_YEAR_BACK = 10;
+const GRADE_LABELS = new Map(GRADE_OPTIONS.map((option) => [Number(option.value), option.label]));
+
+/** 承認待ちの要約に出す学年の表示。台帳の数値から課程つきのラベルに戻す。 */
+export function gradeLabel(grade: number): string {
+	return GRADE_LABELS.get(grade) ?? `${grade}年`;
+}
+
+/**
+ * 入学年度の選択肢に出す年数（今年の前）。OB・OG の申請も拾えるように20年さかのぼる。
+ * 来年も入れる（1月の申請は翌年入学になる）ので、選択肢は22件で上限25に収まる。
+ */
+const ENROLLED_YEAR_BACK = 20;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /**
- * 入学年度の選択肢。今年と来年（1月の申請は翌年入学になる）から過去10年まで。
+ * 入学年度の選択肢。今年と来年（1月の申請は翌年入学になる）から過去20年まで。
  * 値は西暦の文字列で、送信時は今までどおり数値に変換して保存する。
  */
 export function enrolledYearOptions(now: Date = new Date()): { label: string; value: string }[] {
@@ -104,6 +127,15 @@ export function joinModal(state: ApplyModalState): ReturnType<typeof modal> {
 				customId: 'enrolled_year',
 				options: enrolledYearOptions(),
 				placeholder: '西暦を選ぶ',
+				required: true,
+			}),
+		),
+		modalLabel(
+			'学年',
+			modalStringSelect({
+				customId: 'grade',
+				options: GRADE_OPTIONS,
+				placeholder: '学部・修士・博士・OB/OG から選ぶ',
 				required: true,
 			}),
 		),
@@ -260,12 +292,27 @@ export const memberSubmit = defineAction({
 			return reply('この申請フォームはすでに送信済み。二重申請はしない。もう一度 `/member apply` からやり直してくれ。');
 		}
 
+		// 選んだ学年をそのまま上書きにすると、年度更新で昇級しなくなる。入学年度から導出した
+		// 学年（上限なし）と一致する学部の学年は導出に任せ、院生・OB/OG・留年だけ上書きにする。
+		const settings = await ctx.ledger.getSettings();
+		const derivedGrade =
+			input.enrolled_year === undefined
+				? null
+				: deriveGrade(input.enrolled_year, new Date(), {
+						startMonth: settings.fiscalStartMonth,
+						maxGrade: Number.POSITIVE_INFINITY,
+					});
+		const gradeOverride =
+			input.grade !== undefined && (input.grade > settings.maxGrade || input.grade !== derivedGrade) ? input.grade : undefined;
+
 		const profile = [input.full_name ? '本名' : null, input.student_id ? '学籍番号' : null].filter(Boolean).join(' / ');
 		const summary = [
 			`${existing?.status === 'active' ? '部員情報の更新申請' : '入部申請'}: <@${state.user}>`,
 			`表示名: ${displayName}`,
 			`入学年度: ${input.enrolled_year ?? '未指定'}`,
-			...(input.grade === undefined ? [] : [`学年: ${input.grade}年（上書き）`]),
+			...(input.grade === undefined
+				? []
+				: [`学年: ${gradeLabel(input.grade)}${gradeOverride === undefined ? '（導出どおり）' : '（上書き）'}`]),
 			profile ? `個人情報: ${profile}` : '個人情報: なし',
 			...(state.mode === 'proxy' ? [`代理申請: <@${ctx.actor.id}>`] : []),
 		].join('\n');
@@ -277,7 +324,7 @@ export const memberSubmit = defineAction({
 				user: state.user,
 				display_name: displayName,
 				...(input.enrolled_year === undefined ? {} : { enrolled_year: input.enrolled_year }),
-				...(input.grade === undefined ? {} : { grade: input.grade }),
+				...(gradeOverride === undefined ? {} : { grade: gradeOverride }),
 				...(input.full_name === undefined ? {} : { full_name: input.full_name }),
 				...(input.student_id === undefined ? {} : { student_id: input.student_id }),
 				activate: true,

@@ -11,6 +11,7 @@ import {
 	APPLY_MODAL_TTL_MS,
 	applyModal,
 	enrolledYearOptions,
+	GRADE_OPTIONS,
 	memberApply,
 	memberSubmit,
 	parseApplyModalState,
@@ -69,7 +70,8 @@ function context(
 ) {
 	const getMember = vi.fn(async () => options.existing ?? null);
 	const claimModalToken = vi.fn(async () => options.claimed ?? true);
-	const ledger = { getMember, claimModalToken } as unknown as GuildAgentApi;
+	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, maxGrade: 4, gradeRoleIds: {} }));
+	const ledger = { getMember, claimModalToken, getSettings } as unknown as GuildAgentApi;
 	const restGetMember = vi.fn(async (_guildId: string, userId: string) => {
 		if (options.restFails) throw new Error('discord api 500');
 		return options.discordMember ?? guildMember(userId, { nick: 'OKAZU' });
@@ -82,7 +84,7 @@ function context(
 		rest: { getMember: restGetMember } as unknown as DiscordRest,
 		approval: null,
 	};
-	return { ctx, getMember, claimModalToken, restGetMember };
+	return { ctx, getMember, claimModalToken, getSettings, restGetMember };
 }
 
 function state(overrides: Partial<ApplyModalState> = {}): ApplyModalState {
@@ -120,18 +122,34 @@ describe('applyModal', () => {
 		const value = state();
 		const result = applyModal(value);
 		expect(result.title).toBe('入部申請');
-		expect(result.components).toHaveLength(4);
+		expect(result.components).toHaveLength(5);
 		expect(result.custom_id.startsWith('act:member.submit:')).toBe(true);
 		expect(result.custom_id.length).toBeLessThanOrEqual(100);
 		expect(parseApplyModalState(payload(value))).toEqual(value);
-		expect(customIds(result)).toEqual(['enrolled_year', 'full_name', 'student_id', 'consent']);
-		expect(stringSelect(result, 'grade')).toBeUndefined();
+		expect(customIds(result)).toEqual(['enrolled_year', 'grade', 'full_name', 'student_id', 'consent']);
 
-		// 入学年度はテキストではなく選択式（今年と来年 + 過去10年）
+		// 入学年度はテキストではなく選択式（今年と来年 + 過去20年）
 		const year = stringSelect(result, 'enrolled_year');
 		expect(year?.required).toBe(true);
-		expect(year?.options).toHaveLength(12);
+		expect(year?.options).toHaveLength(22);
 		expect(year?.options.every((option) => /^\d{4}$/.test(option.value))).toBe(true);
+
+		// 学年は必須の選択式で、学部・修士・博士・OB/OG を並べる
+		const grade = stringSelect(result, 'grade');
+		expect(grade?.required).toBe(true);
+		expect(grade?.options.map((option) => option.label)).toEqual([
+			'学部1年',
+			'学部2年',
+			'学部3年',
+			'学部4年',
+			'修士1年',
+			'修士2年',
+			'博士1年（D1）',
+			'博士2年（D2）',
+			'博士3年（D3）',
+			'OB・OG',
+		]);
+		expect(grade?.options.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
 	});
 
 	it('管理者の代理申請は学年 Select つきで、表示名はフォームで聞かない', () => {
@@ -145,30 +163,19 @@ describe('applyModal', () => {
 		// 入学年度も学年も選択式。どちらも任意。
 		const year = stringSelect(result, 'enrolled_year');
 		expect(year?.required).toBe(false);
-		expect(year?.options).toHaveLength(12);
+		expect(year?.options).toHaveLength(22);
 
 		const grade = stringSelect(result, 'grade');
-		expect(grade?.options).toHaveLength(10);
-		expect(grade?.options.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+		expect(grade?.required).toBe(false);
+		expect(grade?.options).toEqual(GRADE_OPTIONS);
 	});
 
-	it('入学年度の選択肢は JST の今年と来年から過去10年まで', () => {
+	it('入学年度の選択肢は JST の今年と来年から過去20年まで', () => {
 		const options = enrolledYearOptions(new Date('2026-12-09T00:00:00Z'));
-		expect(options.map((option) => option.value)).toEqual([
-			'2027',
-			'2026',
-			'2025',
-			'2024',
-			'2023',
-			'2022',
-			'2021',
-			'2020',
-			'2019',
-			'2018',
-			'2017',
-			'2016',
-		]);
+		expect(options).toHaveLength(22);
 		expect(options[0]).toEqual({ label: '2027年', value: '2027' });
+		expect(options[1]).toEqual({ label: '2026年', value: '2026' });
+		expect(options.at(-1)).toEqual({ label: '2006年', value: '2006' });
 
 		// UTC で年をまたいでも JST の年で並べる
 		expect(enrolledYearOptions(new Date('2026-12-31T16:00:00Z'))[1]?.value).toBe('2027');
@@ -252,6 +259,7 @@ describe('member.submit', () => {
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state()),
 			enrolled_year: 2024,
+			grade: 3,
 			full_name: '岡図 太郎',
 			student_id: '1234567',
 			consent: 'はい',
@@ -269,6 +277,7 @@ describe('member.submit', () => {
 		});
 		expect(result.summary).toContain(`入部申請: <@${ACTOR}>`);
 		expect(result.summary).toContain('表示名: OKAZU');
+		expect(result.summary).toContain('学部3年（導出どおり）');
 		expect(restGetMember).toHaveBeenCalledWith('g', ACTOR);
 		expect(claimModalToken).toHaveBeenCalledWith('ma_test', APPLY_MODAL_TTL_MS);
 	});
@@ -350,15 +359,57 @@ describe('member.submit', () => {
 		const result = await memberSubmit.run(ctx, {
 			id: payload(state({ user: TARGET, mode: 'proxy' })),
 			enrolled_year: 2024,
-			grade: 3,
+			grade: 5,
 		});
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.actionId).toBe(REGISTER_EXECUTE_ACTION_ID);
-		expect(result.input).toMatchObject({ user: TARGET, display_name: 'OKAZU', enrolled_year: 2024, grade: 3, activate: true });
+		expect(result.input).toMatchObject({ user: TARGET, display_name: 'OKAZU', enrolled_year: 2024, grade: 5, activate: true });
 		expect(result.summary).toContain(`入部申請: <@${TARGET}>`);
 		expect(result.summary).toContain(`代理申請: <@${ACTOR}>`);
 		expect(restGetMember).toHaveBeenCalledWith('g', TARGET);
 		expect(claimModalToken).toHaveBeenCalledWith('ma_test', APPLY_MODAL_TTL_MS);
+	});
+
+	it('導出と一致する学部の学年は上書きにせず、年度更新で昇級できるようにする', async () => {
+		const { ctx, getSettings } = context();
+		const result = await memberSubmit.run(ctx, { id: payload(state()), enrolled_year: 2025, grade: 2, consent: 'はい' });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		expect(result.input).not.toHaveProperty('grade');
+		expect(result.summary).toContain('学部2年（導出どおり）');
+		expect(getSettings).toHaveBeenCalled();
+	});
+
+	it('修士・博士・OB/OG は上書きとして保存する', async () => {
+		const cases: [number, string][] = [
+			[5, '修士1年'],
+			[6, '修士2年'],
+			[9, '博士3年（D3）'],
+			[10, 'OB・OG'],
+		];
+		for (const [grade, label] of cases) {
+			const { ctx } = context();
+			const result = await memberSubmit.run(ctx, { id: payload(state()), enrolled_year: 2025, grade, consent: 'はい' });
+			if (result.kind !== 'pending') throw new Error('pending を期待した');
+			expect(result.input).toMatchObject({ user: ACTOR, grade });
+			expect(result.summary).toContain(`${label}（上書き）`);
+		}
+	});
+
+	it('留年など導出より下の学部学年も上書きとして保存する', async () => {
+		const { ctx } = context();
+		// 2022 入学なら 2026 年度は導出 5 年。学部4年を選んだら上書き。
+		const result = await memberSubmit.run(ctx, { id: payload(state()), enrolled_year: 2022, grade: 4, consent: 'はい' });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		expect(result.input).toMatchObject({ grade: 4 });
+		expect(result.summary).toContain('学部4年（上書き）');
+	});
+
+	it('代理申請で入学年度が無ければ、選んだ学年をそのまま上書きにする', async () => {
+		const { ctx } = context({ isAdmin: true });
+		const result = await memberSubmit.run(ctx, { id: payload(state({ user: TARGET, mode: 'proxy' })), grade: 3 });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		expect(result.input).toMatchObject({ user: TARGET, grade: 3 });
+		expect(result.input).not.toHaveProperty('enrolled_year');
 	});
 
 	it('代理申請で対象の表示名を引けなければ積まない', async () => {
