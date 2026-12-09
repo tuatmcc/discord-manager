@@ -60,7 +60,6 @@ td {
 
 .error {
 	color: #c0392b;
-	grid-column: 1 / -1;
 }
 
 .bar {
