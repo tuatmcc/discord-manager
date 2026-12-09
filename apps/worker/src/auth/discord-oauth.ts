@@ -17,7 +17,8 @@ export function authorizeUrl(config: OAuthConfig, state: string): string {
 	url.searchParams.set('scope', 'identify');
 	url.searchParams.set('redirect_uri', config.redirectUri);
 	url.searchParams.set('state', state);
-	url.searchParams.set('prompt', 'none');
+	// prompt=none は付けない。未認可のユーザーには同意画面が出ず consent_required で
+	// 弾かれるため、初回ログインが成立しない。既定なら既に認可済みの人は画面が出ない。
 	return url.toString();
 }
 

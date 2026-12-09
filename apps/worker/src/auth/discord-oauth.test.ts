@@ -28,6 +28,8 @@ describe('Discord OAuth', () => {
 		expect(url.searchParams.get('scope')).toBe('identify');
 		expect(url.searchParams.get('state')).toBe('state-1');
 		expect(url.searchParams.get('redirect_uri')).toBe(config.redirectUri);
+		// 初回ログインを壊すので prompt は付けない。
+		expect(url.searchParams.has('prompt')).toBe(false);
 	});
 
 	it('code をトークンに交換し、ユーザーを引く', async () => {
