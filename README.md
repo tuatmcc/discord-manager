@@ -39,10 +39,10 @@ apps/worker/
 
 apps/dashboard/
 ├── index.html
-├── vite.config.ts            # dev:standalone 用の /api プロキシ（通常は worker が配る）
+├── vite.config.ts            # dev:dashboard 用の /api プロキシ（通常は worker が配る）
 └── src/
     ├── api.ts                # hc<ApiType>。worker の型を import している
-    └── main.ts               # 雛形の一覧表示
+    └── main.ts               # サマリ・部員一覧・承認待ち・ロール同期キューの表示
 ```
 
 ## セットアップ
@@ -202,7 +202,7 @@ const res = await api.pending.$get(); // パスもレスポンスも型が付く
 ## まだ無いもの
 
 - 入部申請の承認依頼チャンネルへの通知
-- dashboard の本格実装（Discord OAuth のセッション、書き込み系の操作）
+- dashboard の学年ロール編集 UI、部員詳細、通知
 - MCP サーバ（`createMcpHandler`）
 - Pi + Workers AI による自然言語操作
 

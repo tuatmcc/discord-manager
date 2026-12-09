@@ -1,4 +1,4 @@
-# 現状（2026-12-09 未明時点）
+# 現状（2026-12-10 時点）
 
 夜間に進めた分のまとめ。Discord への通知は一切送っていない（意図的に未実装）。
 
@@ -68,6 +68,14 @@
     DM を送れない人（DM を閉じている等）は `member.promotion.unreachable` の承認待ちに積む。
     手動の一括昇級（旧 `/year rollover` の適用）は廃止し、個別の修正は `/member grade` を使う
 - dashboard 認証は Discord OAuth（identify + ギルド管理者判定）＋ HMAC 署名セッション Cookie
+- `/` は Discord OAuth（管理者のみ）でログインし、サマリ（在籍・承認待ち（申請）・退部・在籍者の学年別内訳）、
+  部員一覧（状態/学年で絞り込み）、承認待ち（期限つきで承認/却下）、ロール同期キューの件数と直近20件（失敗を先頭）を出す。
+  30秒ごとに自動更新する
+- `/api/role-queue` は `{ queue, jobs }` を返す（`jobs` は `listRoleJobs`、`role_jobs` と `members` の LEFT JOIN）
+- 旧 dashboard は `hc<ApiType>('')` で API を `/api` 抜きで叩いていたため、SPA フォールバックの HTML を
+  JSON として読んで例外になり、一度もデータを出せていなかった。基点を `/api` に直し、JSON でない応答はエラーにした
+- 個人情報（本名・学籍番号など）は dashboard に出さない（表示名・学年・状態だけ）。`GET /api/summary` は
+  消費者が消えたので削除した
 
 ## オーナーの作業が要るもの
 
