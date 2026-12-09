@@ -34,7 +34,7 @@ export const promotionAnswer = defineAction({
 			const messages: Record<typeof result.reason, string> = {
 				closed: 'この進級確認は終了している。学年を変えたいときは管理者に伝えてくれ。',
 				deadline: '回答期限を過ぎている（据え置きで締め切った）。変えたいときは管理者に伝えてくれ。',
-				answered: 'もう回答を受け付けている。変えたいときは管理者に伝えてくれ。',
+				answered: 'すでに回答している。変えたいときは管理者に伝えてくれ。',
 				'not-target': 'この進級確認の対象ではない（OB/OG・学年不明・退部済みなど）。',
 				'unknown-grade': '台帳の学年が分からないので進級できない。管理者に伝えてくれ。',
 				invalid: 'この選択は今の学年では使えない。管理者に伝えてくれ。',

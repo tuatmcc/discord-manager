@@ -82,7 +82,7 @@ describe('promotion.answer', () => {
 
 	it('回答済み・期限切れ・対象外は理由を返す', async () => {
 		const answered = context({ answer: { ok: false, reason: 'answered' } });
-		expect(replyText(await promotionAnswer.run(answered.ctx, { id: '2026:stay' }))).toContain('もう回答を受け付けている');
+		expect(replyText(await promotionAnswer.run(answered.ctx, { id: '2026:stay' }))).toContain('すでに回答している');
 
 		const deadline = context({ answer: { ok: false, reason: 'deadline' } });
 		expect(replyText(await promotionAnswer.run(deadline.ctx, { id: '2026:stay' }))).toContain('回答期限を過ぎている');
