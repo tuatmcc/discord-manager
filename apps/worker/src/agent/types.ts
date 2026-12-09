@@ -109,6 +109,7 @@ export type PendingAction = {
 /** 進級確認の回答。 */
 export const PromotionChoice = {
 	Confirm: 'confirm',
+	Stay: 'stay',
 	Graduate: 'graduate',
 	Correct: 'correct',
 	Other: 'other',

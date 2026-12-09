@@ -47,15 +47,18 @@ describe('DM のボタン', () => {
 		}
 	});
 
-	it('学部4・修士2 は 卒業してOB・OG も出す', () => {
-		for (const grade of [4, 6]) {
-			expect(promotionOptions(grade).map((option) => option.label)).toEqual(['合ってる', '違う', '卒業してOB・OG']);
-		}
+	it('学部4 は 合ってる / 学部4年のまま（留年）/ 卒業してOB・OG / 違う', () => {
+		expect(promotionOptions(4).map((option) => option.label)).toEqual(['合ってる', '学部4年のまま（留年）', '卒業してOB・OG', '違う']);
+	});
+
+	it('修士2 は 修士2年のまま（留年）/ 卒業してOB・OG / 違う', () => {
+		expect(promotionOptions(6).map((option) => option.label)).toEqual(['修士2年のまま（留年）', '卒業してOB・OG', '違う']);
 	});
 
 	it('退部のボタンはどの学年にも出さない', () => {
 		for (const grade of [1, 2, 3, 4, 5, 6]) {
-			expect(promotionOptions(grade).some((option) => option.label === '退部する')).toBe(false);
+			expect(promotionOptions(grade).some((option) => option.label.includes('退部'))).toBe(false);
+			expect(promotionOptions(grade).some((option) => option.choice === ('leave' as never))).toBe(false);
 		}
 	});
 
@@ -64,9 +67,10 @@ describe('DM のボタン', () => {
 		expect(promotionOptions(0)).toEqual([]);
 	});
 
-	it('合ってるは primary、違うは secondary、卒業も primary', () => {
+	it('合ってる・卒業は primary、留年・違うは secondary', () => {
 		expect(promotionOptions(3).find((option) => option.choice === 'confirm')?.style).toBe('primary');
 		expect(promotionOptions(3).find((option) => option.choice === 'correct')?.style).toBe('secondary');
+		expect(promotionOptions(4).find((option) => option.choice === 'stay')?.style).toBe('secondary');
 		expect(promotionOptions(4).find((option) => option.choice === 'graduate')?.style).toBe('primary');
 	});
 });
@@ -83,14 +87,20 @@ describe('提示どおりの回答', () => {
 		expect(promotionOutcome(4, 'confirm')).toEqual({ grade: 5, note: '大学院に進学' });
 	});
 
-	it('修士2の合ってるは現状維持（留年）', () => {
-		expect(promotionOutcome(6, 'confirm')).toEqual({ grade: 6, note: '留年' });
+	it('留年は学年を変えない', () => {
+		expect(promotionOutcome(4, 'stay')).toEqual({ grade: 4, note: '留年' });
+		expect(promotionOutcome(6, 'stay')).toEqual({ grade: 6, note: '留年' });
+		expect(promotionOutcome(2, 'stay')).toBeNull();
 	});
 
 	it('卒業は OB/OG として台帳に残す', () => {
 		expect(promotionOutcome(4, 'graduate')).toEqual({ grade: 10, note: '卒業' });
 		expect(promotionOutcome(6, 'graduate')).toEqual({ grade: 10, note: '卒業' });
 		expect(promotionOutcome(3, 'graduate')).toBeNull();
+	});
+
+	it('修士2 に合ってるは無い', () => {
+		expect(promotionOutcome(6, 'confirm')).toBeNull();
 	});
 
 	it('その他の選択は台帳に反映しない（違うは correctPromotion が扱う）', () => {
@@ -133,8 +143,8 @@ describe('DM の文面', () => {
 		expect(promotionPrompt(4)).toContain('来年度は 修士1年（大学院に進学） になる。合ってるか？');
 	});
 
-	it('修士2 は現状維持（留年）を提示する', () => {
-		expect(promotionPrompt(6)).toContain('来年度は 修士2年のまま（留年） になる。合ってるか？');
+	it('修士2 は留年か卒業の2択を提示する', () => {
+		expect(promotionPrompt(6)).toBe('来年度は 修士2年のまま（留年）か、卒業して OB・OG だ。');
 	});
 
 	it('リマインドは未回答であることを添える', () => {
