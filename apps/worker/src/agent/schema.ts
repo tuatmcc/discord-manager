@@ -103,4 +103,15 @@ export const MIGRATIONS: Migration[] = [
 			`CREATE INDEX IF NOT EXISTS idx_role_jobs_member ON role_jobs(discord_id, role_id, op, state)`,
 		],
 	},
+	{
+		version: 3,
+		statements: [
+			// モーダル送信の二重処理を防ぐ。custom_id に載せた使い捨てトークンを1回だけ受け付ける。
+			`CREATE TABLE IF NOT EXISTS modal_claims (
+				token      TEXT PRIMARY KEY,
+				expires_at INTEGER NOT NULL
+			)`,
+			'CREATE INDEX IF NOT EXISTS idx_modal_claims_expiry ON modal_claims(expires_at)',
+		],
+	},
 ];

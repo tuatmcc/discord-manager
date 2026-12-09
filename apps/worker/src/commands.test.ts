@@ -62,16 +62,14 @@ describe('commands.json と操作層の対応', () => {
 		}
 	});
 
-	it('member.register は user / display_name を宣言している', () => {
+	it('member.register はモーダルで聞く項目をコマンド引数に持たない', () => {
 		const member = commands.find((command) => command.name === 'member');
 		const register = member?.options?.find((option) => option.name === 'register');
 		const names = new Set((register?.options ?? []).map((option) => option.name));
 		expect(names.has('user')).toBe(true);
-		expect(names.has('display_name')).toBe(true);
-		// zod スキーマ側の必須キーと一致していること
-		expect(shapeKeys(getAction('member.register')?.input).sort()).toEqual(
-			['activate', 'display_name', 'enrolled_year', 'full_name', 'grade', 'student_id', 'user'].sort(),
-		);
+		expect(names.has('activate')).toBe(true);
+		// 表示名・入学年度・学年・個人情報はモーダル側で受ける
+		expect(shapeKeys(getAction('member.register')?.input).sort()).toEqual(['activate', 'user']);
 	});
 
 	it('コマンド名とオプション名は Discord の制約（小文字・32文字以内）を満たす', () => {

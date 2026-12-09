@@ -81,7 +81,10 @@ export function resolveInteraction(interaction: SupportedInteraction): ResolvedI
 
 	if (interaction.type === InteractionType.MessageComponent || interaction.type === InteractionType.ModalSubmit) {
 		const customId = interaction.data.custom_id;
-		const [prefix, actionId, arg] = customId.split(':');
+		// モーダルの custom_id は追加情報（対象ユーザー・発行時刻など）をコロン区切りで持つ。
+		// actionId より後ろはまとめて arg として返す。
+		const [prefix, actionId, ...rest] = customId.split(':');
+		const arg = rest.join(':') || undefined;
 		if (prefix !== COMPONENT_ID_PREFIX || !actionId) {
 			throw new InteractionResolutionError(`未知の custom_id: ${customId}`);
 		}
