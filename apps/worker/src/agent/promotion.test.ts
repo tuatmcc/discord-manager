@@ -41,20 +41,24 @@ describe('来年度の学年（こちらで計算して提示する）', () => {
 });
 
 describe('DM のボタン', () => {
-	it('学部1〜3・修士1 は 合ってる / 違う / 退部する', () => {
+	it('学部1〜3・修士1 は 合ってる / 違う', () => {
 		for (const grade of [1, 2, 3, 5]) {
-			expect(promotionOptions(grade).map((option) => option.label)).toEqual(['合ってる', '違う', '退部する']);
+			expect(promotionOptions(grade).map((option) => option.label)).toEqual(['合ってる', '違う']);
 		}
 	});
 
-	it('学部4 は 卒業してOB・OG / 留年してもう1年 / 違う（退部は出さない）', () => {
+	it('学部4 は 卒業してOB・OG / 留年してもう1年 / 違う', () => {
 		expect(promotionOptions(4).map((option) => option.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
-		expect(promotionOptions(4).some((option) => option.choice === 'leave')).toBe(false);
 	});
 
-	it('修士2 も同じ3つ（合ってる・退部は出さない）', () => {
+	it('修士2 も同じ3つ（合ってるは出さない）', () => {
 		expect(promotionOptions(6).map((option) => option.label)).toEqual(['卒業してOB・OG', '留年してもう1年', '違う']);
-		expect(promotionOptions(6).some((option) => option.choice === 'leave')).toBe(false);
+	});
+
+	it('退部のボタンはどの学年にも出さない', () => {
+		for (const grade of [1, 2, 3, 4, 5, 6]) {
+			expect(promotionOptions(grade).some((option) => option.label === '退部する')).toBe(false);
+		}
 	});
 
 	it('OB/OG・学年不明は選択肢が無い', () => {
@@ -62,9 +66,9 @@ describe('DM のボタン', () => {
 		expect(promotionOptions(0)).toEqual([]);
 	});
 
-	it('退部は danger、進級・卒業は primary', () => {
-		expect(promotionOptions(3).find((option) => option.choice === 'leave')?.style).toBe('danger');
+	it('進級・卒業は primary、違うは secondary', () => {
 		expect(promotionOptions(3).find((option) => option.choice === 'confirm')?.style).toBe('primary');
+		expect(promotionOptions(3).find((option) => option.choice === 'correct')?.style).toBe('secondary');
 		expect(promotionOptions(4).find((option) => option.choice === 'graduate')?.style).toBe('primary');
 	});
 });
@@ -72,13 +76,13 @@ describe('DM のボタン', () => {
 describe('提示どおりの回答', () => {
 	it('合ってるで1つ上がる', () => {
 		for (const grade of [1, 2, 3]) {
-			expect(promotionOutcome(grade, 'confirm')).toEqual({ grade: grade + 1, status: 'active', note: null });
+			expect(promotionOutcome(grade, 'confirm')).toEqual({ grade: grade + 1, note: null });
 		}
-		expect(promotionOutcome(5, 'confirm')).toEqual({ grade: 6, status: 'active', note: null });
+		expect(promotionOutcome(5, 'confirm')).toEqual({ grade: 6, note: null });
 	});
 
 	it('学部4の合ってるは修士1（大学院に進学）', () => {
-		expect(promotionOutcome(4, 'confirm')).toEqual({ grade: 5, status: 'active', note: '大学院に進学' });
+		expect(promotionOutcome(4, 'confirm')).toEqual({ grade: 5, note: '大学院に進学' });
 	});
 
 	it('修士2に合ってるは無い', () => {
@@ -86,26 +90,20 @@ describe('提示どおりの回答', () => {
 	});
 
 	it('留年は学年を変えない', () => {
-		expect(promotionOutcome(4, 'stay')).toEqual({ grade: 4, status: 'active', note: '留年' });
-		expect(promotionOutcome(6, 'stay')).toEqual({ grade: 6, status: 'active', note: '留年' });
+		expect(promotionOutcome(4, 'stay')).toEqual({ grade: 4, note: '留年' });
+		expect(promotionOutcome(6, 'stay')).toEqual({ grade: 6, note: '留年' });
 		expect(promotionOutcome(2, 'stay')).toBeNull();
 	});
 
 	it('卒業は OB/OG として台帳に残す', () => {
-		expect(promotionOutcome(4, 'graduate')).toEqual({ grade: 10, status: 'active', note: '卒業' });
-		expect(promotionOutcome(6, 'graduate')).toEqual({ grade: 10, status: 'active', note: '卒業' });
+		expect(promotionOutcome(4, 'graduate')).toEqual({ grade: 10, note: '卒業' });
+		expect(promotionOutcome(6, 'graduate')).toEqual({ grade: 10, note: '卒業' });
 		expect(promotionOutcome(3, 'graduate')).toBeNull();
 	});
 
-	it('退部は学年を変えずに status を落とす', () => {
-		for (const grade of [1, 2, 3, 5]) {
-			expect(promotionOutcome(grade, 'leave')).toEqual({ grade, status: 'left', note: '退部' });
-		}
-	});
-
-	it('学部4・修士2 は退部を受け付けない（抜けるときは /member leave）', () => {
-		expect(promotionOutcome(4, 'leave')).toBeNull();
-		expect(promotionOutcome(6, 'leave')).toBeNull();
+	it('退部の選択は無い（抜けた人はギルド退出の同期で left になる）', () => {
+		expect(promotionOptions(2).some((option) => option.choice === 'correct')).toBe(true);
+		expect(promotionOptions(2).some((option) => option.label === '退部する')).toBe(false);
 	});
 
 	it('その他の選択は台帳に反映しない（管理者の承認待ち）', () => {

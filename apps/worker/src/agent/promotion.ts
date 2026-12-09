@@ -39,22 +39,24 @@ export type PromotionOption = {
 /**
  * DM のボタン。
  *
- * - 学部1〜3・修士1: 合ってる / 違う / 退部する
- * - 学部4・修士2: 卒業してOB・OG / 留年してもう1年 / 違う（退部は出さない。OB/OG になる学年なので）
+ * - 学部1〜3・修士1: 合ってる / 違う
+ * - 学部4・修士2: 卒業してOB・OG / 留年してもう1年 / 違う
+ *
+ * 退部は出さない。抜けた人はギルド退出の同期で台帳が left になり、DM も届かなくなる。
  */
 export function promotionOptions(grade: number): PromotionOption[] {
 	if (!isPromotionTarget(grade)) return [];
 	const graduating = grade === 4 || grade === 6;
 	const options: PromotionOption[] = [];
 
-	if (!graduating) options.push({ choice: 'confirm', label: '合ってる', style: 'primary' });
 	if (graduating) {
 		options.push({ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' });
 		options.push({ choice: 'stay', label: '留年してもう1年', style: 'secondary' });
+	} else {
+		options.push({ choice: 'confirm', label: '合ってる', style: 'primary' });
 	}
 
 	options.push({ choice: 'correct', label: '違う', style: 'secondary' });
-	if (!graduating) options.push({ choice: 'leave', label: '退部する', style: 'danger' });
 	return options;
 }
 
@@ -68,9 +70,8 @@ export function isPlausibleCorrection(grade: number, selected: number): boolean 
 }
 
 export type PromotionOutcome = {
-	/** 反映後の学年。退部でも台帳の学年は残す。 */
+	/** 反映後の学年。 */
 	grade: number;
-	status: 'active' | 'left';
 	/** 年度レコードに残す理由。 */
 	note: string | null;
 };
@@ -78,8 +79,7 @@ export type PromotionOutcome = {
 /**
  * ボタンの回答から台帳の反映内容を決める。
  *
- * 卒業は OB/OG（grade 10）として台帳に残す（退部とは別）。
- * 退部は学年を変えずに status だけ落とす。
+ * 卒業は OB/OG（grade 10）として台帳に残す。
  * 「違う」の学年は `correctPromotion()` が扱う。
  */
 export function promotionOutcome(grade: number, choice: PromotionChoice): PromotionOutcome | null {
@@ -87,18 +87,14 @@ export function promotionOutcome(grade: number, choice: PromotionChoice): Promot
 		case 'confirm': {
 			const next = nextPromotionGrade(grade);
 			if (next === null) return null;
-			return { grade: next, status: 'active', note: grade === 4 ? '大学院に進学' : null };
+			return { grade: next, note: grade === 4 ? '大学院に進学' : null };
 		}
 		case 'stay':
 			if (grade !== 4 && grade !== 6) return null;
-			return { grade, status: 'active', note: '留年' };
+			return { grade, note: '留年' };
 		case 'graduate':
 			if (grade !== 4 && grade !== 6) return null;
-			return { grade: OB_OG_GRADE, status: 'active', note: '卒業' };
-		case 'leave':
-			// OB/OG になる学年（学部4・修士2）は退部を出していない。抜けるときは管理者が /member leave。
-			if (grade === 4 || grade === 6) return null;
-			return { grade, status: 'left', note: '退部' };
+			return { grade: OB_OG_GRADE, note: '卒業' };
 		default:
 			return null;
 	}

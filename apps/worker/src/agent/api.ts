@@ -69,7 +69,7 @@ export type GuildAgentApi = {
 		discordId: string,
 		choice: PromotionChoice,
 	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number; status: 'active' | 'left'; note: string | null }
+		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
 	>;
 	correctPromotion(

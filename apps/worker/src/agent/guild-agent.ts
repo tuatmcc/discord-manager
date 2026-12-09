@@ -342,7 +342,7 @@ export class GuildAgent extends DurableObject<Env> {
 		discordId: string,
 		choice: PromotionChoice,
 	):
-		| { ok: true; gradeFrom: number; gradeTo: number; status: 'active' | 'left'; note: string | null }
+		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
 		const db = this.db();
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
@@ -364,16 +364,15 @@ export class GuildAgent extends DurableObject<Env> {
 
 		const gradeFrom = member.grade;
 		ledger.setMemberGrade(db, discordId, outcome.grade);
-		if (outcome.status === 'left') ledger.setMemberStatus(db, discordId, 'left');
 		ledger.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
 			grade: outcome.grade,
-			status: outcome.status,
+			status: member.status,
 			note: outcome.note,
 			recordedAt: Date.now(),
 		});
-		return { ok: true, gradeFrom, gradeTo: outcome.grade, status: outcome.status, note: outcome.note };
+		return { ok: true, gradeFrom, gradeTo: outcome.grade, note: outcome.note };
 	}
 
 	/** その他の回答を受け付ける（学年の決定は管理者の承認待ち）。 */

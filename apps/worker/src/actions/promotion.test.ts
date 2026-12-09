@@ -39,9 +39,7 @@ function context(
 		syncError?: Error;
 	} = {},
 ) {
-	const answerPromotion = vi.fn(
-		async () => options.answer ?? { ok: true as const, gradeFrom: 2, gradeTo: 3, status: 'active' as const, note: null },
-	);
+	const answerPromotion = vi.fn(async () => options.answer ?? { ok: true as const, gradeFrom: 2, gradeTo: 3, note: null });
 	const correctPromotion = vi.fn(async () => options.correct ?? { ok: true as const, gradeFrom: 2, gradeTo: 2 });
 	const markPromotionOther = vi.fn(async () => options.other ?? true);
 	const getMember = vi.fn(async () => (options.member === undefined ? member(2) : options.member));
@@ -81,33 +79,24 @@ describe('promotion.answer（提示どおり）', () => {
 	});
 
 	it('学部4の合ってるは修士1年として受け付ける', async () => {
-		const { ctx } = context({ answer: { ok: true, gradeFrom: 4, gradeTo: 5, status: 'active', note: '大学院に進学' } });
+		const { ctx } = context({ answer: { ok: true, gradeFrom: 4, gradeTo: 5, note: '大学院に進学' } });
 		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:confirm' }));
 		expect(body).toContain('2026年度: 修士1年');
 		expect(body).toContain('修士1年として受け付けた');
 	});
 
 	it('留年はそのまま', async () => {
-		const { ctx } = context({ answer: { ok: true, gradeFrom: 4, gradeTo: 4, status: 'active', note: '留年' } });
+		const { ctx } = context({ answer: { ok: true, gradeFrom: 4, gradeTo: 4, note: '留年' } });
 		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:stay' }));
 		expect(body).toContain('2026年度: 学部4年');
 		expect(body).toContain('留年で受け付けた');
 	});
 
 	it('卒業は OB/OG として残し、お祝いを添える', async () => {
-		const { ctx } = context({ answer: { ok: true, gradeFrom: 6, gradeTo: 10, status: 'active', note: '卒業' } });
+		const { ctx } = context({ answer: { ok: true, gradeFrom: 6, gradeTo: 10, note: '卒業' } });
 		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:graduate' }));
 		expect(body).toContain('OB・OG');
 		expect(body).toContain('卒業おめでとう');
-	});
-
-	it('退部は学年を出さず、ロールを外すと伝える', async () => {
-		const { ctx } = context({ answer: { ok: true, gradeFrom: 3, gradeTo: 3, status: 'left', note: '退部' } });
-		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:leave' }));
-		expect(body).toContain('退部');
-		expect(body).toContain('/member apply');
-		expect(body).toContain('学年ロールを外す');
-		expect(body).not.toContain('学部3年');
 	});
 
 	it('回答済み・期限切れ・対象外は理由を返す', async () => {
@@ -128,6 +117,7 @@ describe('promotion.answer（提示どおり）', () => {
 
 	it('受け付けない選択（違う等）は input で弾く', () => {
 		expect(() => promotionAnswer.input.parse({ id: '2026:correct' })).toThrow();
+		expect(() => promotionAnswer.input.parse({ id: '2026:leave' })).toThrow();
 		expect(() => promotionAnswer.input.parse({ id: '2026' })).toThrow();
 		expect(promotionAnswer.input.parse({ id: '2026:stay' })).toEqual({ id: '2026:stay' });
 	});
