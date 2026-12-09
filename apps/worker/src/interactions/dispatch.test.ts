@@ -275,6 +275,22 @@ describe('dispatch', () => {
 		expect(firstText(reply.components)).toContain('入力が不正');
 	});
 
+	it('撤去した入部モーダルのボタンには Web フォームへの案内を返す', async () => {
+		for (const actionId of ['member.submit', 'member.submit.step2', 'member.submit.step3', 'member.apply.step2', 'member.apply.cancel']) {
+			const reply = await dispatch({
+				env: testEnv,
+				guildId: 'g',
+				actor: member,
+				resolved: { kind: 'action', actionId, input: {} },
+				ledger: fakeLedger(),
+				rest: testRest,
+			});
+			if (reply.kind !== 'reply') throw new Error('reply を期待した');
+			expect(firstText(reply.components)).toContain('Web フォームに移った');
+			expect(firstText(reply.components)).toContain('/member apply');
+		}
+	});
+
 	it('pending を返すと承認ボタンつきの応答になる', async () => {
 		const ledger = fakeLedger();
 		const reply = await dispatch({

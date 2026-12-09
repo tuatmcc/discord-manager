@@ -13,6 +13,16 @@ import { encodeComponentId, type ResolvedInteraction } from './resolve';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** 撤去した入部モーダルの action。古いメッセージのボタンに案内を返すために持つ。 */
+const LEGACY_APPLY_ACTIONS = new Set([
+	'member.submit',
+	'member.submit.step2',
+	'member.submit.step3',
+	'member.apply.step2',
+	'member.apply.step3',
+	'member.apply.cancel',
+]);
+
 export type DispatchArgs = {
 	env: Env;
 	guildId: string;
@@ -58,7 +68,13 @@ async function runActionById(
 	approval: { approvedBy: string } | null,
 ): Promise<Reply> {
 	const action = getAction(actionId);
-	if (!action) return notice(`action \`${actionId}\` は登録されていない。`);
+	if (!action) {
+		// 撤去した入部モーダルのボタンが古いメッセージに残っていることがある。
+		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
+			return notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。');
+		}
+		return notice(`action \`${actionId}\` は登録されていない。`);
+	}
 
 	if (action.permission === 'admin' && !args.actor.isAdmin) {
 		return notice('この操作には管理者権限が要る。');
