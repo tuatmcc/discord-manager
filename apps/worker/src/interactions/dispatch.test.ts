@@ -101,6 +101,11 @@ function fakeLedger(): GuildAgentApi {
 		async claimModalToken() {
 			return true;
 		},
+		async saveApplyDraft() {},
+		async getApplyDraft() {
+			return null;
+		},
+		async deleteApplyDraft() {},
 		async listYearRecords() {
 			return [];
 		},

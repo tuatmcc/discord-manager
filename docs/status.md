@@ -6,9 +6,12 @@
 
 `/member`
 
-- `apply [user]` … 入部申請モーダルを開く（入学年度・学年は選択式、本名・学籍番号・同意はテキスト）。
+- `apply [user]` … 入部申請を始める。Google フォーム（2025年度 MCC入部フォーム）と同じ項目を
+  モーダル3枚で集める。1枚目=氏名・ふりがな・性別・学科・学年、2枚目=学籍番号・大学メール・
+  緊急連絡先・保険加入・入学年度、3枚目=その他（任意）・個人情報の同意。各ステップは
+  ephemeral の「次へ」ボタンでつなぐ（モーダル送信の応答では次のモーダルを開けないため）。
   表示名はフォームで聞かず、Discord のアカウント（サーバーニックネーム優先）から取る。
-  `user` は管理者のみ指定でき、省略時は自分。代理申請も承認待ちを積むところまで。
+  `user` は管理者のみ指定でき、省略時は自分。代理申請は同意を取らず、承認待ちを積むところまで。
 - `whoami` … 自分の登録内容（ephemeral）
 - `list [grade] [status]` … 部員一覧
 - `leave user` … 退部にする（学年ロールも外す）
@@ -27,7 +30,11 @@
 
 ## 仕組み
 
-- 入部フロー: `apply` モーダル → `member.submit` が承認待ちを積む（承認時に `member.register.execute` が登録してロールキューに積む）。
+- 入部フロー: `apply` → モーダル3枚（`member.submit` → `member.submit.step2` → `member.submit.step3`）→
+  承認待ち（承認時に `member.register.execute` が登録してロールキューに積む）。
+  途中までの入力は `apply_drafts`（DO）に持ち、ステップごとに15分延長・失効する。
+  個人情報は `member_profile_fields` に項目名で入れる（full_name / furigana / gender / department /
+  student_id / email / emergency_phone / insurance / note）。
   管理者が `user` を指定した代理申請も同じ経路で、承認待ちを積むところまで。
   表示名（ハンドルネーム）はフォームでは聞かず、提出時に Discord から引く（ニックネーム → グローバル表示名 → ユーザー名）。
   入学年度と学年は String Select。入学年度は「来年 + 今年 + 過去20年」の22件、学年は
@@ -61,6 +68,8 @@
 - オプション名は Discord の制約で snake_case（小文字のみ）
 - サブコマンドの値は `data.options[0].options`、グループはさらに1段深い
 - モーダルは defer 後は返せないので `response: 'modal'` の action だけ ACK 前に実行する（I/O 禁止）
+- モーダル送信の応答でもう1枚のモーダルは開けない。次のモーダルはボタン（MessageComponent）から開く
+  （`peekModalAction` はコマンドとボタンの両方を見る）
 - モーダルの custom_id は `act:<actionId>:<payload>`。actionId より後ろのコロンはまとめて arg として渡る
 - `deriveGrade` は maxGrade で頭打ち。卒業判定は上限なしで計算する
 - `ApiType` に Cloudflare の `Env` を持ち込むと dashboard の typecheck が壊れるので、書き込み系 API は `app.ts` 側に置く

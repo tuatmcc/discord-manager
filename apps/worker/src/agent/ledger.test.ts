@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	claimModalToken,
+	deleteApplyDraft,
+	getApplyDraft,
+	saveApplyDraft,
 	defaultSettings,
 	getMember,
 	getMemberHistory,
@@ -203,5 +206,37 @@ describe('年度ごとの履歴', () => {
 		upsertYearRecord(db, record({ fiscalYear: 2025, grade: 2 }));
 		upsertYearRecord(db, record({ fiscalYear: 2026, grade: 3 }));
 		expect(getMemberHistory(db, 'u1').map((r) => r.fiscalYear)).toEqual([2026, 2025]);
+	});
+});
+
+describe('apply_drafts', () => {
+	const draft = { id: 'ad_1', discordId: 'u1', data: { fullName: '岡図 太郎', grade: 2 }, ttlMs: 60_000 };
+
+	it('保存して読み出せる（同じ id は上書き）', () => {
+		saveApplyDraft(db, draft);
+		expect(getApplyDraft(db, 'ad_1')?.data).toEqual({ fullName: '岡図 太郎', grade: 2 });
+
+		saveApplyDraft(db, { ...draft, data: { fullName: '岡図 次郎', grade: 3 } });
+		expect(getApplyDraft(db, 'ad_1')?.data).toEqual({ fullName: '岡図 次郎', grade: 3 });
+	});
+
+	it('期限切れは返さない', () => {
+		saveApplyDraft(db, { ...draft, ttlMs: 1 });
+		expect(getApplyDraft(db, 'ad_1', Date.now() + 10)).toBeNull();
+	});
+
+	it('削除できる', () => {
+		saveApplyDraft(db, draft);
+		deleteApplyDraft(db, 'ad_1');
+		expect(getApplyDraft(db, 'ad_1')).toBeNull();
+	});
+
+	it('壊れた JSON は捨てる', () => {
+		db.exec(
+			`INSERT INTO apply_drafts (id, discord_id, data_json, created_at, updated_at, expires_at)
+			 VALUES ('ad_bad', 'u1', 'not json', 0, 0, ?)`,
+			Date.now() + 60_000,
+		);
+		expect(getApplyDraft(db, 'ad_bad')).toBeNull();
 	});
 });

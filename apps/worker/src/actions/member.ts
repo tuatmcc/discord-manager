@@ -7,6 +7,19 @@ import type { MemberView } from '../agent/types';
 import { describeRoleDrift, diffGradeRoles } from '../agent/role-sync';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
+
+/** 個人情報の項目名。台帳には英語キーで入っているので、表示だけ日本語にする。 */
+const PROFILE_LABELS: Record<string, string> = {
+	full_name: '本名',
+	furigana: 'ふりがな',
+	gender: '性別',
+	department: '学科',
+	student_id: '学籍番号',
+	email: 'メール',
+	emergency_phone: '緊急連絡先',
+	insurance: '保険',
+	note: 'その他',
+};
 /** 入部申請の承認後に走る action id。apply 側（join.ts）も同じ id で承認待ちを積む。 */
 export const REGISTER_EXECUTE_ACTION_ID = 'member.register.execute';
 
@@ -26,6 +39,8 @@ const registrationFields = {
 	grade: optionalGrade,
 	full_name: optionalText(100),
 	student_id: optionalText(50),
+	// 入部フォームで集める残りの個人情報（ふりがな・性別・学科・連絡先など）。
+	profile: z.record(z.string().min(1).max(50), z.string().max(500)).optional(),
 };
 
 const registerExecuteInput = z.object({ user: snowflake, ...registrationFields, activate: z.boolean().optional() });
@@ -37,10 +52,14 @@ type Registration = {
 	grade?: number;
 	full_name?: string;
 	student_id?: string;
+	profile?: Record<string, string>;
 	activate?: boolean;
 };
 async function registerMember(ctx: ActionContext, input: Registration): Promise<Reply> {
 	const profile: Record<string, string> = {};
+	for (const [key, value] of Object.entries(input.profile ?? {})) {
+		if (value.trim() !== '') profile[key] = value;
+	}
 	if (input.full_name !== undefined) profile.full_name = input.full_name;
 	if (input.student_id !== undefined) profile.student_id = input.student_id;
 
@@ -97,7 +116,7 @@ export const memberWhoami = defineAction({
 		}
 		// 個人情報は本人にだけ返す（この応答は ephemeral）
 		const profile = Object.entries(detail.profile)
-			.map(([key, value]) => `- ${key}: ${value ?? '(未設定)'}`)
+			.map(([key, value]) => `- ${PROFILE_LABELS[key] ?? key}: ${value ?? '(未設定)'}`)
 			.join('\n');
 		const body = [
 			`**${detail.member.displayName}**`,
