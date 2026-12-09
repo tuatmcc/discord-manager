@@ -167,6 +167,7 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 
 コマンドは `/member apply|whoami|list|roles` と `/year snapshot`（管理者のみ）。
 `/member apply` は任意の `user`（管理者のみ・省略時は自分）を取り、残りの登録情報はモーダルで受ける。
+表示名は Discord のアカウント（サーバーニックネーム優先）から取るので、フォームでは聞かない。
 入部は `apply` → 承認待ち → 承認の一本道で、管理者の代理申請も同じ経路を通る。
 
 ## API と dashboard
