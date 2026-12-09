@@ -172,6 +172,22 @@ describe('app', () => {
 			expect(response.headers.get('location')).toBe('/?login=error&reason=code');
 		});
 
+		it('管理者なら session cookie を発行して / に戻す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (input: RequestInfo | URL) => {
+					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+					if (url.endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
+					if (url.endsWith('/users/@me'))
+						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
+					if (url.endsWith('/guilds/1')) return new Response(JSON.stringify({ owner_id: 'u1' }), { status: 200 });
+					return new Response('nope', { status: 500 });
+				}),
+			);
+			const response = await callback('state=s1', 'dm_oauth_state=s1');
+			expect(response.headers.get('location')).toBe('/');
+			expect(response.headers.get('set-cookie')).toContain('dm_session=');
+		});
 		it('ユーザー取得で落ちたら reason=user で返す', async () => {
 			vi.stubGlobal(
 				'fetch',
