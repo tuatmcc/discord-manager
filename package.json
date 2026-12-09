@@ -20,7 +20,8 @@
 	},
 	"devDependencies": {
 		"oxfmt": "^0.70.0",
-		"oxlint": "^1.85.0"
+		"oxlint": "^1.85.0",
+		"oxlint-tsgolint": "^7.0.2009"
 	},
 	"packageManager": "pnpm@11.27.0"
 }
