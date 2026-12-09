@@ -102,6 +102,15 @@ describe('GET /api/apply', () => {
 		expect(body.options.grades).toHaveLength(7);
 	});
 
+	it('古いセッション（inGuild 未判定）は needsReauth を立てる', async () => {
+		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', exp: Date.now() + 60_000 });
+		const response = await app.request('/api/apply', { headers: { cookie: `dm_session=${token}` } }, env(), executionCtx);
+		const body = (await response.json()) as { inGuild: boolean | null; needsReauth: boolean; authenticated: boolean };
+		expect(body.authenticated).toBe(true);
+		expect(body.inGuild).toBeNull();
+		expect(body.needsReauth).toBe(true);
+	});
+
 	it('ログイン済みなら CSRF トークンと選択肢を返す', async () => {
 		const response = await app.request('/api/apply', { headers: { cookie: await sessionCookie() } }, env(), executionCtx);
 		const body = (await response.json()) as { authenticated: boolean; inGuild: boolean; status: string; csrf: string };
@@ -192,6 +201,18 @@ describe('POST /api/apply', () => {
 			executionCtx,
 		);
 		expect(response.status).toBe(403);
+	});
+
+	it('参加を判定できていなければ 403 で連携し直しを促す', async () => {
+		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', exp: Date.now() + 60_000 });
+		const cookie = `dm_session=${token}`;
+		const csrfResponse = await app.request('/api/apply', { headers: { cookie } }, env(), executionCtx);
+		const csrfBody = (await csrfResponse.json()) as { csrf: string };
+		const response = await post(form, { cookie, 'x-csrf-token': csrfBody.csrf, origin: 'https://example.com' });
+		expect(response.status).toBe(403);
+		const body = (await response.json()) as { error: string; login: string };
+		expect(body.error).toBe('reauth required');
+		expect(body.login).toBe('/auth/login?next=/apply&reauth=1');
 	});
 
 	it('ギルド未参加は 403', async () => {

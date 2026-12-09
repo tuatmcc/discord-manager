@@ -8,8 +8,8 @@
 export type SessionPayload = {
 	userId: string;
 	name: string;
-	/** ギルドに参加しているか（OAuth の guilds スコープで確認した結果）。 */
-	inGuild?: boolean;
+	/** ギルドに参加しているか（OAuth の guilds スコープで確認した結果）。判定できなければ null。 */
+	inGuild?: boolean | null;
 	/** ギルドの管理者か（ログイン時に bot トークンで確認した結果）。 */
 	isAdmin?: boolean;
 	/** 有効期限（epoch ms）。 */

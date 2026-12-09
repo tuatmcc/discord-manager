@@ -211,6 +211,91 @@ describe('app', () => {
 			// state Cookie は消す（使い捨て）
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
 		});
+		/** `set-cookie` からセッションを読む（inGuild の判定を確かめる）。 */
+		async function sessionFrom(response: Response) {
+			const { verifySession } = await import('./auth/session');
+			const cookie = response.headers.get('set-cookie') ?? '';
+			const match = /dm_session=([^;]+)/.exec(cookie);
+			return match?.[1] ? verifySession('sess', match[1]) : null;
+		}
+
+		it('guilds スコープで参加を確認し、入部フォームへ戻す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (input: RequestInfo | URL) => {
+					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+					if (url.endsWith('/oauth2/token'))
+						return new Response(JSON.stringify({ access_token: 'at', scope: 'identify guilds' }), { status: 200 });
+					if (url.endsWith('/users/@me'))
+						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
+					if (url.includes('/users/@me/guilds')) return new Response(JSON.stringify([{ id: '1' }]), { status: 200 });
+					if (url.endsWith('/guilds/1')) return new Response(JSON.stringify({ owner_id: 'someone' }), { status: 200 });
+					if (url.endsWith('/guilds/1/members/u1')) return new Response(JSON.stringify({ roles: [] }), { status: 200 });
+					if (url.endsWith('/guilds/1/roles')) return new Response(JSON.stringify([]), { status: 200 });
+					return new Response('nope', { status: 500 });
+				}),
+			);
+			const response = await app.request(
+				`https://example.com/auth/callback?code=code&state=${nonceA}`,
+				{ headers: { cookie: stateCookie(nonceA, '/apply') } },
+				env,
+				executionCtx,
+			);
+			expect(response.headers.get('location')).toBe('/apply');
+			expect((await sessionFrom(response))?.inGuild).toBe(true);
+		});
+
+		it('guilds の一覧に無くても bot が「居る」と言えば参加扱い', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (input: RequestInfo | URL) => {
+					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+					if (url.endsWith('/oauth2/token'))
+						return new Response(JSON.stringify({ access_token: 'at', scope: 'identify guilds' }), { status: 200 });
+					if (url.endsWith('/users/@me'))
+						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: null }), { status: 200 });
+					// 一覧には出てこない（ページング取りこぼし・キャッシュ等）
+					if (url.includes('/users/@me/guilds')) return new Response(JSON.stringify([]), { status: 200 });
+					if (url.endsWith('/guilds/1/members/u1')) return new Response(JSON.stringify({ roles: [] }), { status: 200 });
+					if (url.endsWith('/guilds/1')) return new Response(JSON.stringify({ owner_id: 'someone' }), { status: 200 });
+					if (url.endsWith('/guilds/1/roles')) return new Response(JSON.stringify([]), { status: 200 });
+					return new Response('nope', { status: 500 });
+				}),
+			);
+			const response = await app.request(
+				`https://example.com/auth/callback?code=code&state=${nonceA}`,
+				{ headers: { cookie: stateCookie(nonceA, '/apply') } },
+				env,
+				executionCtx,
+			);
+			expect(response.headers.get('location')).toBe('/apply');
+			expect((await sessionFrom(response))?.inGuild).toBe(true);
+		});
+
+		it('guilds スコープが付いていなければ未参加にせず、連携し直しへ回す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (input: RequestInfo | URL) => {
+					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+					// scope に guilds が無い（古い認可）
+					if (url.endsWith('/oauth2/token'))
+						return new Response(JSON.stringify({ access_token: 'at', scope: 'identify' }), { status: 200 });
+					if (url.endsWith('/users/@me'))
+						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
+					if (url.endsWith('/guilds/1')) return new Response(JSON.stringify({ owner_id: 'u1' }), { status: 200 });
+					return new Response('nope', { status: 500 });
+				}),
+			);
+			const response = await app.request(
+				`https://example.com/auth/callback?code=code&state=${nonceA}`,
+				{ headers: { cookie: stateCookie(nonceA, '/apply') } },
+				env,
+				executionCtx,
+			);
+			expect(response.headers.get('location')).toBe('/apply?join=unknown');
+			expect((await sessionFrom(response))?.inGuild).toBeNull();
+		});
+
 		it('ユーザー取得で落ちたら reason=user で返す', async () => {
 			vi.stubGlobal(
 				'fetch',

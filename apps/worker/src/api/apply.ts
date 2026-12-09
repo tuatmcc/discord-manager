@@ -26,8 +26,10 @@ export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired'
 export type ApplyState = {
 	authenticated: boolean;
 	user: { id: string; name: string } | null;
-	/** ギルドに参加しているか（ログイン時の guilds スコープで確認した結果）。 */
-	inGuild: boolean;
+	/** ギルドに参加しているか（ログイン時の guilds スコープで確認した結果）。判定できなければ null。 */
+	inGuild: boolean | null;
+	/** 参加を判定できていない（古いセッション・スコープ不足）。連携し直しが必要。 */
+	needsReauth: boolean;
 	/** すでに部員ならその内容（表示名と学年だけ）。 */
 	member: { displayName: string; grade: number | null; status: string } | null;
 	status: ApplyStatus;
@@ -85,10 +87,13 @@ applyApi.get('/', async (c) => {
 	const secret = sessionSecret(c.env);
 	const csrf = session && secret ? await csrfToken(secret, session) : null;
 
+	const inGuild = session === null ? null : (session.inGuild ?? null);
 	const base: ApplyState = {
 		authenticated: session !== null,
 		user: session ? { id: session.userId, name: session.name } : null,
-		inGuild: session?.inGuild === true,
+		inGuild,
+		// 古いセッション（guilds スコープを付ける前）や判定失敗は「連携し直し」に回す。
+		needsReauth: session !== null && inGuild === null,
 		member: null,
 		status: 'none',
 		pending: null,
@@ -123,6 +128,10 @@ function sameOrigin(c: { req: { header: (name: string) => string | undefined }; 
 applyApi.post('/', async (c) => {
 	const session = await readSession(c);
 	if (!session) return c.json({ error: 'login required', login: '/auth/login?next=/apply' }, 401);
+	if (session.inGuild === null || session.inGuild === undefined) {
+		// 参加を判定できていない。再認可（同意画面つき）へ回す。
+		return c.json({ error: 'reauth required', login: '/auth/login?next=/apply&reauth=1' }, 403);
+	}
 	if (session.inGuild !== true) return c.json({ error: 'not in guild' }, 403);
 
 	const secret = sessionSecret(c.env);
