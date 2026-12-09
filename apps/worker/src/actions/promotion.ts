@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineAction } from './registry';
 import { container, modal, modalLabel, modalStringSelect, modalTextInput, separator, text, truncate } from '../discord/components';
 import { GRADE_OPTIONS, gradeLabel, normalizeGrade, OB_OG_GRADE } from '../agent/grade';
+import { isPlausibleCorrection, isPromotionTarget } from '../agent/promotion';
 import { encodeComponentId } from '../interactions/resolve';
 import type { PendingField, PromotionChoice } from '../agent/types';
 import type { Reply } from './types';
@@ -9,8 +10,9 @@ import type { Reply } from './types';
 /**
  * 4月の進級確認の回答。
  *
- * DM のボタン（進級 / 据え置き / 卒業）はその場で学年を更新する。
- * 「その他」はモーダルで希望学年と理由を受け、管理者の承認待ちに積む。
+ * DM では来年度の学年をこちらで計算して提示し、正しいかを確認する。
+ * 「合ってる」「留年」「卒業」「退部」はその場で反映し、
+ * 「違う」はモーダルで学年（＋理由）を受け、想定内なら反映・想定外や自由記述は管理者の承認待ちに積む。
  */
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
@@ -20,28 +22,26 @@ function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
 }
 
+const REASON_MESSAGES = {
+	closed: 'この進級確認は終了している。学年を変えたいときは管理者に伝えてくれ。',
+	deadline: '回答期限を過ぎている（据え置きで締め切った）。変えたいときは管理者に伝えてくれ。',
+	answered: 'すでに回答している。変えたいときは管理者に伝えてくれ。',
+	'not-target': 'この進級確認の対象ではない（OB/OG・学年不明・退部済みなど）。',
+	'unknown-grade': '台帳の学年が分からないので進級できない。管理者に伝えてくれ。',
+	invalid: 'この選択は今の学年では使えない。管理者に伝えてくれ。',
+} as const;
+
 export const promotionAnswer = defineAction({
 	id: 'promotion.answer',
-	description: '進級確認に回答する（進級・据え置き・進学・卒業・退部）',
+	description: '進級確認に回答する（合ってる・留年・卒業・退部）',
 	permission: 'member',
-	input: z.object({ id: z.string().regex(/^\d{4}:(advance|stay|graduate|doctor|leave)$/, '回答の形式が不正') }),
+	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate|leave)$/, '回答の形式が不正') }),
 	async run(ctx, input) {
-		const [yearRaw, rawChoice] = input.id.split(':') as [string, PromotionChoice];
+		const [yearRaw, choice] = input.id.split(':') as [string, PromotionChoice];
 		const fiscalYear = Number(yearRaw);
-		const choice = rawChoice;
 
 		const result = await ctx.ledger.answerPromotion(fiscalYear, ctx.actor.id, choice);
-		if (!result.ok) {
-			const messages: Record<typeof result.reason, string> = {
-				closed: 'この進級確認は終了している。学年を変えたいときは管理者に伝えてくれ。',
-				deadline: '回答期限を過ぎている（据え置きで締め切った）。変えたいときは管理者に伝えてくれ。',
-				answered: 'すでに回答している。変えたいときは管理者に伝えてくれ。',
-				'not-target': 'この進級確認の対象ではない（OB/OG・学年不明・退部済みなど）。',
-				'unknown-grade': '台帳の学年が分からないので進級できない。管理者に伝えてくれ。',
-				invalid: 'この選択は今の学年では使えない。管理者に伝えてくれ。',
-			};
-			return reply(messages[result.reason]);
-		}
+		if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
 
 		let queued = 0;
 		try {
@@ -63,13 +63,11 @@ export const promotionAnswer = defineAction({
 		const reason =
 			result.note === '卒業'
 				? '卒業おめでとう。OB・OG として台帳に残す。'
-				: result.note === '博士後期へ進学'
-					? '博士後期へ進学おめでとう。OB・OG として台帳に残す。'
-					: result.note === '大学院に進学'
-						? '修士1年として受け付けた。'
-						: choice === 'stay'
-							? '据え置きで受け付けた。'
-							: '';
+				: result.note === '大学院に進学'
+					? '修士1年として受け付けた。'
+					: result.note === '留年'
+						? '留年で受け付けた。'
+						: '';
 		return reply(
 			[head, reason, result.status === 'left' ? '学年ロールを外す。' : '', queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '']
 				.filter(Boolean)
@@ -78,37 +76,32 @@ export const promotionAnswer = defineAction({
 	},
 });
 
-/** 「その他」の入力モーダル。 */
-export function promotionOtherModal(fiscalYear: number): ReturnType<typeof modal> {
-	return modal(encodeComponentId('promotion.other.submit', String(fiscalYear)), '進級の確認（その他）', [
+/** 「違う」の入力モーダル。学年を選び、必要なら理由を書いてもらう。 */
+export function promotionCorrectModal(fiscalYear: number): ReturnType<typeof modal> {
+	return modal(encodeComponentId('promotion.correct.submit', String(fiscalYear)), '来年度の学年を教えてくれ', [
+		modalLabel('来年度の学年', modalStringSelect({ customId: 'grade', options: GRADE_OPTIONS, placeholder: '選ぶ', required: true })),
 		modalLabel(
-			'今年度の学年',
-			modalStringSelect({
-				customId: 'grade',
-				options: GRADE_OPTIONS,
-				placeholder: '選ぶ',
-				required: true,
-			}),
+			'理由・補足（任意）',
+			modalTextInput({ customId: 'note', maxLength: 500, placeholder: '留年・休学・編入など、あれば書いてくれ' }),
 		),
-		modalLabel('理由・補足（任意）', modalTextInput({ customId: 'note', maxLength: 500, placeholder: '事情があれば書いてくれ' })),
 	]);
 }
 
-export const promotionOther = defineAction({
-	id: 'promotion.other',
-	description: '進級確認に「その他」で回答する',
+export const promotionCorrect = defineAction({
+	id: 'promotion.correct',
+	description: '進級確認に「違う」で回答する（学年を選ぶ）',
 	permission: 'member',
 	response: 'modal',
 	input: z.object({ id: z.string().regex(/^\d{4}$/, '年度の形式が不正') }),
 	async run(_ctx, input) {
 		// 3秒以内にモーダルを返す。期限や回答済みは送信時に判定する。
-		return { kind: 'modal', modal: promotionOtherModal(Number(input.id)) };
+		return { kind: 'modal', modal: promotionCorrectModal(Number(input.id)) };
 	},
 });
 
-export const promotionOtherSubmit = defineAction({
-	id: 'promotion.other.submit',
-	description: '「その他」の回答を受け付ける',
+export const promotionCorrectSubmit = defineAction({
+	id: 'promotion.correct.submit',
+	description: '「違う」の回答を受け付ける',
 	permission: 'member',
 	input: z.object({
 		id: z.string().regex(/^\d{4}$/, '年度の形式が不正'),
@@ -122,17 +115,46 @@ export const promotionOtherSubmit = defineAction({
 		const fiscalYear = Number(input.id);
 		const grade = normalizeGrade(Number(input.grade));
 
-		const accepted = await ctx.ledger.markPromotionOther(fiscalYear, ctx.actor.id, input.note ?? '');
-		if (!accepted) {
-			return reply('この進級確認は終了しているか、すでに回答済み。変えたいときは管理者に伝えてくれ。');
+		const member = await ctx.ledger.getMember(ctx.actor.id);
+		if (!member || member.grade === null) return reply(REASON_MESSAGES['unknown-grade']);
+		if (!isPromotionTarget(member.grade)) return reply(REASON_MESSAGES['not-target']);
+
+		// 留年か、計算どおりの進級で、理由も無いなら本人の申告でそのまま反映する。
+		if (input.note === undefined && isPlausibleCorrection(member.grade, grade)) {
+			const result = await ctx.ledger.correctPromotion(fiscalYear, ctx.actor.id, grade);
+			if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
+
+			let queued = 0;
+			try {
+				queued = (await ctx.ledger.syncMemberRoles(ctx.actor.id)).queued;
+			} catch (error) {
+				console.error('role sync failed after promotion correction', { discordId: ctx.actor.id, error: String(error) });
+			}
+			await ctx.ledger.recordAudit({
+				actorId: ctx.actor.id,
+				action: 'member.promotion.correct',
+				target: String(grade),
+				detail: { fiscalYear, gradeFrom: member.grade },
+			});
+			return reply(
+				[
+					`**${fiscalYear}年度: ${gradeLabel(grade)}** として受け付けた（本人の申告）。`,
+					queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
+				]
+					.filter(Boolean)
+					.join('\n'),
+			);
 		}
 
-		const member = await ctx.ledger.getMember(ctx.actor.id);
+		const note = input.note ?? '';
+		const accepted = await ctx.ledger.markPromotionOther(fiscalYear, ctx.actor.id, note);
+		if (!accepted) return reply('この進級確認は終了しているか、すでに回答済み。変えたいときは管理者に伝えてくれ。');
+
 		const fields: PendingField[] = [
 			{ label: '対象', value: `<@${ctx.actor.id}>` },
 			{ label: '年度', value: `${fiscalYear}年度` },
-			{ label: '現在', value: member?.grade == null ? '学年不明' : gradeLabel(member.grade) },
-			{ label: '希望', value: gradeLabel(grade), emphasis: true },
+			{ label: '現在', value: gradeLabel(member.grade) },
+			{ label: '申告', value: gradeLabel(grade), emphasis: true },
 			...(input.note === undefined ? [] : [{ label: '理由・補足', value: input.note }]),
 		];
 		return {
@@ -144,7 +166,7 @@ export const promotionOtherSubmit = defineAction({
 				grade,
 				...(input.note === undefined ? {} : { note: input.note }),
 			},
-			summary: [`**進級確認のその他（${fiscalYear}年度）**`, ...fields.map((field) => `${field.label}: ${field.value}`)].join('\n'),
+			summary: [`**進級確認の申告（${fiscalYear}年度）**`, ...fields.map((field) => `${field.label}: ${field.value}`)].join('\n'),
 			fields,
 		};
 	},
@@ -152,7 +174,7 @@ export const promotionOtherSubmit = defineAction({
 
 export const memberPromotionApply = defineAction({
 	id: 'member.promotion.apply',
-	description: '「その他」の回答を承認して学年を反映する',
+	description: '「違う」の申告を承認して学年を反映する',
 	permission: 'admin',
 	input: z.object({
 		user: snowflake,
@@ -184,7 +206,7 @@ export const memberPromotionApply = defineAction({
 		return reply(
 			[
 				`<@${input.user}> を **${gradeLabel(grade)}** にした（${input.fiscal_year}年度）。`,
-				grade === OB_OG_GRADE ? '卒業として退部扱いにした。' : '',
+				grade === OB_OG_GRADE ? 'OB・OG として台帳に残す。' : '',
 				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 			]
 				.filter(Boolean)

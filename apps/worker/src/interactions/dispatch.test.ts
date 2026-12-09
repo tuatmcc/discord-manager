@@ -90,6 +90,9 @@ function fakeLedger(): GuildAgentApi {
 		async markPromotionOther() {
 			return false;
 		},
+		async correctPromotion() {
+			return { ok: true as const, gradeFrom: 2, gradeTo: 2 };
+		},
 		async answerPromotion() {
 			return { ok: false, reason: 'not-target' as const };
 		},

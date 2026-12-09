@@ -45,43 +45,43 @@ function rows(components: unknown[]): AnyComponent[] {
 }
 
 describe('進級確認の DM', () => {
-	it('学部1〜3 は 進級 / 据え置き / 退部 / その他', () => {
+	it('学部1〜3 は来年度を提示して 合ってる / 違う / 退部する', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(2));
-		expect(buttons(view).map((button) => button.label)).toEqual(['進級した', '留年・休学などで学年はそのまま', '退部する', 'その他']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['合ってる', '違う', '退部する']);
 		const body = plainText(view);
 		expect(body).toContain('MCC 進級の確認（2026年度）');
-		expect(body).toContain('現在: 学部2年');
-		expect(body).toContain('進級したなら 学部3年');
+		expect(body).toContain('来年度は 学部3年 になります。合ってますか？');
 		expect(body).toContain('回答期限: 2026-04-14 23:59（JST）');
 	});
 
-	it('学部4 は 進学 / 卒業 / 留年 / 退部 / その他 を1行に並べる', () => {
+	it('学部4 は 合ってる / 留年 / 卒業 / 違う / 退部する を1行に並べる', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(4));
 		expect(buttons(view).map((button) => button.label)).toEqual([
-			'大学院に進学（修士1年）',
+			'合ってる',
+			'学部4年のまま（留年）',
 			'卒業してOB・OG',
-			'留年',
+			'違う',
 			'退部する',
-			'その他',
 		]);
 		expect(rows(view)).toHaveLength(1);
-		expect(plainText(view)).toContain('大学院に進学するなら 修士1年');
+		expect(plainText(view)).toContain('来年度は 修士1年（大学院に進学）になります。合ってますか？');
 	});
 
-	it('修士2 は 博士後期へ進学 / 卒業 / 留年 / 退部 / その他', () => {
+	it('修士2 は 留年 / 卒業 / 違う / 退部する', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(6));
-		expect(buttons(view).map((button) => button.label)).toEqual(['博士後期へ進学', '卒業してOB・OG', '留年', '退部する', 'その他']);
+		expect(buttons(view).map((button) => button.label)).toEqual(['修士2年のまま（留年）', '卒業してOB・OG', '違う', '退部する']);
 		expect(rows(view)).toHaveLength(1);
+		expect(plainText(view)).toContain('来年度は 修士2年のまま（留年）か、卒業して OB・OG です。合ってますか？');
 	});
 
-	it('ボタンに年度と選択を載せ、その他はモーダルへ回す', () => {
+	it('ボタンに年度と選択を載せ、違うはモーダルへ回す', () => {
 		const found = buttons(promotionDmComponents(CAMPAIGN, target(4)));
 		expect(found.map((button) => button.custom_id)).toEqual([
-			'act:promotion.answer:2026:advance',
-			'act:promotion.answer:2026:graduate',
+			'act:promotion.answer:2026:confirm',
 			'act:promotion.answer:2026:stay',
+			'act:promotion.answer:2026:graduate',
+			'act:promotion.correct:2026',
 			'act:promotion.answer:2026:leave',
-			'act:promotion.other:2026',
 		]);
 		expect(found.find((button) => button.label === '退部する')?.style).toBe(ButtonStyle.Danger);
 	});

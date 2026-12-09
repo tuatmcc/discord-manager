@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { fiscalYearOf } from './grade';
-import { isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
+import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
@@ -377,6 +377,44 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	/** その他の回答を受け付ける（学年の決定は管理者の承認待ち）。 */
+	/** 「違う」で選ばれた学年をそのまま反映する（留年・計算どおりの進級だけ）。 */
+	correctPromotion(
+		fiscalYear: number,
+		discordId: string,
+		grade: number,
+	):
+		| { ok: true; gradeFrom: number; gradeTo: number }
+		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
+		const db = this.db();
+		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
+		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
+
+		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
+		if (!target) return { ok: false, reason: 'not-target' };
+		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
+
+		const member = ledger.getMember(db, discordId);
+		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
+		if (!isPlausibleCorrection(member.grade, grade)) return { ok: false, reason: 'invalid' };
+
+		if (!ledger.markPromotionAnswered(db, fiscalYear, discordId, 'correct', grade, null)) {
+			return { ok: false, reason: 'answered' };
+		}
+
+		const gradeFrom = member.grade;
+		ledger.setMemberGrade(db, discordId, grade);
+		ledger.upsertYearRecord(db, {
+			discordId,
+			fiscalYear,
+			grade,
+			status: member.status,
+			note: '本人の申告',
+			recordedAt: Date.now(),
+		});
+		return { ok: true, gradeFrom, gradeTo: grade };
+	}
+
 	markPromotionOther(fiscalYear: number, discordId: string, note: string): boolean {
 		const db = this.db();
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);

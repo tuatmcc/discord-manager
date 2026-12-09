@@ -5,7 +5,7 @@ import type { PromotionChoice } from './types';
  * 4月の進級確認。
  *
  * 入学年度は持たないので、学年は本人の回答で上げる（運用ではなく仕組みにする）。
- * 選択肢と DM の文面は学年ごとに変える。学部4年と修士2年は進学・卒業も選べる。
+ * こちらで来年度の学年を計算して提示し、正しいかを確認してもらう。
  * 回答期限を過ぎた未回答は据え置き。
  */
 export const PROMOTION_DEADLINE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -17,49 +17,57 @@ export function isPromotionTarget(grade: number | null): grade is number {
 	return grade !== null && grade >= 1 && grade <= 6;
 }
 
+/**
+ * こちらで計算する来年度の学年。
+ *
+ * 学部1〜3 は +1、学部4 は大学院進学で修士1、修士1 は修士2。
+ * 修士2 は次の学年が無い（博士後期は学年として持たない）ので null。
+ */
+export function nextPromotionGrade(grade: number): number | null {
+	if (grade >= 1 && grade <= 3) return grade + 1;
+	if (grade === 4) return 5;
+	if (grade === 5) return 6;
+	return null;
+}
+
 export type PromotionOption = {
-	choice: Exclude<PromotionChoice, 'other' | 'unanswered'> | 'other';
+	choice: PromotionChoice;
 	label: string;
 	style: 'primary' | 'secondary' | 'danger';
 };
 
 /**
- * 学年ごとの選択肢。
+ * DM のボタン。
  *
- * - 学部1〜3: 進級した / 留年・休学などで学年はそのまま / 退部する
- * - 修士1: 同じ（進級すると修士2年）
- * - 学部4: 大学院に進学（修士1年）/ 卒業してOB・OG / 留年 / 退部する
- * - 修士2: 博士後期へ進学 / 卒業してOB・OG / 留年 / 退部する
- *
- * どれにも当てはまらない事情は「その他」（自由記述 → 管理者の承認待ち）。
+ * - 学部1〜3・修士1: 合ってる / 違う / 退部する
+ * - 学部4: 合ってる（修士1）/ 学部4年のまま（留年）/ 卒業してOB・OG / 違う / 退部する
+ * - 修士2: 修士2年のまま（留年）/ 卒業してOB・OG / 違う / 退部する
  */
 export function promotionOptions(grade: number): PromotionOption[] {
-	const stay = (label: string): PromotionOption => ({ choice: 'stay', label, style: 'secondary' });
-	const leave: PromotionOption = { choice: 'leave', label: '退部する', style: 'danger' };
-	const other: PromotionOption = { choice: 'other', label: 'その他', style: 'secondary' };
+	if (!isPromotionTarget(grade)) return [];
+	const options: PromotionOption[] = [];
+	if (nextPromotionGrade(grade) !== null) options.push({ choice: 'confirm', label: '合ってる', style: 'primary' });
 
-	if (grade === 1 || grade === 2 || grade === 3 || grade === 5) {
-		return [{ choice: 'advance', label: '進級した', style: 'primary' }, stay('留年・休学などで学年はそのまま'), leave, other];
-	}
 	if (grade === 4) {
-		return [
-			{ choice: 'advance', label: '大学院に進学（修士1年）', style: 'primary' },
-			{ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' },
-			stay('留年'),
-			leave,
-			other,
-		];
+		options.push({ choice: 'stay', label: '学部4年のまま（留年）', style: 'secondary' });
+		options.push({ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' });
+	} else if (grade === 6) {
+		options.push({ choice: 'stay', label: '修士2年のまま（留年）', style: 'secondary' });
+		options.push({ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' });
 	}
-	if (grade === 6) {
-		return [
-			{ choice: 'doctor', label: '博士後期へ進学', style: 'primary' },
-			{ choice: 'graduate', label: '卒業してOB・OG', style: 'primary' },
-			stay('留年'),
-			leave,
-			other,
-		];
-	}
-	return [];
+
+	options.push({ choice: 'correct', label: '違う', style: 'secondary' });
+	options.push({ choice: 'leave', label: '退部する', style: 'danger' });
+	return options;
+}
+
+/**
+ * 「違う」で選ばれた学年を、そのまま受け付けてよいか。
+ *
+ * 留年（今と同じ学年）と、計算どおりの進級だけ。それ以外は管理者に回す。
+ */
+export function isPlausibleCorrection(grade: number, selected: number): boolean {
+	return selected === grade || selected === nextPromotionGrade(grade);
 }
 
 export type PromotionOutcome = {
@@ -71,24 +79,25 @@ export type PromotionOutcome = {
 };
 
 /**
- * 回答から台帳の反映内容を決める。
+ * ボタンの回答から台帳の反映内容を決める。
  *
- * 博士後期課程は学年として持たないので、進学も卒業も OB/OG に寄せる（理由は note に残す）。
+ * 卒業は OB/OG（grade 10）として台帳に残す（退部とは別）。
  * 退部は学年を変えずに status だけ落とす。
+ * 「違う」の学年は `correctPromotion()` が扱う。
  */
 export function promotionOutcome(grade: number, choice: PromotionChoice): PromotionOutcome | null {
 	switch (choice) {
-		case 'advance':
-			if (grade >= 1 && grade <= 3) return { grade: grade + 1, status: 'active', note: null };
-			if (grade === 4) return { grade: 5, status: 'active', note: '大学院に進学' };
-			if (grade === 5) return { grade: 6, status: 'active', note: null };
-			return null;
+		case 'confirm': {
+			const next = nextPromotionGrade(grade);
+			if (next === null) return null;
+			return { grade: next, status: 'active', note: grade === 4 ? '大学院に進学' : null };
+		}
 		case 'stay':
-			return { grade, status: 'active', note: null };
+			if (grade !== 4 && grade !== 6) return null;
+			return { grade, status: 'active', note: '留年' };
 		case 'graduate':
-			return grade === 4 || grade === 6 ? { grade: OB_OG_GRADE, status: 'active', note: '卒業' } : null;
-		case 'doctor':
-			return grade === 6 ? { grade: OB_OG_GRADE, status: 'active', note: '博士後期へ進学' } : null;
+			if (grade !== 4 && grade !== 6) return null;
+			return { grade: OB_OG_GRADE, status: 'active', note: '卒業' };
 		case 'leave':
 			return { grade, status: 'left', note: '退部' };
 		default:
@@ -105,19 +114,20 @@ export function formatJst(ms: number): string {
 	return `${jst.getUTCFullYear()}-${pad(jst.getUTCMonth() + 1)}-${pad(jst.getUTCDate())} ${pad(jst.getUTCHours())}:${pad(jst.getUTCMinutes())}`;
 }
 
-/** DM の本文。学年ごとに何を聞くか変える。 */
+/**
+ * DM の本文。来年度の学年をこちらで計算して提示し、正しいかを聞く。
+ * 学部4は進学を既定にしつつ留年・卒業も並べ、修士2は次が無いので留年・卒業を提示する。
+ */
 export function promotionPrompt(grade: number, options: { reminder?: boolean } = {}): string {
-	// 学部4と修士2は「学年」ではなく「進路」を聞く。
-	const question = grade === 4 || grade === 6 ? '今年度の進路を教えてくれ' : '今年度の学年を教えてくれ';
-	const lines = [`${question}。現在: ${gradeLabel(grade)}`];
-	if (grade >= 1 && grade <= 3) {
-		lines.push(`進級したなら ${gradeLabel(grade + 1)}、留年・休学などなら ${gradeLabel(grade)}のまま。`);
+	const next = nextPromotionGrade(grade);
+	const lines: string[] = [];
+	if (next === null) {
+		lines.push(`来年度は ${gradeLabel(grade)}のまま（留年）か、卒業して OB・OG です。合ってますか？`);
 	} else if (grade === 4) {
-		lines.push('大学院に進学するなら 修士1年、卒業するなら OB・OG、留年なら 学部4年のまま。');
-	} else if (grade === 5) {
-		lines.push('進級したなら 修士2年、留年・休学などなら 修士1年のまま。');
-	} else if (grade === 6) {
-		lines.push('博士後期へ進学する場合も卒業する場合も OB・OG になる（理由は記録に残す）。留年なら 修士2年のまま。');
+		lines.push(`来年度は ${gradeLabel(next)}（大学院に進学）になります。合ってますか？`);
+		lines.push('進学しない場合は「学部4年のまま（留年）」か「卒業してOB・OG」を選んでくれ。');
+	} else {
+		lines.push(`来年度は ${gradeLabel(next)} になります。合ってますか？`);
 	}
 	if (options.reminder) lines.push('まだ回答が無い。期限を過ぎると据え置きになる。');
 	return lines.join('\n');
