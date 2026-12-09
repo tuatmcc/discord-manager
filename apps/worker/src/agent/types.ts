@@ -131,6 +131,8 @@ export const PromotionChoice = {
 	Advance: 'advance',
 	Stay: 'stay',
 	Graduate: 'graduate',
+	Doctor: 'doctor',
+	Leave: 'leave',
 	Other: 'other',
 	Unanswered: 'unanswered',
 } as const;
