@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCookie, sessionCookie, signSession, verifySession } from './session';
+import { readCookie, sessionCookie, signSession, verifySession, type SessionPayload } from './session';
 
 const secret = 'test-secret';
 
@@ -26,6 +26,16 @@ describe('セッション Cookie', () => {
 	it('期限切れは通らない', async () => {
 		const token = await signSession(secret, { userId: 'u1', name: 'okazu', exp: 1_000 });
 		expect(await verifySession(secret, token, 2_000)).toBeNull();
+	});
+
+	it('managedGuildIds が文字列の配列でなければ通さない', async () => {
+		const sign = (managedGuildIds: unknown) =>
+			signSession(secret, { userId: 'u1', name: 'okazu', managedGuildIds, exp: Date.now() + 60_000 } as unknown as SessionPayload);
+
+		expect(await verifySession(secret, await sign(['1', '2']))).toMatchObject({ managedGuildIds: ['1', '2'] });
+		expect(await verifySession(secret, await sign('1'))).toBeNull();
+		expect(await verifySession(secret, await sign([1, 2]))).toBeNull();
+		expect(await verifySession(secret, await sign([null]))).toBeNull();
 	});
 
 	it('Cookie ヘッダを読み書きできる', () => {

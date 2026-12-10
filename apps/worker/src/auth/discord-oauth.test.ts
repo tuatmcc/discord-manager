@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildManager, isGuildMember } from './discord-oauth';
+import { authorizeUrl, exchangeCode, fetchUser, fetchUserGuilds, isGuildMember } from './discord-oauth';
 
 const config = { clientId: 'app', clientSecret: 'sec', redirectUri: 'https://example.com/auth/callback' };
 
@@ -38,41 +38,44 @@ describe('Discord OAuth', () => {
 		expect(url.searchParams.get('scope')).toBe('identify guilds');
 	});
 
-	it('参加しているギルドの ID を引く（guilds スコープ）', async () => {
+	it('参加しているギルドを権限つきで引く（guilds スコープ）', async () => {
 		const { fetcher, calls } = fakeFetcher(() =>
 			json([
 				{ id: '1', name: 'a', owner: false, permissions: '0' },
-				{ id: '2', name: 'b', owner: false, permissions: '0' },
+				{ id: '2', name: 'b', owner: true, permissions: '8' },
 				{ name: 'no id' },
 			]),
 		);
-		const guilds = await fetchGuildIds('at', fetcher);
-		expect([...guilds].sort()).toEqual(['1', '2']);
+		const guilds = await fetchUserGuilds('at', fetcher);
+		expect(guilds).toEqual([
+			{ id: '1', name: 'a', permissions: '0', owner: false },
+			{ id: '2', name: 'b', permissions: '8', owner: true },
+		]);
 		const call = calls[0];
 		expect(call?.url.startsWith('https://discord.com/api/v10/users/@me/guilds')).toBe(true);
 		expect(call?.url).toContain('limit=200');
-		// with_counts は付けない（ID しか要らない）
+		// with_counts は付けない（権限しか要らない）
 		expect(call?.url).not.toContain('with_counts');
 		expect((call?.init?.headers as Record<string, string> | undefined)?.Authorization).toBe('Bearer at');
 	});
 
 	it('200件を超えるギルドは after でページングする', async () => {
-		const first = Array.from({ length: 200 }, (_, index) => ({ id: String(1000 + index) }));
-		const second = [{ id: '9999' }];
+		const first = Array.from({ length: 200 }, (_, index) => ({ id: String(1000 + index), name: 'g', permissions: '0', owner: false }));
+		const second = [{ id: '9999', name: 'last', permissions: '0', owner: false }];
 		let call = 0;
 		const { fetcher, calls } = fakeFetcher(() => {
 			call += 1;
 			return call === 1 ? json(first) : json(second);
 		});
-		const guilds = await fetchGuildIds('at', fetcher);
-		expect(guilds.size).toBe(201);
-		expect(guilds.has('9999')).toBe(true);
+		const guilds = await fetchUserGuilds('at', fetcher);
+		expect(guilds).toHaveLength(201);
+		expect(guilds.at(-1)?.id).toBe('9999');
 		expect(calls[1]?.url).toContain('after=1199');
 	});
 
 	it('配列以外が返ったらエラーにする（未参加と同一視しない）', async () => {
 		const { fetcher } = fakeFetcher(() => json({ message: '401: Unauthorized', code: 0 }, 200));
-		await expect(fetchGuildIds('at', fetcher)).rejects.toThrow(/non-array/);
+		await expect(fetchUserGuilds('at', fetcher)).rejects.toThrow(/non-array/);
 	});
 
 	it('bot トークンでメンバーか確認できる（404 は未参加）', async () => {
@@ -116,64 +119,5 @@ describe('Discord OAuth', () => {
 	it('交換に失敗したら OAuthError', async () => {
 		const { fetcher } = fakeFetcher(() => new Response('bad', { status: 400 }));
 		await expect(exchangeCode(config, 'code', fetcher)).rejects.toThrow(/token exchange failed/);
-	});
-
-	it('ギルドのオーナーは管理権限を持つ', async () => {
-		const { fetcher } = fakeFetcher(() => json({ owner_id: 'u1' }));
-		expect(await isGuildManager({ botToken: 'bot', guildId: 'g', userId: 'u1', fetcher })).toBe(true);
-	});
-
-	it('ADMINISTRATOR を持つロールがあれば管理権限を持つ', async () => {
-		const { fetcher } = fakeFetcher((call) => {
-			if (call.url.endsWith('/guilds/g')) return json({ owner_id: 'owner' });
-			if (call.url.endsWith('/guilds/g/members/u1')) return json({ roles: ['r1', 'r2'] });
-			return json([
-				{ id: 'r1', permissions: '1024' },
-				{ id: 'r2', permissions: String(1n << 3n) },
-			]);
-		});
-		expect(await isGuildManager({ botToken: 'bot', guildId: 'g', userId: 'u1', fetcher })).toBe(true);
-	});
-
-	it('MANAGE_GUILD（サーバー管理）を持つロールだけでも管理権限を持つ', async () => {
-		const { fetcher } = fakeFetcher((call) => {
-			if (call.url.endsWith('/guilds/g')) return json({ owner_id: 'owner' });
-			if (call.url.endsWith('/guilds/g/members/u1')) return json({ roles: ['r1'] });
-			return json([{ id: 'r1', permissions: String(1n << 5n) }]);
-		});
-		expect(await isGuildManager({ botToken: 'bot', guildId: 'g', userId: 'u1', fetcher })).toBe(true);
-	});
-
-	it('管理権限のビットが無ければ false', async () => {
-		const { fetcher } = fakeFetcher((call) => {
-			if (call.url.endsWith('/guilds/g')) return json({ owner_id: 'owner' });
-			if (call.url.endsWith('/guilds/g/members/u1')) return json({ roles: ['r1', 'r2'] });
-			// 1024 = VIEW_CHANNEL。MANAGE_GUILD の1つ下のビット（MANAGE_ROLES = 1<<28）でも通さない。
-			return json([
-				{ id: 'r1', permissions: '1024' },
-				{ id: 'r2', permissions: String(1n << 28n) },
-			]);
-		});
-		expect(await isGuildManager({ botToken: 'bot', guildId: 'g', userId: 'u1', fetcher })).toBe(false);
-	});
-
-	it('持っていないロールの権限は数えない', async () => {
-		const { fetcher } = fakeFetcher((call) => {
-			if (call.url.endsWith('/guilds/g')) return json({ owner_id: 'owner' });
-			if (call.url.endsWith('/guilds/g/members/u1')) return json({ roles: ['r1'] });
-			return json([
-				{ id: 'r1', permissions: '1024' },
-				{ id: 'r2', permissions: String(1n << 3n) },
-			]);
-		});
-		expect(await isGuildManager({ botToken: 'bot', guildId: 'g', userId: 'u1', fetcher })).toBe(false);
-	});
-
-	it('ギルドに居ない人は管理権限を持たない', async () => {
-		const { fetcher } = fakeFetcher((call) => {
-			if (call.url.endsWith('/guilds/g')) return json({ owner_id: 'owner' });
-			return json({ message: 'Unknown Member' }, 404);
-		});
-		expect(await isGuildManager({ botToken: 'bot', guildId: 'g', userId: 'u1', fetcher })).toBe(false);
 	});
 });

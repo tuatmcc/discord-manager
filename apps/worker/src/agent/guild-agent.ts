@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { parseGuildAgentName } from './client';
 import { REGISTER_EXECUTE_ACTION_ID } from './apply';
 import { fiscalYearOf, OB_OG_GRADE } from './grade';
 import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
@@ -93,8 +94,15 @@ function parsePendingFields(json: string | null): PendingField[] {
  * 1ギルド = 1オブジェクトなので、ロール付与のような直列化したい書き込みはここを通す。
  */
 export class GuildAgent extends DurableObject<Env> {
+	private readonly guildId: string;
+
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
+		const guildId = parseGuildAgentName(ctx.id.name);
+		if (guildId === null) {
+			throw new Error(`GuildAgent は guild:<guildId> という名前でしか作れない: ${ctx.id.name ?? '(名前なし)'}`);
+		}
+		this.guildId = guildId;
 		void ctx.blockConcurrencyWhile(async () => {
 			migrate(this.db());
 			// デプロイで isolate が落ちても、未処理のロールジョブは拾い直す。
@@ -186,7 +194,7 @@ export class GuildAgent extends DurableObject<Env> {
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
 		let actualRoleIds: string[] = [];
 		try {
-			const discordMember = await rest.getMember(this.env.DISCORD_GUILD_ID, discordId);
+			const discordMember = await rest.getMember(this.guildId, discordId);
 			actualRoleIds = discordMember.roles;
 		} catch (error) {
 			// まだギルドに居ない / 退出済みならロールの話はできない。
@@ -231,7 +239,7 @@ export class GuildAgent extends DurableObject<Env> {
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
 		const result = await runRoleQueueOnce({
 			db: this.db(),
-			guildId: this.env.DISCORD_GUILD_ID,
+			guildId: this.guildId,
 			rest,
 		});
 		for (const job of result.processed) {
