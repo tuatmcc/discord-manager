@@ -68,6 +68,7 @@
     DM を送れない人（DM を閉じている等）は `member.promotion.unreachable` の承認待ちに積む。
     手動の一括昇級（旧 `/year rollover` の適用）は廃止し、個別の修正は `/member grade` を使う
 - dashboard 認証は Discord OAuth（identify + ギルド管理者判定）＋ HMAC 署名セッション Cookie
+- 本番の Discord OAuth は設定済み（DISCORD_CLIENT_SECRET / SESSION_SECRET が Worker に入っていて、`/auth/login` は 503 ではなく Discord に 302 する）。Redirects も登録済みで、ログイン後の dashboard はオーナーが確認済み
 - `/` は Discord OAuth（管理者のみ）でログインし、サマリ（在籍・承認待ち（申請）・退部・在籍者の学年別内訳）、
   部員一覧（状態/学年で絞り込み）、承認待ち（期限つきで承認/却下）、ロール同期キューの件数と直近20件（失敗を先頭）を出す。
   30秒ごとに自動更新する
@@ -79,13 +80,9 @@
 
 ## オーナーの作業が要るもの
 
-1. `DISCORD_CLIENT_SECRET`（Developer Portal → OAuth2）。未設定の間 `/auth/login` は 503
-   `cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text`
-   （デプロイを通すためプレースホルダ `not-configured` が入っている）
-2. OAuth2 の Redirects に `https://discord-manager.tuatmcc-com.workers.dev/auth/callback`
-3. 実 Discord でのロール付与はまだ1件も流していない（`/member sync_roles` で確認できる）
-4. 通知（承認依頼のチャンネル投稿）は未実装。実装するなら `member.submit` から承認ボタン付きで投稿する
-5. dashboard からの学年ロール編集画面は未着手（コマンドを正とする方針）
+1. 実 Discord でのロール付与はまだ1件も流していない。B1 の付与は bot の権限で通ることを確認済み（`PUT /guilds/{guild}/members/{user}/roles/{role}` が 204）。`/member sync_roles` でアプリ経由の1件を通す
+2. 通知（承認依頼のチャンネル投稿）は未実装。実装するなら `member.submit` から承認ボタン付きで投稿する
+3. dashboard からの学年ロール編集画面は未着手（コマンドを正とする方針）
 
 ## 落とし穴メモ
 
