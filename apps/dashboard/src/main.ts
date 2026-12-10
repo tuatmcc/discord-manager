@@ -4,7 +4,7 @@ import type { GuildSettings, MemberView, PendingAction } from '@worker/agent/typ
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
 
-type QueueStatus = { queued: number; done: number; failed: number };
+type QueueStatus = { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number };
 type GuildSummary = { id: string; name: string; icon: string | null };
 
 const GUILD_STORAGE_KEY = 'dm_guild_id';
@@ -251,6 +251,32 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 	message(roleId === '' ? `${gradeText(grade)}のロール対応を消した。` : `${gradeText(grade)}に「${roleName(roleId)}」を割り当てた。`);
 }
 
+/** 全員の再同期をキューに積む。突き合わせは worker の alarm が1人ずつ行う。 */
+async function resyncRoles(): Promise<void> {
+	const button = el<HTMLButtonElement>('#resync');
+	if (button) button.disabled = true;
+	try {
+		const response = await client()['sync-roles'].$post();
+		if (response.status === 403) {
+			showAuth();
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok || !('enqueued' in body)) {
+			setNotice(`再同期を積めなかった（${response.status}）`, true);
+			return;
+		}
+		message(
+			body.enqueued === 0
+				? '全員すでに再同期待ちに入っている。順に処理する。'
+				: `${body.enqueued} 人を再同期キューに積んだ。順に処理する。`,
+		);
+		await refresh({ wait: true });
+	} finally {
+		if (button) button.disabled = false;
+	}
+}
+
 async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
 	const response = await fetch(`/api/g/${encodeURIComponent(currentGuildId ?? '')}/pending/${id}/${verb}`, {
 		method: 'POST',
@@ -345,6 +371,8 @@ function renderQueue(queue: QueueStatus, jobs: RoleJobView[]): void {
 		appendRow(target, '待ち', String(queue.queued));
 		appendRow(target, '完了', String(queue.done));
 		appendRow(target, '失敗', String(queue.failed), queue.failed > 0 ? 'error' : undefined);
+		appendRow(target, '再同期待ち', String(queue.resyncing));
+		appendRow(target, '再同期の失敗', String(queue.resyncFailed), queue.resyncFailed > 0 ? 'error' : undefined);
 	}
 
 	const body = el<HTMLTableSectionElement>('#jobs tbody');
@@ -601,6 +629,9 @@ function refresh(options: { wait?: boolean } = {}): Promise<void> {
 initFilters();
 el<HTMLButtonElement>('#refresh')?.addEventListener('click', () => {
 	void refresh().catch(showError);
+});
+el<HTMLButtonElement>('#resync')?.addEventListener('click', () => {
+	void resyncRoles().catch(showError);
 });
 loginNotice();
 void refresh().catch(showError);

@@ -125,19 +125,6 @@
 						"description": "学年ロールの対応を表示する"
 					}
 				]
-			},
-			{
-				"type": 1,
-				"name": "sync_roles",
-				"description": "台帳に合わせて学年ロールを付け替える（管理者のみ）",
-				"options": [
-					{
-						"type": 6,
-						"name": "user",
-						"description": "対象のユーザー（省略時は自分）",
-						"required": false
-					}
-				]
 			}
 		]
 	},

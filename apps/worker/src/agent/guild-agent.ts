@@ -7,11 +7,19 @@ import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
 import {
+	claimDueResync,
+	enqueueResyncJob,
+	listRoleJobs,
+	markResyncDone,
+	markResyncRetry,
+	nextDueDelay,
+	nextResyncDueDelay,
 	queueCounts,
 	queueRoleDiff,
+	resyncCounts,
+	ROLE_QUEUE_MAX_DELAY_MS,
+	ROLE_QUEUE_SPACING_MS,
 	runRoleQueueOnce,
-	nextDueDelay,
-	listRoleJobs,
 	type RoleJobView,
 	type RoleQueueState,
 } from './role-queue';
@@ -105,8 +113,8 @@ export class GuildAgent extends DurableObject<Env> {
 		this.guildId = guildId;
 		void ctx.blockConcurrencyWhile(async () => {
 			migrate(this.db());
-			// デプロイで isolate が落ちても、未処理のロールジョブは拾い直す。
-			if (nextDueDelay(this.db()) !== null) await this.scheduleAlarm(1_000);
+			// デプロイで isolate が落ちても、未処理のロールジョブ・再同期は拾い直す。
+			if (nextDueDelay(this.db()) !== null || nextResyncDueDelay(this.db()) !== null) await this.scheduleAlarm(1_000);
 		});
 	}
 
@@ -210,8 +218,23 @@ export class GuildAgent extends DurableObject<Env> {
 		return { queued };
 	}
 
-	roleQueueStatus(): { queued: number; done: number; failed: number } {
-		return queueCounts(this.db());
+	/**
+	 * 全員のロール再同期をキューに積む（対応表の変更を既存部員へ遡及させる入口）。
+	 * 実際の突き合わせは alarm が1人ずつ行うので、ここでは積むだけ。
+	 */
+	async enqueueRoleResync(): Promise<{ enqueued: number }> {
+		const db = this.db();
+		let enqueued = 0;
+		for (const member of ledger.listMembers(db)) {
+			if (enqueueResyncJob(db, member.discordId)) enqueued += 1;
+		}
+		if (enqueued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		return { enqueued };
+	}
+
+	roleQueueStatus(): { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number } {
+		const resync = resyncCounts(this.db());
+		return { ...queueCounts(this.db()), resyncing: resync.queued, resyncFailed: resync.failed };
 	}
 
 	listRoleJobs(input: { states?: RoleQueueState[]; limit?: number } = {}): RoleJobView[] {
@@ -234,6 +257,28 @@ export class GuildAgent extends DurableObject<Env> {
 		return { queued };
 	}
 
+	/**
+	 * 再同期を1人分進める。1人ごとに間隔を空け、Discord のレート制限に当てない。
+	 * 突き合わせで積まれたロール操作は、次の alarm が1件ずつ適用する。
+	 */
+	private async runRoleResyncTick(): Promise<number | null> {
+		const now = Date.now();
+		const job = claimDueResync(this.db(), now);
+		if (!job) return null;
+
+		try {
+			await this.syncMemberRoles(job.discordId);
+			markResyncDone(this.db(), job.discordId, now);
+		} catch (error) {
+			console.error('role resync failed', { discordId: job.discordId, error: String(error) });
+			markResyncRetry(this.db(), job.discordId, error instanceof Error ? error.message : String(error), now);
+		}
+
+		const delay = nextResyncDueDelay(this.db(), now);
+		if (delay === null) return null;
+		return Math.min(Math.max(delay, ROLE_QUEUE_SPACING_MS), ROLE_QUEUE_MAX_DELAY_MS);
+	}
+
 	/** ロールキューを1件進める。次のジョブがあれば alarm を引き直す。 */
 	async alarm(): Promise<void> {
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
@@ -247,9 +292,10 @@ export class GuildAgent extends DurableObject<Env> {
 		}
 
 		// 失敗したら握りつぶさず投げる（alarm は Cloudflare が再試行し、ログにも残る）。
+		const nextResync = await this.runRoleResyncTick();
 		const nextPromotion = await this.promotionTick();
 
-		const delays = [result.nextDelayMs, nextPromotion].filter((value): value is number => value !== null);
+		const delays = [result.nextDelayMs, nextResync, nextPromotion].filter((value): value is number => value !== null);
 		if (delays.length > 0) await this.ctx.storage.setAlarm(Date.now() + Math.min(...delays));
 	}
 

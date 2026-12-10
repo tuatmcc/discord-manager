@@ -73,14 +73,14 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	});
 
 	const lines = ['登録した。', describeMember(member)];
-	// ロール付与は失敗しても登録自体は成立させる（キューに積めなければ後で /member sync_roles）。
+	// ロール付与は失敗しても登録自体は成立させる（キューに積めなければ後でダッシュボードから再同期する）。
 	if (member.status === 'active') {
 		try {
 			const sync = await ctx.ledger.syncMemberRoles(member.discordId);
 			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに積んだ。` : '学年ロール: 台帳と一致している。');
 		} catch (error) {
 			logError('role sync failed after register', error, { discordId: member.discordId });
-			lines.push('学年ロール: 同期に失敗した（`/member sync_roles` でやり直せる）。');
+			lines.push('学年ロール: 同期に失敗した（ダッシュボードの「全員を再同期」でやり直せる）。');
 		}
 	}
 	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
