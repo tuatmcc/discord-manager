@@ -4,6 +4,9 @@ import { getAction } from './actions/registry';
 import { ADMINISTRATOR, MANAGE_GUILD } from './discord/permissions';
 import { bytesToHex } from './lib/hex';
 
+const GUILD_ID = '967510601578446941';
+const OTHER_GUILD_ID = '967510601578446942';
+
 const encoder = new TextEncoder();
 const executionCtx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 
@@ -77,19 +80,19 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
-			managedGuildIds: ['1'],
+			managedGuildIds: [GUILD_ID],
 			exp: Date.now() + 60_000,
 		});
 		const env = {
 			SESSION_SECRET: 'test-secret',
-			DISCORD_GUILD_ID: '1',
+			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
 				get: () => ({ listMembers: async () => [], listPending: async () => [] }),
 			},
 		} as unknown as Env;
 
-		const response = await app.request('/api/g/1/members', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/members`, { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ members: [] });
 	});
@@ -98,7 +101,7 @@ describe('app', () => {
 		const { signSession } = await import('./auth/session');
 		const env = {
 			SESSION_SECRET: 'test-secret',
-			DISCORD_GUILD_ID: '1',
+			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
 		} as unknown as Env;
 
@@ -107,16 +110,21 @@ describe('app', () => {
 			userId: 'u1',
 			name: 'okazu',
 			inGuild: true,
-			managedGuildIds: ['2'],
+			managedGuildIds: [OTHER_GUILD_ID],
 			exp: Date.now() + 60_000,
 		});
-		const forbidden = await app.request('/api/g/1/members', { headers: { cookie: `dm_session=${member}` } }, env, executionCtx);
+		const forbidden = await app.request(`/api/g/${GUILD_ID}/members`, { headers: { cookie: `dm_session=${member}` } }, env, executionCtx);
 		expect(forbidden.status).toBe(403);
 		await expect(forbidden.json()).resolves.toEqual({ error: 'guild not managed' });
 
 		// 古いセッション（managedGuildIds が載っていない）も通さない。
 		const legacy = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 });
-		const legacyResponse = await app.request('/api/g/1/members', { headers: { cookie: `dm_session=${legacy}` } }, env, executionCtx);
+		const legacyResponse = await app.request(
+			`/api/g/${GUILD_ID}/members`,
+			{ headers: { cookie: `dm_session=${legacy}` } },
+			env,
+			executionCtx,
+		);
 		expect(legacyResponse.status).toBe(403);
 		await expect(legacyResponse.json()).resolves.toEqual({ error: 'guild not managed' });
 
@@ -132,7 +140,7 @@ describe('app', () => {
 	it('Bearer トークンはどのギルドの台帳にも届く', async () => {
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
-			DISCORD_GUILD_ID: '1',
+			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({ listMembers: async () => [] }) },
 		} as unknown as Env;
 		const response = await app.request(
@@ -143,6 +151,22 @@ describe('app', () => {
 		);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ members: [] });
+	});
+
+	it('Bearer トークンでも不正なギルド ID は DO を触る前に 400', async () => {
+		const get = vi.fn();
+		const env = {
+			DASHBOARD_TOKEN: 'secret',
+			DISCORD_GUILD_ID: GUILD_ID,
+			GUILD_AGENT: { idFromName: (name: string) => name, get },
+		} as unknown as Env;
+
+		for (const path of ['/api/g/abc/members', '/api/g/1/settings', '/api/g/not-a-guild/settings']) {
+			const response = await app.request(path, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+			expect(response.status, path).toBe(400);
+			await expect(response.json()).resolves.toEqual({ error: 'invalid guild id' });
+		}
+		expect(get).not.toHaveBeenCalled();
 	});
 
 	it('/api/guilds は bot のギルド一覧をセッションの管理ギルドに絞る', async () => {
@@ -170,7 +194,7 @@ describe('app', () => {
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'bot',
-			DISCORD_GUILD_ID: '1',
+			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
 		} as unknown as Env;
 
@@ -204,7 +228,7 @@ describe('app', () => {
 	});
 
 	it('承認 API はセッションが無ければ 401', async () => {
-		const response = await app.request('/api/g/g/pending/pa_1/approve', { method: 'POST' }, {} as Env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/pending/pa_1/approve`, { method: 'POST' }, {} as Env, executionCtx);
 		expect(response.status).toBe(401);
 	});
 
@@ -213,13 +237,13 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
-			managedGuildIds: ['g'],
+			managedGuildIds: [GUILD_ID],
 			exp: Date.now() + 60_000,
 		});
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'dummy',
-			DISCORD_GUILD_ID: 'g',
+			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
 				get: () => ({
@@ -230,7 +254,7 @@ describe('app', () => {
 		} as unknown as Env;
 
 		const response = await app.request(
-			'/api/g/g/pending/pa_missing/approve',
+			`/api/g/${GUILD_ID}/pending/pa_missing/approve`,
 			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
 			env,
 			executionCtx,
@@ -479,7 +503,7 @@ describe('設定・ロール同期 API', () => {
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_BOT_TOKEN: 'bot',
-			DISCORD_GUILD_ID: 'g',
+			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
 				get: () => ({ setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listRoleJobs, listMembers, recordAudit }),
@@ -491,15 +515,15 @@ describe('設定・ロール同期 API', () => {
 	function tokenRequest(path: string, init: RequestInit = {}) {
 		const headers = new Headers(init.headers);
 		headers.set('authorization', 'Bearer secret');
-		return app.request(path.replace('/api', '/api/g/g'), { ...init, headers }, tokenEnv().env, executionCtx);
+		return app.request(path.replace('/api', `/api/g/${GUILD_ID}`), { ...init, headers }, tokenEnv().env, executionCtx);
 	}
 
 	it('未認証は新しい書き込みエンドポイントでも 401', async () => {
 		const requests = [
-			{ path: '/api/g/g/settings/grade-roles/2', method: 'PUT', body: JSON.stringify({ roleId }) },
-			{ path: '/api/g/g/settings/grade-roles/2', method: 'DELETE' },
-			{ path: `/api/g/g/members/${roleId}/sync-roles`, method: 'POST' },
-			{ path: '/api/g/g/sync-roles', method: 'POST' },
+			{ path: `/api/g/${GUILD_ID}/settings/grade-roles/2`, method: 'PUT', body: JSON.stringify({ roleId }) },
+			{ path: `/api/g/${GUILD_ID}/settings/grade-roles/2`, method: 'DELETE' },
+			{ path: `/api/g/${GUILD_ID}/members/${roleId}/sync-roles`, method: 'POST' },
+			{ path: `/api/g/${GUILD_ID}/sync-roles`, method: 'POST' },
 		];
 		for (const request of requests) {
 			const response = await app.request(
@@ -550,7 +574,7 @@ describe('設定・ロール同期 API', () => {
 	it('PUT /api/settings/grade-roles/:grade は設定を更新して監査ログを残す', async () => {
 		const { env, setGradeRole, recordAudit } = tokenEnv();
 		const response = await app.request(
-			'/api/g/g/settings/grade-roles/2',
+			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
 			{
 				method: 'PUT',
 				headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
@@ -573,7 +597,7 @@ describe('設定・ロール同期 API', () => {
 	it('DELETE /api/settings/grade-roles/:grade は対応を消す', async () => {
 		const { env, clearGradeRole, recordAudit } = tokenEnv();
 		const response = await app.request(
-			'/api/g/g/settings/grade-roles/2',
+			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
 			{ method: 'DELETE', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
@@ -586,7 +610,7 @@ describe('設定・ロール同期 API', () => {
 
 	it('GET /api/role-queue は件数と jobs を返す', async () => {
 		const { env, roleQueueStatus, listRoleJobs } = tokenEnv();
-		const response = await app.request('/api/g/g/role-queue', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/role-queue`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ queue, jobs });
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
@@ -611,7 +635,7 @@ describe('設定・ロール同期 API', () => {
 			input.states?.includes('failed') ? failedJobs.slice(0, input.limit ?? 20) : recentJobs.slice(0, input.limit ?? 20),
 		);
 
-		const response = await app.request('/api/g/g/role-queue', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/role-queue`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { jobs: { id: string }[] };
 		expect(body.jobs.map((job) => job.id)).toEqual([
@@ -623,7 +647,7 @@ describe('設定・ロール同期 API', () => {
 	it('POST /api/members/:discordId/sync-roles は1人分を積んで状態を返す', async () => {
 		const { env, syncMemberRoles, roleQueueStatus } = tokenEnv();
 		const response = await app.request(
-			`/api/g/g/members/${roleId}/sync-roles`,
+			`/api/g/${GUILD_ID}/members/${roleId}/sync-roles`,
 			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
@@ -640,7 +664,7 @@ describe('設定・ロール同期 API', () => {
 			async (_input: RequestInfo | URL) =>
 				new Response(
 					JSON.stringify([
-						{ id: 'g', name: '@everyone', position: 0, managed: false, colors: { primary_color: 0 } },
+						{ id: GUILD_ID, name: '@everyone', position: 0, managed: false, colors: { primary_color: 0 } },
 						{ id: 'r1', name: '学部1年', position: 1, managed: false, colors: { primary_color: 0 } },
 						{ id: 'r2', name: 'BOT', position: 9, managed: true, colors: { primary_color: 0 } },
 						{ id: 'r3', name: '運営', position: 5, managed: false, colors: { primary_color: 5_797_746 } },
@@ -650,7 +674,7 @@ describe('設定・ロール同期 API', () => {
 		);
 		vi.stubGlobal('fetch', fetchMock);
 
-		const response = await app.request('/api/g/g/roles', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({
 			roles: [
@@ -658,7 +682,7 @@ describe('設定・ロール同期 API', () => {
 				{ id: 'r1', name: '学部1年', color: 0, position: 1 },
 			],
 		});
-		expect(fetchMock.mock.calls[0]?.[0]).toBe('https://discord.com/api/v10/guilds/g/roles');
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`);
 	});
 
 	it('GET /api/roles は Discord が落ちたら 502 で理由を返す', async () => {
@@ -668,13 +692,13 @@ describe('設定・ロール同期 API', () => {
 			vi.fn(async () => new Response('boom', { status: 500 })),
 		);
 
-		const response = await app.request('/api/g/g/roles', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(502);
 		await expect(response.json()).resolves.toEqual({ error: 'failed to fetch guild roles' });
 	});
 
 	it('GET /api/roles は未認証なら 401', async () => {
-		const response = await app.request('/api/g/g/roles', undefined, {} as Env, executionCtx);
+		const response = await app.request(`/api/g/${GUILD_ID}/roles`, undefined, {} as Env, executionCtx);
 		expect(response.status).toBe(401);
 	});
 
@@ -684,7 +708,7 @@ describe('設定・ロール同期 API', () => {
 			{ discordId: '222222222222222222' },
 		]);
 		const response = await app.request(
-			'/api/g/g/sync-roles',
+			`/api/g/${GUILD_ID}/sync-roles`,
 			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,

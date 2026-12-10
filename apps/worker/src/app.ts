@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
 import { readCookie } from './auth/session';
-import { getGuildAgent } from './agent/client';
+import { getGuildAgent, guildAgentName, parseGuildAgentName } from './agent/client';
 import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
@@ -46,9 +46,11 @@ app.use('/api/*', async (c, next) => {
 	c.set('session', session);
 	c.set('origin', new URL(c.req.url).origin);
 	c.set('rest', new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }));
-	// 入部フォームはギルドを選ばない経路なので、従来どおり既定のギルドの台帳を使う。
-	c.set('guildId', c.env.DISCORD_GUILD_ID);
-	c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
+	if (isApply) {
+		// 入部フォームはギルドを選ばない経路なので、従来どおり既定のギルドの台帳を使う。
+		c.set('guildId', c.env.DISCORD_GUILD_ID);
+		c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
+	}
 	await next();
 });
 
@@ -59,6 +61,10 @@ app.use('/api/*', async (c, next) => {
  */
 app.use('/api/g/:guildId/*', async (c, next) => {
 	const guildId = c.req.param('guildId');
+	if (parseGuildAgentName(guildAgentName(guildId)) === null) {
+		return c.json({ error: 'invalid guild id' }, 400);
+	}
+
 	const session = c.get('session');
 	const token = c.env.DASHBOARD_TOKEN;
 	const authorized = token !== undefined && c.req.header('authorization') === `Bearer ${token}`;
