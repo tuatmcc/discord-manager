@@ -123,16 +123,20 @@ export async function isGuildMember(params: { botToken: string; guildId: string;
 }
 
 const ADMINISTRATOR = 1n << 3n;
+const MANAGE_GUILD = 1n << 5n;
+/** ダッシュボードの入場条件にする権限（管理者 or サーバー管理）。 */
+const GUILD_MANAGER = ADMINISTRATOR | MANAGE_GUILD;
 
 /**
- * ギルドの管理者かどうか。
+ * ギルドの管理権限を持つかどうか。
  *
  * - ギルドのオーナーなら true
- * - それ以外は、その人が持つロールのどれかに ADMINISTRATOR が含まれていれば true
+ * - それ以外は、その人が持つロールのどれかに ADMINISTRATOR か MANAGE_GUILD が含まれていれば true
  *
- * bot トークンでギルド情報を引くので、ユーザーの OAuth スコープは identify だけで済む。
+ * ギルド全体の権限はロールの権限の和なので、チャンネル上書きは見ない。bot トークンでギルド情報を
+ * 引くので、ユーザーの OAuth スコープは identify だけで済む。
  */
-export async function isGuildAdmin(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
+export async function isGuildManager(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
 	const fetcher = params.fetcher ?? fetch;
 	const headers = { Authorization: `Bot ${params.botToken}` };
 
@@ -155,7 +159,8 @@ export async function isGuildAdmin(params: { botToken: string; guildId: string; 
 	const roles = (await rolesResponse.json()) as { id: string; permissions: string }[];
 	for (const role of roles) {
 		if (!memberRoles.has(role.id)) continue;
-		if ((BigInt(role.permissions) & ADMINISTRATOR) === ADMINISTRATOR) return true;
+		// 権限は符号なしのビット列。BigInt で和を取ってから見る（1つでも該当すれば管理権限）。
+		if ((BigInt(role.permissions) & GUILD_MANAGER) !== 0n) return true;
 	}
 	return false;
 }

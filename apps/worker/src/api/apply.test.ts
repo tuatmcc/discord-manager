@@ -67,12 +67,11 @@ function env(overrides: { member?: unknown; pending?: unknown[]; created?: unkno
 	} as unknown as Env;
 }
 
-async function sessionCookie(overrides: { inGuild?: boolean; isAdmin?: boolean } = {}) {
+async function sessionCookie(overrides: { inGuild?: boolean } = {}) {
 	const token = await signSession(SECRET, {
 		userId: 'u1',
 		name: 'OKAZU',
 		inGuild: overrides.inGuild ?? true,
-		isAdmin: overrides.isAdmin ?? false,
 		exp: Date.now() + 60_000,
 	});
 	return `dm_session=${token}`;

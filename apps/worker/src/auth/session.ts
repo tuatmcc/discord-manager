@@ -10,8 +10,11 @@ export type SessionPayload = {
 	name: string;
 	/** ギルドに参加しているか（OAuth の guilds スコープで確認した結果）。判定できなければ null。 */
 	inGuild?: boolean | null;
-	/** ギルドの管理者か（ログイン時に bot トークンで確認した結果）。 */
-	isAdmin?: boolean;
+	/**
+	 * ギルドの管理権限を持つか（ログイン時に bot トークンで確認した結果）。
+	 * ダッシュボードの入場条件はこれだけ。入部フォームはギルド参加だけを見る。
+	 */
+	canManage?: boolean;
 	/** 有効期限（epoch ms）。 */
 	exp: number;
 };
