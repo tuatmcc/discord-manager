@@ -131,6 +131,7 @@ export const memberNote = defineAction({
 
 - `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と fmt / lint / typecheck / test / build
 - デプロイは CI では行わない。手元で `cf auth login` 済ませてから `pnpm deploy` を実行する
+- 認証は `cf auth login` の OAuth セッションだけを使う。`CLOUDFLARE_API_TOKEN` などの API トークンは使わない（CI に Cloudflare の資格情報は置いていない）
 
 ### アセットの配り方
 
