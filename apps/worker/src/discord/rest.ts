@@ -1,6 +1,7 @@
 import { Routes } from 'discord-api-types/v10';
 import type {
 	APIGuildMember,
+	APIRole,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageResult,
 } from 'discord-api-types/v10';
@@ -103,6 +104,11 @@ export class DiscordRest {
 
 	getMember(guildId: string, userId: string): Promise<APIGuildMember> {
 		return this.request('GET', Routes.guildMember(guildId, userId));
+	}
+
+	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */
+	getGuildRoles(guildId: string): Promise<APIRole[]> {
+		return this.request('GET', Routes.guildRoles(guildId));
 	}
 
 	/** DM チャンネルを開く（既にあれば使い回される）。 */

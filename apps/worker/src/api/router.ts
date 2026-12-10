@@ -1,13 +1,17 @@
 import { Hono } from 'hono';
+import { validator } from 'hono/validator';
 import type { GuildAgentApi } from '../agent/api';
 import type { RoleJobView } from '../agent/role-queue';
 import { maskProfile } from '../agent/privacy';
+import { assignableRoles } from '../discord/roles';
+import { logError } from '../errors';
+import type { DiscordRest } from '../discord/rest';
 
 /**
  * ダッシュボード向けの JSON API。
  *
- * 台帳は `ledger` 変数で受け取る（app.ts のミドルウェアが入れる）。こうしておくと
- * このファイルが Cloudflare 固有の型に依存せず、dashboard 側が `hc<ApiType>` で
+ * 台帳と Discord REST は `ledger` / `rest` 変数で受け取る（app.ts のミドルウェアが入れる）。
+ * こうしておくとこのファイルが Cloudflare 固有の型に依存せず、dashboard 側が `hc<ApiType>` で
  * 型だけを import できる。
  *
  * 個人情報はここでは返さない（`/members/:id` はマスク済みの値だけ）。
@@ -18,30 +22,49 @@ function parseGrade(value: string): number | null {
 	return /^(?:[1-9]|10)$/.test(value) ? Number(value) : null;
 }
 
-export const api = new Hono<{ Variables: { ledger: GuildAgentApi; actor: { id: string } } }>()
+export const api = new Hono<{
+	Variables: { ledger: GuildAgentApi; actor: { id: string }; rest: DiscordRest; guildId: string };
+}>()
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
-	.put('/settings/grade-roles/:grade', async (c) => {
-		const grade = parseGrade(c.req.param('grade'));
-		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);
-
-		const body = await c.req.json().catch(() => null);
-		const roleId = body !== null && typeof body === 'object' ? (body as { roleId?: unknown }).roleId : undefined;
-		if (typeof roleId !== 'string' || !ROLE_ID_PATTERN.test(roleId)) {
-			return c.json({ error: 'roleId must be a 17-20 digit string' }, 400);
+	.get('/roles', async (c) => {
+		// 学年に割り当てるロールの候補。1リクエストでギルドの全ロールが返る（ページング不要）。
+		try {
+			const roles = await c.get('rest').getGuildRoles(c.get('guildId'));
+			return c.json({ roles: assignableRoles(roles, c.get('guildId')) });
+		} catch (error) {
+			// 候補が取れないだけで画面全体を壊さない。dashboard はこのセクションだけエラーにする。
+			logError('api: failed to fetch guild roles', error, { guildId: c.get('guildId') });
+			return c.json({ error: 'failed to fetch guild roles' }, 502);
 		}
-
-		const ledger = c.get('ledger');
-		const settings = await ledger.setGradeRole(grade, roleId);
-		await ledger.recordAudit({
-			actorId: c.get('actor').id,
-			action: 'member.roles.set',
-			target: String(grade),
-			detail: { roleId },
-		});
-		return c.json({ settings });
 	})
+	.put(
+		'/settings/grade-roles/:grade',
+		// 入力の検証は validator で行う。型が `ApiType` に載るので dashboard 側も body を書ける。
+		validator('json', (value, c) => {
+			const roleId = (value as { roleId?: unknown }).roleId;
+			if (typeof roleId !== 'string' || !ROLE_ID_PATTERN.test(roleId)) {
+				return c.json({ error: 'roleId must be a 17-20 digit string' }, 400);
+			}
+			return { roleId };
+		}),
+		async (c) => {
+			const grade = parseGrade(c.req.param('grade'));
+			if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);
+			const { roleId } = c.req.valid('json');
+
+			const ledger = c.get('ledger');
+			const settings = await ledger.setGradeRole(grade, roleId);
+			await ledger.recordAudit({
+				actorId: c.get('actor').id,
+				action: 'member.roles.set',
+				target: String(grade),
+				detail: { roleId },
+			});
+			return c.json({ settings });
+		},
+	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
 		const grade = parseGrade(c.req.param('grade'));
 		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);

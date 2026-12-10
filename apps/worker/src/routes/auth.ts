@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildAdmin, isGuildMember, OAuthError } from '../auth/discord-oauth';
+import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildManager, isGuildMember, OAuthError } from '../auth/discord-oauth';
 import { logError } from '../errors';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
@@ -201,9 +201,9 @@ auth.get('/callback', async (c) => {
 		console.log('oauth: membership', { userId: user.id, guilds: guildIds.size, inGuild });
 	}
 
-	let isAdmin: boolean;
+	let canManage: boolean;
 	try {
-		isAdmin = await isGuildAdmin({
+		canManage = await isGuildManager({
 			botToken: oauthEnv.DISCORD_BOT_TOKEN,
 			guildId: oauthEnv.DISCORD_GUILD_ID,
 			userId: user.id,
@@ -216,7 +216,7 @@ auth.get('/callback', async (c) => {
 		userId: user.id,
 		name: user.globalName ?? user.username,
 		inGuild,
-		isAdmin,
+		canManage,
 		exp: Date.now() + SESSION_TTL_MS,
 	});
 
@@ -229,7 +229,8 @@ auth.get('/callback', async (c) => {
 		return c.redirect(inGuild === true ? next : '/apply?join=unknown');
 	}
 
-	if (!isAdmin) {
+	// 入部フォーム以外（dashboard）はギルドの管理権限を持つ人だけ。
+	if (!canManage) {
 		c.header('Set-Cookie', clearState);
 		return c.redirect('/?login=forbidden');
 	}
@@ -245,7 +246,9 @@ auth.get('/me', async (c) => {
 	const session = await verifySession(secret, readCookie(c.req.header('cookie'), SESSION_COOKIE) ?? '');
 	return c.json({
 		authenticated: session !== null,
-		user: session ? { id: session.userId, name: session.name, inGuild: session.inGuild === true, isAdmin: session.isAdmin === true } : null,
+		user: session
+			? { id: session.userId, name: session.name, inGuild: session.inGuild === true, canManage: session.canManage === true }
+			: null,
 	});
 });
 

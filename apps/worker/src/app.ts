@@ -14,7 +14,7 @@ import type { SessionPayload } from './auth/session';
 
 export const app = new Hono<{
 	Bindings: Env;
-	Variables: { ledger: GuildAgentApi; actor: Actor; session: SessionPayload | null; origin: string };
+	Variables: { ledger: GuildAgentApi; actor: Actor; session: SessionPayload | null; origin: string; rest: DiscordRest; guildId: string };
 }>();
 
 app.get('/health', (c) => c.json({ ok: true }));
@@ -45,18 +45,22 @@ app.use('/api/*', async (c, next) => {
 	c.set('session', session);
 	c.set('origin', new URL(c.req.url).origin);
 	c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
-	// 管理者かどうかはセッションに載っている（ログイン時に確認した結果）。
+	c.set('guildId', c.env.DISCORD_GUILD_ID);
+	c.set('rest', new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }));
+	// 管理者かどうかはセッションに載っている（ログイン時に確認したギルドの管理権限）。
 	// 共有トークンはスクリプト用の合言葉なので、渡されたら管理者として扱う（漏れたら終わり）。
 	c.set(
 		'actor',
-		session ? { id: session.userId, name: session.name, isAdmin: session.isAdmin === true } : { id: 'token', name: 'token', isAdmin: true },
+		session
+			? { id: session.userId, name: session.name, isAdmin: session.canManage === true }
+			: { id: 'token', name: 'token', isAdmin: true },
 	);
 	await next();
 });
 
 /**
- * 入部フォームはギルド参加者なら誰でも使える（管理者でなくてよい）。
- * それ以外の /api は管理者だけ。
+ * 入部フォームはギルド参加者なら誰でも使える（管理権限は要らない）。
+ * それ以外の /api はギルドの管理権限（サーバー管理 or 管理者）を持つ人だけ。
  */
 app.use('/api/*', async (c, next) => {
 	if (c.req.path === '/api/apply' || c.req.path.startsWith('/api/apply/')) return next();

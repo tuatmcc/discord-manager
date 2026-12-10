@@ -18,7 +18,9 @@
 			<p id="notice" class="note"></p>
 			<section id="auth-section" hidden>
 				<h2>ログイン</h2>
-				<p class="note">このダッシュボードはギルドの管理者だけが使える。Discord でログインしてくれ。</p>
+				<p class="note">
+					このダッシュボードはギルドの管理権限（サーバー管理または管理者）を持つ人だけが使える。Discord でログインしてくれ。
+				</p>
 				<p class="note">入部申請は <a href="/apply">入部フォーム</a> から。</p>
 				<a class="button" href="/auth/login">Discord でログイン</a>
 			</section>
@@ -45,7 +47,22 @@
 				<section>
 					<h2>設定</h2>
 					<dl id="settings"></dl>
-					<p class="note">学年ロールの対応は <code>/member roles set grade:N role:@…</code> で設定する（画面からの編集は今後）。</p>
+					<h3>学年とロールの対応</h3>
+					<p class="note">
+						台帳の学年から付与する Discord ロール。候補はギルドのロール一覧から @everyone と連携アプリのロールを除いたもの。 bot
+						のロールより下に置くこと。変更は次にロールを同期したときから効く（<code>/member sync_roles</code>）。
+					</p>
+					<table id="grade-roles">
+						<thead>
+							<tr>
+								<th>学年</th>
+								<th>ロール</th>
+								<th>現在</th>
+								<th>操作</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
 				</section>
 				<section>
 					<h2>ロール同期キュー</h2>
@@ -55,7 +72,7 @@
 							<tr>
 								<th>相手</th>
 								<th>操作</th>
-								<th>ロール ID</th>
+								<th>ロール</th>
 								<th>状態</th>
 								<th>試行</th>
 								<th>最終エラー</th>

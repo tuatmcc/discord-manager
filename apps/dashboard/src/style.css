@@ -127,6 +127,11 @@ td {
 	color: inherit;
 }
 
+h3 {
+	font-size: 1rem;
+	margin: 2rem 0 0.5rem;
+}
+
 #summary,
 #settings {
 	display: grid;
@@ -142,6 +147,23 @@ td {
 #pending td {
 	vertical-align: top;
 	padding: 0.4rem 0.6rem;
+}
+
+#grade-roles select {
+	font: inherit;
+	min-width: 12rem;
+	padding: 0.2rem 0.4rem;
+}
+
+#grade-roles button {
+	font: inherit;
+	padding: 0.2rem 0.7rem;
+	cursor: pointer;
+}
+
+#grade-roles button:disabled {
+	opacity: 0.6;
+	cursor: default;
 }
 
 #jobs td {

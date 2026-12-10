@@ -2,15 +2,24 @@ import { api } from './api';
 import { compactTime, formatJst, gradeText, statusText } from './format';
 import type { GuildSettings, MemberView, PendingAction } from '@worker/agent/types';
 import type { RoleJobView } from '@worker/agent/role-queue';
+import type { AssignableRole } from '@worker/discord/roles';
 
 type QueueStatus = { queued: number; done: number; failed: number };
 
 const REFRESH_INTERVAL_MS = 30_000;
 const BASE_GRADE_CHOICES: (number | null)[] = [1, 2, 3, 4, 5, 6, 10, null];
+/** 画面からロールを割り当てられる学年（台帳が使う 1〜6 と OB・OG の 10）。 */
+const MAPPABLE_GRADES = [1, 2, 3, 4, 5, 6, 10];
 const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '完了', failed: '失敗' };
 const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '剥奪' };
 
 let members: MemberView[] = [];
+/** 最後に読んだ設定。ロール一覧が後から来ても描き直せるように持っておく。 */
+let settings: GuildSettings | null = null;
+/** ギルドのロール候補。取れなければ null（30秒ごとには取り直さない）。 */
+let roles: AssignableRole[] | null = null;
+/** 学年ごとの行。ロールが来たときに1回だけ組み立て、以後は値を合わせるだけにする。 */
+const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let pendingTotal = 0;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
@@ -43,7 +52,7 @@ function loginNotice(): void {
 	const messages: Record<string, string> = {
 		unconfigured: 'Discord ログインの設定（CLIENT_SECRET / SESSION_SECRET）がまだ入っていない。',
 		state: 'ログインの state が一致しなかった。もう一度試してくれ。',
-		forbidden: 'このギルドの管理者ではないため入れない。',
+		forbidden: 'このギルドの管理権限（サーバー管理または管理者）が無いため入れない。',
 		error: 'ログインに失敗した。',
 	};
 	// どこで落ちたかは /auth/callback が reason= で返す。
@@ -130,17 +139,93 @@ function renderSummary(all: MemberView[], pendingCount: number): void {
 	}
 }
 
-function renderSettings(settings: GuildSettings): void {
+function roleName(roleId: string): string {
+	return roles?.find((role) => role.id === roleId)?.name ?? roleId;
+}
+
+/** 学年とロールの対応表を1回だけ組み立てる（毎回作り直すと自動更新で選択が飛ぶ）。 */
+function buildGradeRows(): void {
+	const body = el<HTMLTableSectionElement>('#grade-roles tbody');
+	if (!body || roles === null) return;
+	body.innerHTML = '';
+	gradeRows.clear();
+
+	for (const grade of MAPPABLE_GRADES) {
+		const tr = document.createElement('tr');
+		const name = document.createElement('td');
+		name.textContent = gradeText(grade);
+
+		const roleCell = document.createElement('td');
+		const select = document.createElement('select');
+		select.setAttribute('aria-label', `${gradeText(grade)}のロール`);
+		appendOption(select, '', '（未設定）');
+		for (const role of roles) appendOption(select, role.id, role.name);
+		roleCell.append(select);
+
+		const current = document.createElement('td');
+		const actions = document.createElement('td');
+		actions.className = 'actions';
+		const save = document.createElement('button');
+		save.type = 'button';
+		save.textContent = '保存';
+		save.addEventListener('click', () => {
+			save.disabled = true;
+			select.disabled = true;
+			void saveGradeRole(grade, select.value)
+				.catch(showError)
+				.finally(() => {
+					save.disabled = false;
+					select.disabled = false;
+				});
+		});
+		actions.append(save);
+
+		tr.append(name, roleCell, current, actions);
+		body.append(tr);
+		gradeRows.set(grade, { select, current });
+	}
+}
+
+/** 台帳の設定に合わせて行を更新する。ただし操作中の select は上書きしない。 */
+function syncGradeRows(): void {
+	if (settings === null) return;
+	for (const [grade, row] of gradeRows) {
+		const roleId = settings.gradeRoleIds[grade] ?? '';
+		if (row.select !== document.activeElement) row.select.value = roleId;
+		row.current.textContent = roleId === '' ? '未設定' : roleName(roleId);
+	}
+}
+
+function renderSettings(): void {
 	const target = el<HTMLDListElement>('#settings');
-	if (!target) return;
+	if (!target || settings === null) return;
 	target.innerHTML = '';
-	const grades = Object.keys(settings.gradeRoleIds).sort((a, b) => Number(a) - Number(b));
 	appendRow(target, '年度開始月', `${settings.fiscalStartMonth}月`);
-	appendRow(
-		target,
-		'学年ロール',
-		grades.length === 0 ? '未設定（/member roles set で設定する）' : grades.map((grade) => gradeText(Number(grade))).join(' / '),
-	);
+	if (roles !== null && gradeRows.size === 0) buildGradeRows();
+	syncGradeRows();
+}
+
+/** 選んだロールを保存する。空なら対応を消す。 */
+async function saveGradeRole(grade: number, roleId: string): Promise<void> {
+	const path = api.settings['grade-roles'][':grade'];
+	const response =
+		roleId === ''
+			? await path.$delete({ param: { grade: String(grade) } })
+			: await path.$put({ param: { grade: String(grade) }, json: { roleId } });
+
+	if (response.status === 403) {
+		// ログイン後に管理権限を失った。画面ごとログインに戻す。
+		showAuth();
+		return;
+	}
+	const body = await response.json();
+	if (!response.ok || !('settings' in body)) {
+		setNotice(`保存に失敗した（${response.status}）`, true);
+		return;
+	}
+	settings = body.settings;
+	syncGradeRows();
+	message(roleId === '' ? `${gradeText(grade)}のロール対応を消した。` : `${gradeText(grade)}に「${roleName(roleId)}」を割り当てた。`);
 }
 
 async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
@@ -249,7 +334,7 @@ function renderQueue(queue: QueueStatus, jobs: RoleJobView[]): void {
 		const values = [
 			job.displayName ?? job.discordId,
 			ROLE_OP_LABELS[job.op] ?? job.op,
-			job.roleId,
+			roleName(job.roleId),
 			QUEUE_STATE_LABELS[job.state] ?? job.state,
 			String(job.attempts),
 			job.lastError ?? '-',
@@ -315,13 +400,33 @@ function isUnauthorized(result: PromiseSettledResult<JsonResult>): boolean {
 
 async function load(): Promise<void> {
 	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
-	// 入部フォーム用のセッション（管理者でない人）では dashboard を出さない。
-	if (!me.authenticated || !me.user?.isAdmin) {
+	// 入部フォーム用のセッション（管理権限を持たない人）では dashboard を出さない。
+	if (!me.authenticated || !me.user?.canManage) {
 		renderSession(me.authenticated ? (me.user?.name ?? '') : null);
 		showAuth();
 		return;
 	}
 	renderSession(me.user?.name ?? '');
+
+	const errors: string[] = [];
+
+	// ロール候補は Discord から引くので、開いたときに1回だけ取る（30秒ごとには取り直さない）。
+	if (roles === null) {
+		try {
+			const response = await api.roles.$get();
+			if (response.ok) {
+				const body = await response.json();
+				if ('roles' in body) roles = body.roles;
+			} else if (response.status === 403) {
+				showAuth();
+				return;
+			} else {
+				errors.push(`ロール一覧: ${response.status}`);
+			}
+		} catch (error) {
+			errors.push(`ロール一覧: ${errorText(error)}`);
+		}
+	}
 
 	const [membersResult, settingsResult, pendingResult, queueResult] = await Promise.allSettled([
 		api.members.$get(),
@@ -336,7 +441,6 @@ async function load(): Promise<void> {
 	}
 
 	showApp();
-	const errors: string[] = [];
 
 	if (pendingResult.status === 'fulfilled' && pendingResult.value.ok) {
 		try {
@@ -371,7 +475,10 @@ async function load(): Promise<void> {
 	if (settingsResult.status === 'fulfilled' && settingsResult.value.ok) {
 		try {
 			const body = await settingsResult.value.json();
-			if ('settings' in body) renderSettings(body.settings);
+			if ('settings' in body) {
+				settings = body.settings;
+				renderSettings();
+			}
 		} catch (error) {
 			errors.push(`設定: ${errorText(error)}`);
 		}
