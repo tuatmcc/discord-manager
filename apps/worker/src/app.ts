@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
 import { readCookie } from './auth/session';
-import { getGuildAgent, guildAgentName, parseGuildAgentName } from './agent/client';
+import { getGuildAgent, isGuildId } from './agent/client';
 import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
@@ -61,7 +61,7 @@ app.use('/api/*', async (c, next) => {
  */
 app.use('/api/g/:guildId/*', async (c, next) => {
 	const guildId = c.req.param('guildId');
-	if (parseGuildAgentName(guildAgentName(guildId)) === null) {
+	if (!isGuildId(guildId)) {
 		return c.json({ error: 'invalid guild id' }, 400);
 	}
 

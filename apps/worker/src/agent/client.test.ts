@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guildAgentName, parseGuildAgentName } from './client';
+import { guildAgentName, isGuildId, parseGuildAgentName } from './client';
 
 const id = '123456789012345678';
 
@@ -25,6 +25,20 @@ describe('guildAgentName / parseGuildAgentName', () => {
 			`GUILD:${id}`,
 		]) {
 			expect(parseGuildAgentName(name)).toBeNull();
+		}
+	});
+});
+
+describe('isGuildId', () => {
+	it('17-20桁の数字だけを受け付ける', () => {
+		expect(isGuildId('12345678901234567')).toBe(true);
+		expect(isGuildId(id)).toBe(true);
+		expect(isGuildId('12345678901234567890')).toBe(true);
+	});
+
+	it('前置・短い・長い・非数字は受け付けない', () => {
+		for (const value of ['', '1234567890123456', '123456789012345678901', `guild:${id}`, `${id}x`, 'not-a-guild']) {
+			expect(isGuildId(value)).toBe(false);
 		}
 	});
 });
