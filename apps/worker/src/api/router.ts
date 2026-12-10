@@ -142,3 +142,28 @@ export const api = new Hono<{
 	});
 
 export type ApiType = typeof api;
+
+/**
+ * ギルドをまだ選んでいない画面向けの API。
+ *
+ * bot が見えているギルドを、セッションが管理できるギルドだけに絞って返す。
+ * 共有トークン（session が null）は全部見える。
+ */
+export const apiGuilds = new Hono<{
+	Variables: { session: { managedGuildIds?: string[] } | null; rest: DiscordRest };
+}>().get('/guilds', async (c) => {
+	let guilds: { id: string; name: string; icon: string | null }[];
+	try {
+		guilds = await c.get('rest').getCurrentUserGuilds();
+	} catch (error) {
+		logError('api: failed to fetch guilds', error);
+		return c.json({ error: 'failed to fetch guilds' }, 502);
+	}
+
+	const session = c.get('session');
+	const managed = session === null ? null : new Set(session.managedGuildIds ?? []);
+	const visible = guilds.filter((guild) => managed === null || managed.has(guild.id)).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+	return c.json({ guilds: visible });
+});
+
+export type GuildsApiType = typeof apiGuilds;

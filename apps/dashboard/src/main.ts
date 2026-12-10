@@ -1,10 +1,13 @@
-import { api } from './api';
+import { guildApi, guildsApi } from './api';
 import { compactTime, formatJst, gradeText, statusText } from './format';
 import type { GuildSettings, MemberView, PendingAction } from '@worker/agent/types';
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
 
 type QueueStatus = { queued: number; done: number; failed: number };
+type GuildSummary = { id: string; name: string; icon: string | null };
+
+const GUILD_STORAGE_KEY = 'dm_guild_id';
 
 const REFRESH_INTERVAL_MS = 30_000;
 const BASE_GRADE_CHOICES: (number | null)[] = [1, 2, 3, 4, 5, 6, 10, null];
@@ -23,6 +26,15 @@ const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElem
 let pendingTotal = 0;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
+/** いま見ているギルド。guildApi の URL に入る。 */
+let currentGuildId: string | null = null;
+let guildSelectReady = false;
+let guildOptionsSignature = '';
+
+function client() {
+	if (currentGuildId === null) throw new Error('ギルドが選ばれていない');
+	return guildApi(currentGuildId);
+}
 
 function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
@@ -52,7 +64,8 @@ function loginNotice(): void {
 	const messages: Record<string, string> = {
 		unconfigured: 'Discord ログインの設定（CLIENT_SECRET / SESSION_SECRET）がまだ入っていない。',
 		state: 'ログインの state が一致しなかった。もう一度試してくれ。',
-		forbidden: 'このギルドの管理権限（サーバー管理または管理者）が無いため入れない。',
+		forbidden: '管理できるギルド（サーバー管理または管理者）が無いため入れない。',
+		scope: 'ログイン時にサーバー一覧の権限（guilds スコープ）が許可されなかった。管理できるギルドを確かめられない。',
 		error: 'ログインに失敗した。',
 	};
 	// どこで落ちたかは /auth/callback が reason= で返す。
@@ -61,8 +74,18 @@ function loginNotice(): void {
 		code: '認可コードが無効か期限切れ。もう一度ログインし直してくれ。',
 		exchange: 'Discord とのトークン交換に失敗した。時間を置いてもう一度試してくれ。',
 		user: 'Discord からユーザー情報を取れなかった。',
-		guild: 'ギルド情報を取れなかった。bot のトークンとギルド ID を確認する必要がある。',
 	};
+	if (reason === 'scope') {
+		const notice = el<HTMLParagraphElement>('#notice');
+		if (!notice) return;
+		notice.textContent = '';
+		notice.className = 'note';
+		const link = document.createElement('a');
+		link.href = '/auth/login?reauth=1';
+		link.textContent = '権限を付け直してログイン';
+		notice.append(`${messages.scope} `, link);
+		return;
+	}
 	const detail = details[params.get('reason') ?? ''];
 	const base = messages[reason] ?? 'ログインできなかった。';
 	message(detail ? base + ' 原因: ' + detail : base);
@@ -207,7 +230,7 @@ function renderSettings(): void {
 
 /** 選んだロールを保存する。空なら対応を消す。 */
 async function saveGradeRole(grade: number, roleId: string): Promise<void> {
-	const path = api.settings['grade-roles'][':grade'];
+	const path = client().settings['grade-roles'][':grade'];
 	const response =
 		roleId === ''
 			? await path.$delete({ param: { grade: String(grade) } })
@@ -229,7 +252,10 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 }
 
 async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
-	const response = await fetch(`/api/pending/${id}/${verb}`, { method: 'POST', credentials: 'include' });
+	const response = await fetch(`/api/g/${encodeURIComponent(currentGuildId ?? '')}/pending/${id}/${verb}`, {
+		method: 'POST',
+		credentials: 'include',
+	});
 	const body = (await response.json()) as { ok?: boolean; message?: string };
 	await refresh({ wait: true });
 	if (body.message) message(body.message);
@@ -354,6 +380,32 @@ function showError(error: unknown): void {
 	setNotice(errorText(error), true);
 }
 
+/** 保存された選択を優先し、無ければ（並び順の）先頭にする。 */
+function selectGuildFrom(guilds: GuildSummary[]): string | null {
+	const stored = localStorage.getItem(GUILD_STORAGE_KEY);
+	const saved = stored === null ? undefined : guilds.find((guild) => guild.id === stored);
+	return saved?.id ?? guilds[0]?.id ?? null;
+}
+
+function renderGuildSelect(guilds: GuildSummary[]): void {
+	const select = el<HTMLSelectElement>('#guild');
+	if (!select) return;
+	const signature = guilds.map((guild) => `${guild.id}:${guild.name}`).join('\n');
+	if (signature !== guildOptionsSignature) {
+		guildOptionsSignature = signature;
+		select.innerHTML = '';
+		for (const guild of guilds) appendOption(select, guild.id, guild.name);
+	}
+	select.value = currentGuildId ?? '';
+	if (guildSelectReady) return;
+	guildSelectReady = true;
+	select.addEventListener('change', () => {
+		if (select.value === '') return;
+		localStorage.setItem(GUILD_STORAGE_KEY, select.value);
+		location.reload();
+	});
+}
+
 function appendOption(select: HTMLSelectElement, value: string, label: string): void {
 	const option = document.createElement('option');
 	option.value = value;
@@ -400,20 +452,47 @@ function isUnauthorized(result: PromiseSettledResult<JsonResult>): boolean {
 
 async function load(): Promise<void> {
 	const me = await fetch('/auth/me', { credentials: 'include' }).then((response) => response.json());
-	// 入部フォーム用のセッション（管理権限を持たない人）では dashboard を出さない。
-	if (!me.authenticated || !me.user?.canManage) {
-		renderSession(me.authenticated ? (me.user?.name ?? '') : null);
+	if (!me.authenticated) {
+		renderSession(null);
 		showAuth();
 		return;
 	}
 	renderSession(me.user?.name ?? '');
+
+	const managedGuildIds = (me.user?.managedGuildIds ?? []) as string[];
+	// 入部フォーム用のセッション（管理できるギルドが無い人）では dashboard を出さない。
+	if (managedGuildIds.length === 0) {
+		showAuth();
+		return;
+	}
+
+	const guildsResponse = await guildsApi.guilds.$get();
+	if (guildsResponse.status === 401) {
+		showAuth();
+		return;
+	}
+	const guildsBody = await guildsResponse.json();
+	if (!('guilds' in guildsBody) || guildsBody.guilds.length === 0) {
+		showAuth();
+		message('管理できるギルドが見つからない。bot が参加しているか確かめてくれ。');
+		return;
+	}
+
+	const selected = selectGuildFrom(guildsBody.guilds);
+	if (selected === null) {
+		showAuth();
+		return;
+	}
+	currentGuildId = selected;
+	localStorage.setItem(GUILD_STORAGE_KEY, selected);
+	renderGuildSelect(guildsBody.guilds);
 
 	const errors: string[] = [];
 
 	// ロール候補は Discord から引くので、開いたときに1回だけ取る（30秒ごとには取り直さない）。
 	if (roles === null) {
 		try {
-			const response = await api.roles.$get();
+			const response = await client().roles.$get();
 			if (response.ok) {
 				const body = await response.json();
 				if ('roles' in body) roles = body.roles;
@@ -429,10 +508,10 @@ async function load(): Promise<void> {
 	}
 
 	const [membersResult, settingsResult, pendingResult, queueResult] = await Promise.allSettled([
-		api.members.$get(),
-		api.settings.$get(),
-		api.pending.$get(),
-		api['role-queue'].$get(),
+		client().members.$get(),
+		client().settings.$get(),
+		client().pending.$get(),
+		client()['role-queue'].$get(),
 	]);
 
 	if ([membersResult, settingsResult, pendingResult, queueResult].some(isUnauthorized)) {

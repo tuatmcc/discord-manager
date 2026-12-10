@@ -11,10 +11,10 @@ export type SessionPayload = {
 	/** ギルドに参加しているか（OAuth の guilds スコープで確認した結果）。判定できなければ null。 */
 	inGuild?: boolean | null;
 	/**
-	 * ギルドの管理権限を持つか（ログイン時に bot トークンで確認した結果）。
-	 * ダッシュボードの入場条件はこれだけ。入部フォームはギルド参加だけを見る。
+	 * 管理権限を持つギルドの ID（ログイン時の guilds スコープで確認した結果）。
+	 * ダッシュボードはこの集合に入っているギルドだけを扱える。
 	 */
-	canManage?: boolean;
+	managedGuildIds?: string[];
 	/** 有効期限（epoch ms）。 */
 	exp: number;
 };
@@ -27,12 +27,16 @@ function base64urlEncode(bytes: Uint8Array): string {
 	return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
-function base64urlDecode(value: string): Uint8Array {
+function base64urlDecode(value: string): Uint8Array<ArrayBuffer> {
 	const padded = value.replaceAll('-', '+').replaceAll('_', '/');
 	const binary = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, '='));
 	const bytes = new Uint8Array(binary.length);
 	for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
 	return bytes;
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 async function hmacKey(secret: string): Promise<CryptoKey> {
@@ -55,6 +59,7 @@ export async function verifySession(secret: string, value: string, now: number =
 	try {
 		const payload = JSON.parse(new TextDecoder().decode(base64urlDecode(body))) as SessionPayload;
 		if (typeof payload.userId !== 'string' || typeof payload.exp !== 'number') return null;
+		if (payload.managedGuildIds !== undefined && !isStringArray(payload.managedGuildIds)) return null;
 		if (payload.exp <= now) return null;
 		return payload;
 	} catch {

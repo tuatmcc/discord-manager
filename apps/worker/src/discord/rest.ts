@@ -2,6 +2,7 @@ import { Routes } from 'discord-api-types/v10';
 import type {
 	APIGuildMember,
 	APIRole,
+	RESTAPIPartialCurrentUserGuild,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageResult,
 } from 'discord-api-types/v10';
@@ -109,6 +110,26 @@ export class DiscordRest {
 	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */
 	getGuildRoles(guildId: string): Promise<APIRole[]> {
 		return this.request('GET', Routes.guildRoles(guildId));
+	}
+
+	/** bot が見えているギルド。200件ずつ `after` でページングする。 */
+	async getCurrentUserGuilds(): Promise<{ id: string; name: string; icon: string | null }[]> {
+		const guilds: { id: string; name: string; icon: string | null }[] = [];
+		const limit = 200;
+		for (let page = 0; page < 20; page += 1) {
+			const query = new URLSearchParams({ limit: String(limit) });
+			const after = guilds.at(-1)?.id;
+			if (after !== undefined) query.set('after', after);
+
+			const body = await this.request<RESTAPIPartialCurrentUserGuild[]>('GET', `${Routes.userGuilds()}?${query.toString()}`);
+			if (!Array.isArray(body)) throw new DiscordApiError(502, Routes.userGuilds(), 'guilds fetch returned a non-array body');
+			for (const guild of body) {
+				if (typeof guild.id !== 'string') continue;
+				guilds.push({ id: guild.id, name: guild.name, icon: guild.icon ?? null });
+			}
+			if (body.length < limit) break;
+		}
+		return guilds;
 	}
 
 	/** DM チャンネルを開く（既にあれば使い回される）。 */

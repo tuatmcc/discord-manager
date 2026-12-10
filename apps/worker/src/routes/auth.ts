@@ -1,5 +1,14 @@
 import { Hono } from 'hono';
-import { authorizeUrl, exchangeCode, fetchGuildIds, fetchUser, isGuildManager, isGuildMember, OAuthError } from '../auth/discord-oauth';
+import {
+	authorizeUrl,
+	exchangeCode,
+	fetchUser,
+	fetchUserGuilds,
+	isGuildMember,
+	managedGuildIdsOf,
+	OAuthError,
+	type UserGuild,
+} from '../auth/discord-oauth';
 import { logError } from '../errors';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
@@ -168,24 +177,30 @@ auth.get('/callback', async (c) => {
 		return fail('user', 'user', error);
 	}
 
-	// ギルド参加の確認。
-	// - guilds スコープが付いていなければ一覧は引けない（未参加とは違う）。再認可に回す。
+	// ギルドの参加・管理権限の確認。
+	// - guilds スコープが付いていなければ一覧は引けない（未参加とは違う）。入部フォームは再認可へ、
+	//   dashboard は管理ギルドを決められないのでセッションを発行しない。
 	// - 一覧取得の失敗は失敗として返す（空配列を未参加扱いにしない）。
 	// - 一覧に無いときは bot トークンで確認する。bot はギルドの真実なので、ここで「居る」なら参加。
+	const isApply = next.startsWith('/apply');
+	let guilds: UserGuild[] = [];
 	let inGuild: boolean | null = null;
 	if (!hasGuildsScope(scopes)) {
 		logError('oauth: guilds scope was not granted', new Error('scope に guilds が無い'), {
 			userId: user.id,
 			scopes: scopes.join(' '),
 		});
+		if (!isApply) {
+			c.header('Set-Cookie', clearState);
+			return c.redirect('/?login=scope');
+		}
 	} else {
-		let guildIds: Set<string>;
 		try {
-			guildIds = await fetchGuildIds(accessToken);
+			guilds = await fetchUserGuilds(accessToken);
 		} catch (error) {
 			return fail('guilds', 'guilds', error);
 		}
-		inGuild = guildIds.has(oauthEnv.DISCORD_GUILD_ID);
+		inGuild = guilds.some((guild) => guild.id === oauthEnv.DISCORD_GUILD_ID);
 		if (!inGuild) {
 			try {
 				inGuild = await isGuildMember({
@@ -198,39 +213,30 @@ auth.get('/callback', async (c) => {
 				inGuild = null;
 			}
 		}
-		console.log('oauth: membership', { userId: user.id, guilds: guildIds.size, inGuild });
+		console.log('oauth: membership', { userId: user.id, guilds: guilds.length, inGuild });
 	}
 
-	let canManage: boolean;
-	try {
-		canManage = await isGuildManager({
-			botToken: oauthEnv.DISCORD_BOT_TOKEN,
-			guildId: oauthEnv.DISCORD_GUILD_ID,
-			userId: user.id,
-		});
-	} catch (error) {
-		return fail('guild', 'guild', error);
-	}
+	const managedGuildIds = managedGuildIdsOf(guilds);
 
 	const token = await signSession(oauthEnv.SESSION_SECRET, {
 		userId: user.id,
 		name: user.globalName ?? user.username,
 		inGuild,
-		canManage,
+		managedGuildIds,
 		exp: Date.now() + SESSION_TTL_MS,
 	});
 
-	if (next.startsWith('/apply')) {
+	if (isApply) {
 		// 入部フォームはギルド参加だけが条件。未参加ならその旨、判定できなければ再認可へ。
 		c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
 		c.header('Set-Cookie', clearState, { append: true });
 		if (inGuild === true) return c.redirect(next);
 		if (inGuild === false) return c.redirect('/apply?join=required');
-		return c.redirect(inGuild === true ? next : '/apply?join=unknown');
+		return c.redirect('/apply?join=unknown');
 	}
 
-	// 入部フォーム以外（dashboard）はギルドの管理権限を持つ人だけ。
-	if (!canManage) {
+	// 入部フォーム以外（dashboard）は管理権限を持つギルドが1つ以上ある人だけ。
+	if (managedGuildIds.length === 0) {
 		c.header('Set-Cookie', clearState);
 		return c.redirect('/?login=forbidden');
 	}
@@ -247,7 +253,12 @@ auth.get('/me', async (c) => {
 	return c.json({
 		authenticated: session !== null,
 		user: session
-			? { id: session.userId, name: session.name, inGuild: session.inGuild === true, canManage: session.canManage === true }
+			? {
+					id: session.userId,
+					name: session.name,
+					inGuild: session.inGuild === true,
+					managedGuildIds: session.managedGuildIds ?? [],
+				}
 			: null,
 	});
 });

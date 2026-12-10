@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
-import { api } from './api/router';
+import { api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
 import { readCookie } from './auth/session';
-import { getGuildAgent } from './agent/client';
+import { getGuildAgent, isGuildId } from './agent/client';
 import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
@@ -28,7 +28,8 @@ app.route('/auth', auth);
  * - Discord OAuth のセッション Cookie（人が使う）
  * - 共有トークン Bearer（スクリプト・CI 用。DASHBOARD_TOKEN が未設定なら不可）
  *
- * どちらも無ければ 401。素通しはしない。
+ * どちらも無ければ 401。素通しはしない。ギルドを指定する API は `/api/g/:guildId` の下にあり、
+ * そのギルドを管理できるかを別のミドルウェアで見る。
  */
 app.use('/api/*', async (c, next) => {
 	const secret = (c.env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET;
@@ -44,28 +45,38 @@ app.use('/api/*', async (c, next) => {
 	}
 	c.set('session', session);
 	c.set('origin', new URL(c.req.url).origin);
-	c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
-	c.set('guildId', c.env.DISCORD_GUILD_ID);
 	c.set('rest', new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }));
-	// 管理者かどうかはセッションに載っている（ログイン時に確認したギルドの管理権限）。
-	// 共有トークンはスクリプト用の合言葉なので、渡されたら管理者として扱う（漏れたら終わり）。
-	c.set(
-		'actor',
-		session
-			? { id: session.userId, name: session.name, isAdmin: session.canManage === true }
-			: { id: 'token', name: 'token', isAdmin: true },
-	);
+	if (isApply) {
+		// 入部フォームはギルドを選ばない経路なので、従来どおり既定のギルドの台帳を使う。
+		c.set('guildId', c.env.DISCORD_GUILD_ID);
+		c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
+	}
 	await next();
 });
 
 /**
- * 入部フォームはギルド参加者なら誰でも使える（管理権限は要らない）。
- * それ以外の /api はギルドの管理権限（サーバー管理 or 管理者）を持つ人だけ。
+ * ギルドを指定する API。URL の guildId がそのまま台帳のキーになる。
+ *
+ * 共有トークンはどのギルドにも届く。セッションはログイン時に管理権限を確認したギルドだけ。
  */
-app.use('/api/*', async (c, next) => {
-	if (c.req.path === '/api/apply' || c.req.path.startsWith('/api/apply/')) return next();
-	if (c.get('actor').isAdmin) return next();
-	return c.json({ error: 'admin required', login: '/auth/login' }, 403);
+app.use('/api/g/:guildId/*', async (c, next) => {
+	const guildId = c.req.param('guildId');
+	if (!isGuildId(guildId)) {
+		return c.json({ error: 'invalid guild id' }, 400);
+	}
+
+	const session = c.get('session');
+	const token = c.env.DASHBOARD_TOKEN;
+	const authorized = token !== undefined && c.req.header('authorization') === `Bearer ${token}`;
+	const managed = session !== null && (session.managedGuildIds ?? []).includes(guildId);
+	if (!authorized && !managed) {
+		return c.json({ error: 'guild not managed' }, 403);
+	}
+
+	c.set('guildId', guildId);
+	c.set('ledger', getGuildAgent(c.env, guildId));
+	c.set('actor', session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true });
+	await next();
 });
 
 // 入部フォーム（dashboard の別ページ）。SPA フォールバックだと dashboard が返るので先に受ける。
@@ -79,15 +90,15 @@ app.route('/api/apply', applyApi);
  * `ApiType` を Cloudflare の Env から切り離すため、書き込み系は router ではなくここに置く。
  */
 for (const verb of ['approve', 'deny'] as const) {
-	app.post(`/api/pending/:id/${verb}`, async (c) => {
+	app.post(`/api/g/:guildId/pending/:id/${verb}`, async (c) => {
 		const result = await resolvePendingForApi(
 			{
 				env: c.env,
-				guildId: c.env.DISCORD_GUILD_ID,
+				guildId: c.get('guildId'),
 				actor: c.get('actor'),
 				resolved: { kind: 'pending', verb, pendingId: c.req.param('id') },
 				ledger: c.get('ledger'),
-				rest: new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }),
+				rest: c.get('rest'),
 			},
 			verb,
 			c.req.param('id'),
@@ -96,7 +107,8 @@ for (const verb of ['approve', 'deny'] as const) {
 	});
 }
 
-app.route('/api', api);
+app.route('/api/g/:guildId', api);
+app.route('/api', apiGuilds);
 
 // 未定義の /api は SPA フォールバックに落とさず JSON で 404 を返す
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));

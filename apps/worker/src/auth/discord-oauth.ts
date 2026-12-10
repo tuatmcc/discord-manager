@@ -1,9 +1,12 @@
+import type { RESTAPIPartialCurrentUserGuild } from 'discord-api-types/v10';
+import { canManageGuild } from '../discord/permissions';
+
 /**
- * Discord OAuth2 と、ギルドの参加・管理者判定。
+ * Discord OAuth2 と、ギルドの参加判定。
  *
  * トークンは保存しない。code をアクセストークンに交換し、必要な情報を取ったら捨てる。
  * - identify … ユーザー ID
- * - guilds   … 参加しているギルド（入部フォームの参加確認）
+ * - guilds   … 参加しているギルド（入部フォームの参加確認と、管理できるギルドの判定）
  */
 
 export type OAuthConfig = {
@@ -83,19 +86,26 @@ export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): 
 	return { id: body.id, username: body.username, globalName: body.global_name ?? null };
 }
 
+export type UserGuild = Pick<RESTAPIPartialCurrentUserGuild, 'id' | 'name' | 'permissions' | 'owner'>;
+
+/** その人が管理できるギルド（オーナー or 管理者 / サーバー管理の権限を持つ）。 */
+export function managedGuildIdsOf(guilds: UserGuild[]): string[] {
+	return guilds.filter((guild) => guild.owner || canManageGuild(guild.permissions)).map((guild) => guild.id);
+}
+
 /**
- * 参加しているギルドの ID。guilds スコープのアクセストークンで引く。
+ * 参加しているギルド。guilds スコープのアクセストークンで引く。
  *
  * Discord は1回で最大200件しか返さないので、`after` でページングする。
- * `with_counts` は付けない（付けると形が変わるうえ、ID しか要らない）。
+ * `with_counts` は付けない（付けると形が変わるうえ、ここでは権限しか要らない）。
  */
-export async function fetchGuildIds(accessToken: string, fetcher: Fetcher = fetch): Promise<Set<string>> {
-	const ids = new Set<string>();
+export async function fetchUserGuilds(accessToken: string, fetcher: Fetcher = fetch): Promise<UserGuild[]> {
+	const guilds: UserGuild[] = [];
 	const limit = 200;
 	for (let page = 0; page < 20; page += 1) {
 		const url = new URL('https://discord.com/api/v10/users/@me/guilds');
 		url.searchParams.set('limit', String(limit));
-		const after = [...ids].at(-1);
+		const after = guilds.at(-1)?.id;
 		if (after !== undefined) url.searchParams.set('after', after);
 
 		const response = await fetcher.call(globalThis, url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -104,11 +114,18 @@ export async function fetchGuildIds(accessToken: string, fetcher: Fetcher = fetc
 		}
 		const body: unknown = await response.json();
 		if (!Array.isArray(body)) throw new OAuthError('guilds fetch returned a non-array body', 502);
-		const page_ = body.filter((guild): guild is { id: string } => typeof (guild as { id?: unknown }).id === 'string');
-		for (const guild of page_) ids.add(guild.id);
-		if (page_.length < limit) break;
+		for (const guild of body as RESTAPIPartialCurrentUserGuild[]) {
+			if (typeof guild.id !== 'string') continue;
+			guilds.push({
+				id: guild.id,
+				name: guild.name,
+				permissions: guild.permissions ?? '0',
+				owner: guild.owner === true,
+			});
+		}
+		if (body.length < limit) break;
 	}
-	return ids;
+	return guilds;
 }
 
 /** bot トークンでギルドのメンバーか確認する（guilds スコープが無い/取りこぼしたときの保険）。 */
@@ -120,47 +137,4 @@ export async function isGuildMember(params: { botToken: string; guildId: string;
 	if (response.status === 404) return false;
 	if (!response.ok) throw new OAuthError(`member fetch failed: ${response.status}`, response.status);
 	return true;
-}
-
-const ADMINISTRATOR = 1n << 3n;
-const MANAGE_GUILD = 1n << 5n;
-/** ダッシュボードの入場条件にする権限（管理者 or サーバー管理）。 */
-const GUILD_MANAGER = ADMINISTRATOR | MANAGE_GUILD;
-
-/**
- * ギルドの管理権限を持つかどうか。
- *
- * - ギルドのオーナーなら true
- * - それ以外は、その人が持つロールのどれかに ADMINISTRATOR か MANAGE_GUILD が含まれていれば true
- *
- * ギルド全体の権限はロールの権限の和なので、チャンネル上書きは見ない。bot トークンでギルド情報を
- * 引くので、ユーザーの OAuth スコープは identify だけで済む。
- */
-export async function isGuildManager(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
-	const fetcher = params.fetcher ?? fetch;
-	const headers = { Authorization: `Bot ${params.botToken}` };
-
-	const guildResponse = await fetcher.call(globalThis, `https://discord.com/api/v10/guilds/${params.guildId}`, { headers });
-	if (!guildResponse.ok) throw new OAuthError(`guild fetch failed: ${guildResponse.status}`, guildResponse.status);
-	const guild = (await guildResponse.json()) as { owner_id?: string };
-	if (guild.owner_id === params.userId) return true;
-
-	const memberResponse = await fetcher.call(globalThis, `https://discord.com/api/v10/guilds/${params.guildId}/members/${params.userId}`, {
-		headers,
-	});
-	// ギルドに居ない場合は 404。管理者ではありえない。
-	if (memberResponse.status === 404) return false;
-	if (!memberResponse.ok) throw new OAuthError(`member fetch failed: ${memberResponse.status}`, memberResponse.status);
-	const member = (await memberResponse.json()) as { roles?: string[] };
-	const memberRoles = new Set(member.roles ?? []);
-
-	const rolesResponse = await fetcher.call(globalThis, `https://discord.com/api/v10/guilds/${params.guildId}/roles`, { headers });
-	if (!rolesResponse.ok) throw new OAuthError(`roles fetch failed: ${rolesResponse.status}`, rolesResponse.status);
-	const roles = (await rolesResponse.json()) as { id: string; permissions: string }[];
-	for (const role of roles) {
-		if (!memberRoles.has(role.id)) continue;
-		// 権限は符号なしのビット列。BigInt で和を取ってから見る（1つでも該当すれば管理権限）。
-		if ((BigInt(role.permissions) & GUILD_MANAGER) !== 0n) return true;
-	}
-	return false;
 }

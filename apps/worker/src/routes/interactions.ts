@@ -12,8 +12,7 @@ import { getAction } from '../actions/registry';
 import { modalValues } from '../interactions/modal';
 import type { Actor, Reply } from '../actions/types';
 import { InteractionResponseType, InteractionType } from 'discord-api-types/v10';
-
-const ADMINISTRATOR = 1n << 3n;
+import { canManageGuild } from '../discord/permissions';
 
 export const interactions = new Hono<{ Bindings: Env }>();
 
@@ -26,12 +25,10 @@ function permissionsOf(interaction: SupportedInteraction): string | undefined {
 	return member?.permissions;
 }
 
-function toActor(interaction: SupportedInteraction): Actor {
+export function toActor(interaction: SupportedInteraction): Actor {
 	const user = invokeUser(interaction);
 	if (!user) throw new InteractionResolutionError('interaction に user がない');
-	const permissions = permissionsOf(interaction);
-	const isAdmin = permissions === undefined ? false : (BigInt(permissions) & ADMINISTRATOR) === ADMINISTRATOR;
-	return { id: user.id, name: user.global_name ?? user.username, isAdmin };
+	return { id: user.id, name: user.global_name ?? user.username, isAdmin: canManageGuild(permissionsOf(interaction)) };
 }
 
 function errorComponents(error: unknown): Component[] {
