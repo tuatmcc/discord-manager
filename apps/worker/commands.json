@@ -123,42 +123,6 @@
 						"type": 1,
 						"name": "show",
 						"description": "学年ロールの対応を表示する"
-					},
-					{
-						"type": 1,
-						"name": "set",
-						"description": "学年にロールを対応づける",
-						"options": [
-							{
-								"type": 4,
-								"name": "grade",
-								"description": "学年",
-								"required": true,
-								"min_value": 1,
-								"max_value": 10
-							},
-							{
-								"type": 8,
-								"name": "role",
-								"description": "対応づけるロール",
-								"required": true
-							}
-						]
-					},
-					{
-						"type": 1,
-						"name": "clear",
-						"description": "対応を消す",
-						"options": [
-							{
-								"type": 4,
-								"name": "grade",
-								"description": "学年",
-								"required": true,
-								"min_value": 1,
-								"max_value": 10
-							}
-						]
 					}
 				]
 			},

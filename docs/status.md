@@ -19,9 +19,10 @@
 - `pending` … 承認待ち一覧（承認ボタンつき）
 - `roles check [user]` … 台帳の学年とロールのずれ（判定不能なら理由を出す）
 - `roles show` … 学年→ロールの対応
-- `roles set grade:N role:@…` … 対応づけ
-- `roles clear grade:N` … 対応を消す
 - `sync_roles [user]` … 台帳に合わせてロールを付け替える（キューに積む）
+
+学年ロールの対応づけ（登録・解除）は dashboard の「学年ロール」から行う。コマンドには置かない
+（設定を書き換えるだけで結果を返さない操作は dashboard に寄せる）。変更は次に同期したときから効く。
 
 `/year`
 
@@ -85,7 +86,8 @@
 2. OAuth2 の Redirects に `https://discord-manager.tuatmcc-com.workers.dev/auth/callback`
 3. 実 Discord でのロール付与はまだ1件も流していない（`/member sync_roles` で確認できる）
 4. 通知（承認依頼のチャンネル投稿）は未実装。実装するなら `member.submit` から承認ボタン付きで投稿する
-5. dashboard からの学年ロール編集画面は未着手（コマンドを正とする方針）
+5. コマンドから `roles set` / `roles clear` を外したので、deploy 後に `pnpm register:commands` で再登録する
+   （再登録するまで Discord 側に古いコマンドが残る。実行すると dashboard を使うよう案内が返る）
 
 ## 落とし穴メモ
 

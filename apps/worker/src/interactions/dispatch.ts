@@ -23,6 +23,9 @@ const LEGACY_APPLY_ACTIONS = new Set([
 	'member.apply.cancel',
 ]);
 
+/** ダッシュボードに移した設定操作。コマンドの再登録より先に deploy されても案内できるようにする。 */
+const DASHBOARD_ONLY_ACTIONS = new Set(['member.roles.set', 'member.roles.clear']);
+
 export type DispatchArgs = {
 	env: Env;
 	guildId: string;
@@ -72,6 +75,9 @@ async function runActionById(
 		// 撤去した入部モーダルのボタンが古いメッセージに残っていることがある。
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
 			return notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。');
+		}
+		if (DASHBOARD_ONLY_ACTIONS.has(actionId)) {
+			return notice('学年ロールの対応づけはダッシュボードから変える（`/member roles show` で今の対応を確認できる）。');
 		}
 		return notice(`action \`${actionId}\` は登録されていない。`);
 	}

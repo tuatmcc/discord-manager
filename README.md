@@ -167,6 +167,7 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 詳細は [docs/design.md](docs/design.md) の「データモデル」。
 
 コマンドは `/member apply|whoami|list|roles` と `/year snapshot|rollover`（管理者のみ）。
+学年ロールの対応づけ（登録・解除）は dashboard の「学年ロール」から行う（結果を返さない設定操作はコマンドに置かない）。
 `/year rollover` は4月の進級確認を始める（対象者と期限を見せて承認 → DM。期限14日、未回答は据え置き）。
 DM は来年度の学年を計算して提示し、合ってるか（違えば学年を選び直す）を聞く。
 学部4は「合ってる / 学部4年のまま（留年）/ 卒業してOB・OG / 違う」、修士2は「修士2年のまま（留年）/ 卒業してOB・OG / 違う」。
