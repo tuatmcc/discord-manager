@@ -9,8 +9,9 @@ import { assertKnownGrade, gradeLabel } from '../agent/grade';
 /**
  * 学年 -> ロールの対応づけ。
  *
- * これが未設定だと `/member roles check` は「ずれ」を判定できないので、設定手段をここに置く。
- * 個人情報は扱わない。ダッシュボードの設定画面は後追いで、まずコマンドを正とする。
+ * 対応の登録・解除はダッシュボード（`PUT/DELETE /api/settings/grade-roles/:grade`）だけに置く。
+ * ここには「表示」と「同期」だけを残す（結果を返さない設定変更をコマンドに増やさない）。
+ * 個人情報は扱わない。
  */
 
 function reply(body: string): Reply {
@@ -37,38 +38,6 @@ export const gradeRoleShow = defineAction({
 	input: z.object({}),
 	async run(ctx) {
 		return reply(`**学年ロールの設定**\n${describeSettings(await ctx.ledger.getSettings())}`);
-	},
-});
-
-export const gradeRoleSet = defineAction({
-	id: 'member.roles.set',
-	description: '学年にロールを対応づける',
-	permission: 'admin',
-	input: z.object({
-		grade: z.coerce.number().int().min(1).max(10),
-		role: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
-	}),
-	async run(ctx, input) {
-		const settings = await ctx.ledger.setGradeRole(input.grade, input.role);
-		await ctx.ledger.recordAudit({
-			actorId: ctx.actor.id,
-			action: 'member.roles.set',
-			target: String(input.grade),
-			detail: { roleId: input.role },
-		});
-		return reply(`**${input.grade}年 → <@&${input.role}>** を設定した。\n${describeSettings(settings)}`);
-	},
-});
-
-export const gradeRoleClear = defineAction({
-	id: 'member.roles.clear',
-	description: '学年とロールの対応を消す',
-	permission: 'admin',
-	input: z.object({ grade: z.coerce.number().int().min(1).max(10) }),
-	async run(ctx, input) {
-		const settings = await ctx.ledger.clearGradeRole(input.grade);
-		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.roles.clear', target: String(input.grade) });
-		return reply(`**${input.grade}年** の対応を消した。\n${describeSettings(settings)}`);
 	},
 });
 

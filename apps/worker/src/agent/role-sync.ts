@@ -89,7 +89,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 		lines.push('`/member grade user:@… grade:N` で学年を上書きしてくれ（`/member roles check` で再確認できる）。');
 	} else if (drift.blocker === 'no-mapping') {
 		lines.push(`${drift.grade}年 のロールが guild_settings に未登録なので、ずれの有無は判定できない。`);
-		lines.push('`/member roles set grade:N role:@…` で対応を登録すれば比較できる。');
+		lines.push('ダッシュボードの「学年ロール」で対応を登録すれば比較できる。');
 	} else if (drift.inSync) {
 		lines.push('ずれは無い。');
 	} else {

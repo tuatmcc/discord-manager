@@ -531,4 +531,17 @@ describe('dispatch', () => {
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(firstText(reply.components)).toContain('登録されていない');
 	});
+
+	it('ダッシュボードに移した設定操作は案内を返す', async () => {
+		const reply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'member.roles.set', input: { grade: 1, role: '111111111111111111' } },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
+		expect(firstText(reply.components)).toContain('ダッシュボード');
+	});
 });

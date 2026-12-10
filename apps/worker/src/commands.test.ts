@@ -76,6 +76,15 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('member.register')).toBeUndefined();
 	});
 
+	it('学年ロールの登録・解除はコマンドに無い（ダッシュボードだけ）', () => {
+		const member = commands.find((command) => command.name === 'member');
+		const roles = member?.options?.find((option) => option.name === 'roles');
+		const names = (roles?.options ?? []).map((option) => option.name);
+		expect(names).toEqual(['check', 'show']);
+		expect(getAction('member.roles.set')).toBeUndefined();
+		expect(getAction('member.roles.clear')).toBeUndefined();
+	});
+
 	it('コマンド名とオプション名は Discord の制約（小文字・32文字以内）を満たす', () => {
 		const check = (name: string) => {
 			expect(name.length).toBeLessThanOrEqual(32);
