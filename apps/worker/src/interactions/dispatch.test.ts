@@ -107,8 +107,11 @@ function fakeLedger(): GuildAgentApi {
 		async syncMemberRoles() {
 			return { queued: 0 };
 		},
+		async enqueueRoleResync() {
+			return { enqueued: 0 };
+		},
 		async roleQueueStatus() {
-			return { queued: 0, done: 0, failed: 0 };
+			return { queued: 0, done: 0, failed: 0, resyncing: 0, resyncFailed: 0 };
 		},
 		async listRoleJobs() {
 			return [];
@@ -532,16 +535,18 @@ describe('dispatch', () => {
 		expect(firstText(reply.components)).toContain('登録されていない');
 	});
 
-	it('ダッシュボードに移した設定操作は案内を返す', async () => {
-		const reply = await dispatch({
-			env: testEnv,
-			guildId: 'g',
-			actor: admin,
-			resolved: { kind: 'action', actionId: 'member.roles.set', input: { grade: 1, role: '111111111111111111' } },
-			ledger: fakeLedger(),
-			rest: testRest,
-		});
-		if (reply.kind !== 'reply') throw new Error('reply を期待した');
-		expect(firstText(reply.components)).toContain('ダッシュボード');
+	it('ダッシュボードに移した操作は案内を返す（設定の変更・再同期）', async () => {
+		for (const actionId of ['member.roles.set', 'member.roles.clear', 'member.sync_roles']) {
+			const reply = await dispatch({
+				env: testEnv,
+				guildId: 'g',
+				actor: admin,
+				resolved: { kind: 'action', actionId, input: {} },
+				ledger: fakeLedger(),
+				rest: testRest,
+			});
+			if (reply.kind !== 'reply') throw new Error('reply を期待した');
+			expect(firstText(reply.components), actionId).toContain('ダッシュボード');
+		}
 	});
 });

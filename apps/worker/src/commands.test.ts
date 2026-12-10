@@ -85,6 +85,12 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('member.roles.clear')).toBeUndefined();
 	});
 
+	it('sync_roles はコマンドに無い（全員の再同期はダッシュボードから積む）', () => {
+		const member = commands.find((command) => command.name === 'member');
+		expect(member?.options?.some((option) => option.name === 'sync_roles')).toBe(false);
+		expect(getAction('member.sync_roles')).toBeUndefined();
+	});
+
 	it('コマンド名とオプション名は Discord の制約（小文字・32文字以内）を満たす', () => {
 		const check = (name: string) => {
 			expect(name.length).toBeLessThanOrEqual(32);

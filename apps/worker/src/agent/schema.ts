@@ -183,4 +183,21 @@ export const MIGRATIONS: Migration[] = [
 			'DROP TABLE IF EXISTS modal_claims',
 		],
 	},
+	{
+		version: 8,
+		statements: [
+			// 全員のロール再同期（対応表の変更を既存部員へ遡及させる）を少しずつ流すキュー。
+			// 1リクエストで人数分の Discord API を叩かず、alarm が1人ずつ突き合わせる。
+			`CREATE TABLE IF NOT EXISTS role_resync_jobs (
+				discord_id TEXT PRIMARY KEY,
+				state      TEXT NOT NULL DEFAULT 'queued',
+				attempts   INTEGER NOT NULL DEFAULT 0,
+				not_before INTEGER NOT NULL,
+				last_error TEXT,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)`,
+			'CREATE INDEX IF NOT EXISTS idx_role_resync_due ON role_resync_jobs(state, not_before)',
+		],
+	},
 ];

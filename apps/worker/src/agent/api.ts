@@ -39,8 +39,10 @@ export type GuildAgentApi = {
 
 	/** 台帳と実際のロールを突き合わせ、差分をロールキューに積む。積んだ件数を返す。 */
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
-	/** キューの状態（管理者向けの可視化用）。 */
-	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number }>;
+	/** 全員のロール再同期をキューに積む（突き合わせは alarm が1人ずつ行う）。 */
+	enqueueRoleResync(): Promise<{ enqueued: number }>;
+	/** キューの状態（管理者向けの可視化用）。`resyncing` / `resyncFailed` は再同期キューの人数。 */
+	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number; resyncing: number; resyncFailed: number }>;
 	/** キューのジョブ（管理者向け。新しい順）。 */
 	listRoleJobs(input?: { states?: RoleQueueState[]; limit?: number }): Promise<RoleJobView[]>;
 

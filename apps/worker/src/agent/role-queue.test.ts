@@ -7,11 +7,17 @@ import {
 	ROLE_QUEUE_MAX_ATTEMPTS,
 	ROLE_QUEUE_SPACING_MS,
 	claimDueJob,
+	claimDueResync,
 	enqueueRoleOp,
+	enqueueResyncJob,
 	listRoleJobs,
+	markResyncDone,
+	markResyncRetry,
 	nextDueDelay,
+	nextResyncDueDelay,
 	queueCounts,
 	queueRoleDiff,
+	resyncCounts,
 	runRoleQueueOnce,
 } from './role-queue';
 
@@ -155,5 +161,41 @@ describe('ロールキュー', () => {
 		expect(listRoleJobs(db, { limit: 1 }).map((job) => job.discordId)).toEqual(['u3']);
 		expect(listRoleJobs(db, { states: ['failed'], limit: 10 }).map((job) => job.discordId)).toEqual(['u1']);
 		expect(listRoleJobs(db, { states: [], limit: 2 }).map((job) => job.discordId)).toEqual(['u3', 'u2']);
+	});
+
+	it('再同期は同じ人を積み増さず、終わった人は積み直せる', () => {
+		const db = setup();
+		expect(enqueueResyncJob(db, 'u1', 1_000)).toBe(true);
+		expect(enqueueResyncJob(db, 'u1', 2_000)).toBe(false);
+		expect(resyncCounts(db).queued).toBe(1);
+
+		markResyncDone(db, 'u1', 3_000);
+		expect(resyncCounts(db).queued).toBe(0);
+		// 処理済み・失敗は積み直すと最初からやり直す（失敗の回復経路）。
+		expect(enqueueResyncJob(db, 'u1', 4_000)).toBe(true);
+		expect(claimDueResync(db, 4_000)).toEqual({ discordId: 'u1', attempts: 0 });
+	});
+
+	it('再同期は due の順に1人ずつ取り出し、失敗はバックオフして上限で failed にする', () => {
+		const db = setup();
+		enqueueResyncJob(db, 'u1', 1_000);
+		enqueueResyncJob(db, 'u2', 2_000);
+		expect(claimDueResync(db, 0)).toBeNull();
+		expect(claimDueResync(db, 1_500)).toEqual({ discordId: 'u1', attempts: 0 });
+
+		markResyncRetry(db, 'u1', 'boom', 1_500);
+		expect(claimDueResync(db, 1_500)).toBeNull();
+		expect(claimDueResync(db, 2_000)).toEqual({ discordId: 'u2', attempts: 0 });
+		markResyncDone(db, 'u2', 2_000);
+		expect(nextResyncDueDelay(db, 2_000)).toBe(1_500 + ROLE_QUEUE_BACKOFF_MS - 2_000);
+
+		for (let attempt = 1; attempt < ROLE_QUEUE_MAX_ATTEMPTS; attempt += 1) {
+			markResyncRetry(db, 'u1', 'boom', 10_000 + attempt);
+		}
+		const row = db
+			.exec<{ state: string; attempts: number }>('SELECT state, attempts FROM role_resync_jobs WHERE discord_id = ?', 'u1')
+			.toArray()[0];
+		expect(row).toEqual({ state: 'failed', attempts: ROLE_QUEUE_MAX_ATTEMPTS });
+		expect(resyncCounts(db).queued).toBe(0);
 	});
 });

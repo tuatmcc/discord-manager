@@ -54,7 +54,7 @@
 					<h3>学年とロールの対応</h3>
 					<p class="note">
 						台帳の学年から付与する Discord ロール。候補はギルドのロール一覧から @everyone と連携アプリのロールを除いたもの。 bot
-						のロールより下に置くこと。変更は次にロールを同期したときから効く（<code>/member sync_roles</code>）。
+						のロールより下に置くこと。変更は「全員を再同期」を押したときから効く。
 					</p>
 					<table id="grade-roles">
 						<thead>
@@ -70,6 +70,10 @@
 				</section>
 				<section>
 					<h2>ロール同期キュー</h2>
+					<p class="note">
+						台帳の学年と Discord のロールを全員分突き合わせ直す。1人ずつ順に処理し、差分は下の一覧に出る。
+						<button id="resync" type="button" class="primary">全員を再同期</button>
+					</p>
 					<dl id="queue"></dl>
 					<table id="jobs">
 						<thead>

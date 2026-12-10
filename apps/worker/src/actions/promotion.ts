@@ -80,7 +80,7 @@ export const promotionAnswer = defineAction({
 			[
 				head,
 				reason,
-				syncFailure ? '学年ロール: 同期に失敗した（管理者に `/member sync_roles` を頼んでくれ）。' : '',
+				syncFailure ? '学年ロール: 同期に失敗した（管理者にダッシュボードからの再同期を頼んでくれ）。' : '',
 				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 			]
 				.filter(Boolean)
@@ -155,7 +155,7 @@ export const promotionCorrectSubmit = defineAction({
 				[
 					`**${fiscalYear}年度: ${gradeLabel(grade)}** として受け付けた（本人の申告）。`,
 					result.note === '卒業' ? '卒業おめでとう。OB・OG として台帳に残す。' : '',
-					syncFailure ? '学年ロール: 同期に失敗した（管理者に `/member sync_roles` を頼んでくれ）。' : '',
+					syncFailure ? '学年ロール: 同期に失敗した（管理者にダッシュボードからの再同期を頼んでくれ）。' : '',
 					queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 				]
 					.filter(Boolean)
@@ -226,7 +226,7 @@ export const memberPromotionApply = defineAction({
 			[
 				`<@${input.user}> を **${gradeLabel(grade)}** にした（${input.fiscal_year}年度）。`,
 				grade === OB_OG_GRADE ? 'OB・OG として台帳に残す。' : '',
-				syncFailure ? '学年ロール: 同期に失敗した（`/member sync_roles` でやり直せる）。' : '',
+				syncFailure ? '学年ロール: 同期に失敗した（ダッシュボードの「全員を再同期」でやり直せる）。' : '',
 				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 			]
 				.filter(Boolean)

@@ -23,8 +23,15 @@ const LEGACY_APPLY_ACTIONS = new Set([
 	'member.apply.cancel',
 ]);
 
-/** ダッシュボードに移した設定操作。コマンドの再登録より先に deploy されても案内できるようにする。 */
-const DASHBOARD_ONLY_ACTIONS = new Set(['member.roles.set', 'member.roles.clear']);
+/**
+ * ダッシュボードに移した操作。コマンドの再登録より先に deploy されても案内できるようにする。
+ * 結果を返さない（設定やキューを変えるだけの）操作はコマンドに置かない方針。
+ */
+const DASHBOARD_ONLY_ACTIONS = new Map([
+	['member.roles.set', '学年ロールの対応づけはダッシュボードから変える（`/member roles show` で今の対応を確認できる）。'],
+	['member.roles.clear', '学年ロールの対応づけはダッシュボードから変える（`/member roles show` で今の対応を確認できる）。'],
+	['member.sync_roles', 'ロールの再同期はダッシュボードのロール同期から「全員を再同期」で積める。'],
+]);
 
 export type DispatchArgs = {
 	env: Env;
@@ -76,9 +83,8 @@ async function runActionById(
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
 			return notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。');
 		}
-		if (DASHBOARD_ONLY_ACTIONS.has(actionId)) {
-			return notice('学年ロールの対応づけはダッシュボードから変える（`/member roles show` で今の対応を確認できる）。');
-		}
+		const dashboardOnly = DASHBOARD_ONLY_ACTIONS.get(actionId);
+		if (dashboardOnly) return notice(dashboardOnly);
 		return notice(`action \`${actionId}\` は登録されていない。`);
 	}
 

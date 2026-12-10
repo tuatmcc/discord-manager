@@ -209,6 +209,104 @@ export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number 
 	return Math.max(0, row.not_before - now);
 }
 
+/**
+ * 全員のロール再同期のキュー。
+ *
+ * 1リクエストで人数分の `getMember` を叩くと subrequest と実行時間に当たるので、
+ * 台帳のメンバーをここに積み、alarm が1ティック1人ずつ突き合わせる。
+ * 突き合わせ自体は `GuildAgent.syncMemberRoles` が行い、差分は `role_jobs` に積まれる。
+ */
+
+export type RoleResyncJob = {
+	discordId: string;
+	attempts: number;
+};
+
+type ResyncJobRow = {
+	discord_id: string;
+	attempts: number;
+};
+
+/** 再同期を1人分積む。未処理なら積まない（処理済み・失敗は積み直すと最初からやり直す）。 */
+export function enqueueResyncJob(db: SqlDatabase, discordId: string, now: number = Date.now()): boolean {
+	const existing = db.exec<{ state: string }>('SELECT state FROM role_resync_jobs WHERE discord_id = ?', discordId).toArray()[0];
+	if (!existing) {
+		db.exec(
+			`INSERT INTO role_resync_jobs (discord_id, state, attempts, not_before, last_error, created_at, updated_at)
+			 VALUES (?, 'queued', 0, ?, NULL, ?, ?)`,
+			discordId,
+			now,
+			now,
+			now,
+		);
+		return true;
+	}
+	if (existing.state === 'queued') return false;
+	db.exec(
+		`UPDATE role_resync_jobs
+		 SET state = 'queued', attempts = 0, not_before = ?, last_error = NULL, updated_at = ?
+		 WHERE discord_id = ?`,
+		now,
+		now,
+		discordId,
+	);
+	return true;
+}
+
+export function claimDueResync(db: SqlDatabase, now: number = Date.now()): RoleResyncJob | null {
+	const row = db
+		.exec<ResyncJobRow>(
+			`SELECT discord_id, attempts FROM role_resync_jobs
+			 WHERE state = 'queued' AND not_before <= ?
+			 ORDER BY not_before, created_at LIMIT 1`,
+			now,
+		)
+		.toArray()[0];
+	return row ? { discordId: row.discord_id, attempts: row.attempts } : null;
+}
+
+export function markResyncDone(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
+	db.exec(`UPDATE role_resync_jobs SET state = 'done', updated_at = ? WHERE discord_id = ?`, now, discordId);
+}
+
+export function markResyncRetry(db: SqlDatabase, discordId: string, error: string, now: number = Date.now()): void {
+	db.exec(
+		`UPDATE role_resync_jobs
+		 SET attempts = attempts + 1,
+		     last_error = ?,
+		     not_before = ?,
+		     state = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END,
+		     updated_at = ?
+		 WHERE discord_id = ?`,
+		error.slice(0, 300),
+		now + ROLE_QUEUE_BACKOFF_MS,
+		ROLE_QUEUE_MAX_ATTEMPTS,
+		now,
+		discordId,
+	);
+}
+
+/** 再同期キューの件数（管理画面の表示用）。 */
+export function resyncCounts(db: SqlDatabase): { queued: number; done: number; failed: number } {
+	const rows = db.exec<{ state: string; count: number }>('SELECT state, COUNT(*) AS count FROM role_resync_jobs GROUP BY state').toArray();
+	const counts = { queued: 0, done: 0, failed: 0 };
+	for (const row of rows) {
+		if (row.state === 'queued') counts.queued = row.count;
+		if (row.state === 'done') counts.done = row.count;
+		if (row.state === 'failed') counts.failed = row.count;
+	}
+	return counts;
+}
+
+/** 次の再同期までの待ち。積まれていなければ null。 */
+export function nextResyncDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
+	const row = db
+		.exec<{ not_before: number }>(`SELECT not_before FROM role_resync_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
+		.toArray()[0];
+	if (!row) return null;
+	return Math.max(0, row.not_before - now);
+}
+
 export type RoleQueueRest = {
 	addMemberRole(guildId: string, userId: string, roleId: string): Promise<void>;
 	removeMemberRole(guildId: string, userId: string, roleId: string): Promise<void>;

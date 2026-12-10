@@ -470,7 +470,7 @@ describe('設定・ロール同期 API', () => {
 
 	const roleId = '123456789012345678';
 	const settings = { fiscalStartMonth: 4, maxGrade: 10, gradeRoleIds: { 2: roleId } };
-	const queue = { queued: 3, done: 1, failed: 0 };
+	const queue = { queued: 3, done: 1, failed: 0, resyncing: 2, resyncFailed: 1 };
 	const jobs = [
 		{
 			id: 'rj1',
@@ -496,6 +496,7 @@ describe('設定・ロール同期 API', () => {
 		const setGradeRole = vi.fn(async () => settings);
 		const clearGradeRole = vi.fn(async () => settings);
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
+		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
 		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
@@ -506,10 +507,29 @@ describe('設定・ロール同期 API', () => {
 			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
-				get: () => ({ setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listRoleJobs, listMembers, recordAudit }),
+				get: () => ({
+					setGradeRole,
+					clearGradeRole,
+					syncMemberRoles,
+					enqueueRoleResync,
+					roleQueueStatus,
+					listRoleJobs,
+					listMembers,
+					recordAudit,
+				}),
 			},
 		} as unknown as Env;
-		return { env, setGradeRole, clearGradeRole, syncMemberRoles, roleQueueStatus, listRoleJobs, listMembers, recordAudit };
+		return {
+			env,
+			setGradeRole,
+			clearGradeRole,
+			syncMemberRoles,
+			enqueueRoleResync,
+			roleQueueStatus,
+			listRoleJobs,
+			listMembers,
+			recordAudit,
+		};
 	}
 
 	function tokenRequest(path: string, init: RequestInit = {}) {
@@ -702,8 +722,8 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(401);
 	});
 
-	it('POST /api/sync-roles は在籍メンバー全員分を積んで合計を返す', async () => {
-		const { env, syncMemberRoles, roleQueueStatus, listMembers } = tokenEnv([
+	it('POST /api/sync-roles は在籍メンバー全員を再同期キューに積む', async () => {
+		const { env, enqueueRoleResync, roleQueueStatus, syncMemberRoles } = tokenEnv([
 			{ discordId: '111111111111111111' },
 			{ discordId: '222222222222222222' },
 		]);
@@ -714,11 +734,10 @@ describe('設定・ロール同期 API', () => {
 			executionCtx,
 		);
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ queued: 2, status: queue });
-		expect(listMembers).toHaveBeenCalledWith({ status: 'active' });
-		expect(syncMemberRoles).toHaveBeenCalledTimes(2);
-		expect(syncMemberRoles).toHaveBeenNthCalledWith(1, '111111111111111111');
-		expect(syncMemberRoles).toHaveBeenNthCalledWith(2, '222222222222222222');
+		await expect(response.json()).resolves.toEqual({ enqueued: 2, status: queue });
+		// 1リクエストで人数分の Discord API を叩かない（突き合わせは alarm が行う）。
+		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
+		expect(syncMemberRoles).not.toHaveBeenCalled();
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 });

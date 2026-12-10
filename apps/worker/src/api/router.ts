@@ -116,13 +116,10 @@ export const api = new Hono<{
 		return c.json({ queued: result.queued, status: await ledger.roleQueueStatus() });
 	})
 	.post('/sync-roles', async (c) => {
+		// 人数分の getMember をこのリクエストで叩かない。積んで alarm に流す。
 		const ledger = c.get('ledger');
-		const members = await ledger.listMembers({ status: 'active' });
-		let queued = 0;
-		for (const member of members) {
-			queued += (await ledger.syncMemberRoles(member.discordId)).queued;
-		}
-		return c.json({ queued, status: await ledger.roleQueueStatus() });
+		const { enqueued } = await ledger.enqueueRoleResync();
+		return c.json({ enqueued, status: await ledger.roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('ledger').getMemberDetail(c.req.param('discordId'));
