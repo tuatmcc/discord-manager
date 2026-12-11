@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { Member, PromotionCampaign, PromotionTarget } from '../domain/types';
-import * as ledgerFunctions from '../agent/ledger';
+import * as queries from '../agent/queries';
 import { migrate } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';
 import { formatJst } from '../domain/promotion';
@@ -73,10 +73,10 @@ function context(
 		targets: options.targets ?? [TARGET_ROW],
 	}));
 	const markPromotionDm = vi.fn(async (_fiscalYear: number, discordId: string, state: 'sent' | 'failed') => {
-		if (state === 'sent' && options.markSentFails?.includes(discordId)) throw new Error('ledger write failed');
+		if (state === 'sent' && options.markSentFails?.includes(discordId)) throw new Error('guild store write failed');
 	});
 	const recordAudit = vi.fn(async () => {});
-	const ledger = {
+	const guildStore = {
 		getSettings,
 		getOpenPromotionCampaign,
 		getPromotionCampaign,
@@ -84,7 +84,7 @@ function context(
 		startPromotionCampaign,
 		markPromotionDm,
 		recordAudit,
-	} as unknown as GuildAgentApi;
+	} as unknown as GuildStoreApi;
 	const createDM = vi.fn(async () => ({ id: 'dm' }));
 	const sendMessage = vi.fn(async (_channelId: string, _message: unknown) => {
 		if (options.dmFails) throw Object.assign(new Error('50007'), { status: 403 });
@@ -94,7 +94,7 @@ function context(
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: ACTOR, name: 'admin', isAdmin: true },
-		ledger,
+		guildStore,
 		rest: { createDM, sendMessage } as unknown as DiscordRest,
 		approval: null,
 	};
@@ -208,7 +208,7 @@ describe('year.rollover.start', () => {
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
 
 		expect(sendMessage).toHaveBeenCalledTimes(2);
-		expect(markPromotionDm).toHaveBeenCalledWith(2026, TARGET, 'failed', 'ledger write failed');
+		expect(markPromotionDm).toHaveBeenCalledWith(2026, TARGET, 'failed', 'guild store write failed');
 		expect(markPromotionDm).toHaveBeenCalledWith(2026, OTHER, 'sent');
 		expect(result.kind).toBe('pending');
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
@@ -216,30 +216,30 @@ describe('year.rollover.start', () => {
 	});
 });
 
-describe('year.rollover（実際の台帳）', () => {
+describe('year.rollover（実際の登録情報）', () => {
 	it('2件の承認待ちを積んで両方承認しても、open なキャンペーンは1つだけ', async () => {
 		const db = testDatabase();
 		migrate(db);
-		ledgerFunctions.upsertMember(db, { discordId: TARGET, displayName: 'OKAZU', status: 'active', grade: 2 });
+		queries.upsertMember(db, { discordId: TARGET, displayName: 'OKAZU', status: 'active', grade: 2 });
 
-		const ledger = {
-			getSettings: async () => ledgerFunctions.readSettings(db),
-			getOpenPromotionCampaign: async () => ledgerFunctions.getOpenPromotionCampaign(db),
-			getPromotionCampaign: async (fiscalYear: number) => ledgerFunctions.getPromotionCampaign(db, fiscalYear),
-			listMembers: async (filter?: { status?: string }) => ledgerFunctions.listMembers(db, filter),
+		const guildStore = {
+			getSettings: async () => queries.readSettings(db),
+			getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
+			getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
+			listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
 			startPromotionCampaign: async (fiscalYear: number, deadlineAt: number) =>
-				ledgerFunctions.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt }),
+				queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt }),
 			markPromotionDm: async (fiscalYear: number, discordId: string, state: 'sent' | 'failed', error: string | null = null) =>
-				ledgerFunctions.markPromotionDm(db, fiscalYear, discordId, state, error),
+				queries.markPromotionDm(db, fiscalYear, discordId, state, error),
 			recordAudit: async () => {},
-		} as unknown as GuildAgentApi;
+		} as unknown as GuildStoreApi;
 		const createDM = vi.fn(async () => ({ id: 'dm' }));
 		const sendMessage = vi.fn(async () => ({ id: 'm' }));
 		const ctx: ActionContext = {
 			env: {} as Env,
 			guildId: 'g',
 			actor: { id: ACTOR, name: 'admin', isAdmin: true },
-			ledger,
+			guildStore,
 			rest: { createDM, sendMessage } as unknown as DiscordRest,
 			approval: null,
 		};
@@ -253,7 +253,7 @@ describe('year.rollover（実際の台帳）', () => {
 
 		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(replyText(result)).toContain('2026年度の進級確認が実行中');
-		expect(ledgerFunctions.getPromotionCampaign(db, 2027)).toBeNull();
+		expect(queries.getPromotionCampaign(db, 2027)).toBeNull();
 		db.close();
 	});
 });

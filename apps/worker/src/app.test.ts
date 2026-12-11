@@ -144,7 +144,7 @@ describe('app', () => {
 		await expect(response.json()).resolves.toEqual({ members: [] });
 	});
 
-	it('管理できないギルドの /api は 403（台帳を漏らさない）', async () => {
+	it('管理できないギルドの /api は 403（登録情報を漏らさない）', async () => {
 		const { signSession } = await import('./auth/session');
 		const env = {
 			SESSION_SECRET: 'test-secret',
@@ -181,7 +181,7 @@ describe('app', () => {
 		expect(apply.status).not.toBe(403);
 	});
 
-	it('Bearer トークンはどのギルドの台帳にも届く', async () => {
+	it('Bearer トークンはどのギルドの登録情報にも届く', async () => {
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_GUILD_ID: GUILD_ID,
@@ -357,7 +357,7 @@ describe('app', () => {
 		expect(response.status).toBe(400);
 		const body = (await response.json()) as { ok: boolean; message: string };
 		expect(body.ok).toBe(false);
-		expect(body.message).toContain('台帳にいない');
+		expect(body.message).toContain('登録されていない');
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'admin',
 			action: 'pending.approve',

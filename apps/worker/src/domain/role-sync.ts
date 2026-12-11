@@ -4,7 +4,7 @@ export type RoleDriftBlocker = 'unknown-grade' | 'no-mapping';
 
 export type RoleDrift = {
 	grade: number | null;
-	/** 台帳から期待される学年ロール。学年が不明、またはマッピング未設定なら null。 */
+	/** 登録情報から期待される学年ロール。学年が不明、またはマッピング未設定なら null。 */
 	expectedRoleId: string | null;
 	missing: string[];
 	unexpected: string[];
@@ -42,7 +42,7 @@ export function diffGradeRoles(params: {
 }
 
 export type RoleDriftFacts = {
-	/** 台帳の学年。null なら学年不明。 */
+	/** 登録情報の学年。null なら学年不明。 */
 	grade: number | null;
 };
 
@@ -51,7 +51,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 	const gradeLabel = drift.grade === null ? '学年不明' : `${drift.grade}年`;
 	const expectedLabel =
 		drift.blocker === 'unknown-grade'
-			? '判定できない（台帳の学年が不明）'
+			? '判定できない（登録情報の学年が不明）'
 			: drift.blocker === 'no-mapping'
 				? '未設定（学年→ロールのマッピングが無い）'
 				: drift.expectedRoleId === null
@@ -60,7 +60,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 
 	const lines = [`**<@${userId}>** ${gradeLabel}`];
 	if (facts) {
-		lines.push(`台帳: ${facts.grade === null ? '学年不明' : `${facts.grade}年`}`);
+		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : `${facts.grade}年`}`);
 	}
 	lines.push(`期待ロール: ${expectedLabel}`);
 
@@ -78,7 +78,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 	}
 
 	if (drift.blocker === 'unknown-grade' && drift.unexpected.length > 0) {
-		lines.push(`学年ロールが付いている: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}（台帳の学年が不明なので要確認）`);
+		lines.push(`学年ロールが付いている: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}（登録情報の学年が不明なので要確認）`);
 	}
 
 	return lines;

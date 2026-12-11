@@ -9,7 +9,7 @@ import {
 	OAuthError,
 	type UserGuild,
 } from '../auth/discord-oauth';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
 export const SESSION_COOKIE = 'dm_session';

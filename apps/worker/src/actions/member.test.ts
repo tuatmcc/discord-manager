@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
@@ -30,12 +30,12 @@ function context(options: { syncError?: Error } = {}) {
 		if (options.syncError) throw options.syncError;
 		return { queued: 1 };
 	});
-	const ledger = { upsertMember, syncMemberRoles } as unknown as GuildAgentApi;
+	const guildStore = { upsertMember, syncMemberRoles } as unknown as GuildStoreApi;
 	const ctx: ActionContext = {
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		ledger,
+		guildStore,
 		rest: {} as DiscordRest,
 		approval: { approvedBy: 'admin' },
 	};

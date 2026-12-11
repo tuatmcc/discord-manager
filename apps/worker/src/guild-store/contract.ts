@@ -25,7 +25,7 @@ export type ResetCounts = {
 	queuedRoles: number;
 };
 
-export type GuildAgentApi = {
+export type GuildStoreApi = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
 	getMember(discordId: string): Promise<Member | null>;
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;

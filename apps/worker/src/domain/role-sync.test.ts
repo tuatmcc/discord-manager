@@ -51,22 +51,22 @@ describe('describeRoleDrift', () => {
 		expect(body).not.toContain('(なし)');
 	});
 
-	it('学年が決まらない理由（台帳の中身）を出す', () => {
+	it('学年が決まらない理由（登録情報の中身）を出す', () => {
 		const lines = describeRoleDrift({
 			userId,
 			drift: diffGradeRoles({ grade: null, settings, actualRoleIds: [] }),
 			facts: { grade: null },
 		});
-		expect(lines.join('\n')).toContain('台帳: 学年不明');
+		expect(lines.join('\n')).toContain('登録情報: 学年不明');
 	});
 
-	it('台帳の学年を出す', () => {
+	it('登録情報の学年を出す', () => {
 		const lines = describeRoleDrift({
 			userId,
 			drift: diffGradeRoles({ grade: 4, settings, actualRoleIds: [] }),
 			facts: { grade: 4 },
 		});
-		expect(lines.join('\n')).toContain('台帳: 4年');
+		expect(lines.join('\n')).toContain('登録情報: 4年');
 	});
 
 	it('マッピング未設定のときはその旨を出す', () => {

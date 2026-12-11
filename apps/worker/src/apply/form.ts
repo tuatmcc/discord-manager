@@ -46,7 +46,7 @@ function blankToUndefined(value: unknown): unknown {
 
 const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().trim().min(1).max(max).optional());
 
-/** Web フォームの送信内容。項目名は台帳の profile キーに合わせる。 */
+/** Web フォームの送信内容。項目名は登録情報の profile キーに合わせる。 */
 export const applyFormSchema = z.object({
 	full_name: z.string().trim().min(1).max(100),
 	furigana: z.string().trim().min(1).max(100),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeError } from './errors';
-import { DiscordApiError } from './discord/rest';
+import { DiscordApiError } from './rest';
 
 describe('describeError', () => {
 	it('Discord API のエラーは内部の本文やパスを出さない', () => {

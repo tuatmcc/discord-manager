@@ -4,8 +4,8 @@ import { csrfToken, type SessionPayload } from '../auth/session';
 import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS, INSURANCE_OPTIONS, profileFromForm } from '../apply/form';
 import { GRADE_OPTIONS } from '../domain/grade';
 import type { DiscordRest } from '../discord/rest';
-import { logError } from '../errors';
-import type { GuildAgentApi } from '../agent/api';
+import { logError } from '../discord/errors';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { PendingActionView } from '../domain/types';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
@@ -30,7 +30,7 @@ export type ApplyState = {
 
 type ApplyApiEnv = {
 	Variables: {
-		ledger: GuildAgentApi;
+		guildStore: GuildStoreApi;
 		origin: string;
 		session: SessionPayload | null;
 		sessionSecret: string | undefined;
@@ -89,8 +89,8 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 	};
 	if (!session) return c.json(base, 200);
 
-	const ledger = c.get('ledger');
-	const [member, pending] = await Promise.all([ledger.getMember(session.userId), ledger.listApplyPending(session.userId)]);
+	const guildStore = c.get('guildStore');
+	const [member, pending] = await Promise.all([guildStore.getMember(session.userId), guildStore.listApplyPending(session.userId)]);
 	const { status, latest } = stateOf(pending, now);
 	return c.json({
 		...base,
@@ -130,14 +130,14 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		);
 	}
 
-	const ledger = c.get('ledger');
+	const guildStore = c.get('guildStore');
 	const rest = c.get('rest');
 	const now = Date.now();
-	const existingPending = await ledger.listApplyPending(session.userId);
+	const existingPending = await guildStore.listApplyPending(session.userId);
 	const { status, latest } = stateOf(existingPending, now);
 	if (status === 'pending') return c.json({ error: 'already pending', pending: summaryOf(latest) }, 409);
 
-	const member = await ledger.getMember(session.userId);
+	const member = await guildStore.getMember(session.userId);
 	const updating = member?.status === 'active';
 
 	let discordMember: { nick?: string | null; user: { global_name?: string | null; username: string } };
@@ -162,7 +162,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		updating,
 	});
 
-	const created = await ledger.createApplyPending({
+	const created = await guildStore.createApplyPending({
 		user: session.userId,
 		actionId: request.actionId,
 		input: request.input,
@@ -175,7 +175,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		return c.json({ error: 'already pending', pending: summaryOf(created.pending ?? null) }, 409);
 	}
 
-	await ledger.recordAudit({
+	await guildStore.recordAudit({
 		actorId: session.userId,
 		action: 'member.apply.submit',
 		target: session.userId,

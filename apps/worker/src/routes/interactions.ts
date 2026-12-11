@@ -3,8 +3,8 @@ import type { APIInteractionGuildMember, APIUser } from 'discord-api-types/v10';
 import { DiscordRest } from '../discord/rest';
 import { PONG, deferredResponseFor, isPing, isSupportedInteraction, readInteraction, type SupportedInteraction } from '../discord/protocol';
 import { container, text, v2Message, type Component } from '../discord/components';
-import { getGuildAgent } from '../agent/client';
-import { describeError, logError } from '../errors';
+import { getGuildStore } from '../guild-store/client';
+import { describeError, logError } from '../discord/errors';
 import { verifyDiscordSignature } from '../discord/verify';
 import { dispatch } from '../interactions/dispatch';
 import { InteractionResolutionError, resolveInteraction } from '../interactions/resolve';
@@ -43,7 +43,7 @@ export function componentsFor(reply: Reply): Component[] {
 async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
 	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
-	const ledger = getGuildAgent(env, guildId);
+	const guildStore = getGuildStore(env, guildId);
 	const stage = (name: string, extra: Record<string, unknown> = {}) =>
 		console.log('stage', name, { interactionId: interaction.id, ...extra });
 
@@ -59,7 +59,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
 		stage('resolved', { actionId });
 
-		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, ledger, rest });
+		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
 		components = componentsFor(reply);
 		stage('action-ok', { actionId });
 	} catch (error) {
@@ -111,10 +111,10 @@ async function answerWithModal(
 > {
 	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
-	const ledger = getGuildAgent(env, guildId);
+	const guildStore = getGuildStore(env, guildId);
 	const resolved = resolveInteraction(interaction);
 	try {
-		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, ledger, rest });
+		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
 		console.log('stage', 'modal-answer', { interactionId: interaction.id, actionId, kind: reply.kind });
 		if (reply.kind === 'modal') {
 			return { type: InteractionResponseType.Modal, data: reply.modal };

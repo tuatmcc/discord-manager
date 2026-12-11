@@ -2,7 +2,7 @@ import { bindings, defineConfig, defineWorker, exports } from 'cf/config';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
 /**
- * 台帳の Durable Object を自分自身に bind するので、いったん worker 定義を作ってから env で参照する。
+ * ギルドの登録情報を持つ Durable Object を自分自身に bind するので、いったん worker 定義を作ってから env で参照する。
  * こうすると `bindings.durableObject({ worker })` が GuildAgent の型まで推論してくれる。
  */
 const worker = defineWorker({

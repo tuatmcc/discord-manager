@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { Member, PendingAction } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { listActions } from '../actions/registry';
@@ -52,10 +52,10 @@ function toolNamed(tools: ToolRegistration[], name: string): ToolRegistration {
 	return tool;
 }
 
-function envFor(ledger: Partial<GuildAgentApi>): Env {
+function envFor(guildStore: Partial<GuildStoreApi>): Env {
 	return {
 		DISCORD_BOT_TOKEN: 'token',
-		GUILD_AGENT: { idFromName: (name: string) => name, get: () => ledger },
+		GUILD_AGENT: { idFromName: (name: string) => name, get: () => guildStore },
 	} as unknown as Env;
 }
 
@@ -160,17 +160,17 @@ describe('assistant tool execution', () => {
 
 	it('dispatcher を通して実行し、テキストと監査行を残す', async () => {
 		const audits: { actorId: string; action: string; detail?: unknown }[] = [];
-		const ledger = {
+		const guildStore = {
 			listMembers: async () => [member()],
 			recordAudit: async (entry: { actorId: string; action: string; detail?: unknown }) => {
 				audits.push(entry);
 			},
-		} as unknown as GuildAgentApi;
+		} as unknown as GuildStoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(ledger), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'member_list').execute({}, {} as never, {} as never);
 
@@ -193,16 +193,16 @@ describe('assistant tool execution', () => {
 
 	it('member.grade の 7〜9 は schema で弾き、通常の invalid として監査行を残す', async () => {
 		const audits: { actorId: string; action: string; detail?: unknown }[] = [];
-		const ledger = {
+		const guildStore = {
 			recordAudit: async (entry: { actorId: string; action: string; detail?: unknown }) => {
 				audits.push(entry);
 			},
-		} as unknown as GuildAgentApi;
+		} as unknown as GuildStoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(ledger), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'member_grade').execute({ user: TARGET, grade: 7 }, {} as never, {} as never);
 
@@ -220,14 +220,14 @@ describe('assistant tool execution', () => {
 				displayName: 'X'.repeat(40),
 			}),
 		);
-		const ledger = {
+		const guildStore = {
 			listMembers: async () => members,
 			recordAudit: async () => {},
-		} as unknown as GuildAgentApi;
+		} as unknown as GuildStoreApi;
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => [],
-			execute: createActionExecutor({ env: envFor(ledger), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
 		});
 		const tool = toolNamed(tools, 'member_list');
 		const result = await tool.execute({}, {} as never, {} as never);
@@ -240,17 +240,17 @@ describe('assistant tool execution', () => {
 
 	it('承認待ちは成功にせず、まだ実行していないことをモデルに伝える', async () => {
 		const pending = pendingAction('member.reset.execute', { user: TARGET }, '登録のリセット');
-		const ledger = {
+		const guildStore = {
 			getMember: async () => null,
 			resetStats: async () => ({ profileFields: 0, yearRecords: 0, pending: 1, promotionTargets: 0, queuedRoles: 0 }),
 			createPending: async () => pending,
 			recordAudit: async () => {},
-		} as unknown as GuildAgentApi;
+		} as unknown as GuildStoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(ledger), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'member_reset').execute({ user: TARGET }, {} as never, {} as never);
 		const text = outputText(result);
@@ -263,19 +263,19 @@ describe('assistant tool execution', () => {
 
 	it('year.rollover の承認待ちもまだ実行していないと伝える', async () => {
 		const pending = pendingAction('year.rollover.start', { fiscal_year: 2026 }, '2026年度の進級確認');
-		const ledger = {
+		const guildStore = {
 			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: {} }),
 			getOpenPromotionCampaign: async () => null,
 			getPromotionCampaign: async () => null,
 			listMembers: async () => [member({ grade: 2 })],
 			createPending: async () => pending,
 			recordAudit: async () => {},
-		} as unknown as GuildAgentApi;
+		} as unknown as GuildStoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(ledger), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'year_rollover').execute({ fiscal_year: 2026 }, {} as never, {} as never);
 

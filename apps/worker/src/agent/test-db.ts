@@ -14,13 +14,13 @@ export function testDatabase(): SqlDatabase & { close(): void } {
 			return { toArray: () => [] as T[] };
 		},
 		transactionSync<T>(callback: () => T): T {
-			db.exec('SAVEPOINT ledger_transaction');
+			db.exec('SAVEPOINT test_transaction');
 			try {
 				const result = callback();
-				db.exec('RELEASE ledger_transaction');
+				db.exec('RELEASE test_transaction');
 				return result;
 			} catch (error) {
-				db.exec('ROLLBACK TO ledger_transaction; RELEASE ledger_transaction');
+				db.exec('ROLLBACK TO test_transaction; RELEASE test_transaction');
 				throw error;
 			}
 		},

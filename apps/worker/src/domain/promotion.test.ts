@@ -101,7 +101,7 @@ describe('提示どおりの回答', () => {
 		expect(promotionOutcome(2, 'stay')).toBeNull();
 	});
 
-	it('卒業は OB/OG として台帳に残す', () => {
+	it('卒業は OB/OG として登録を残す', () => {
 		expect(promotionOutcome(4, 'graduate')).toEqual({ grade: 10, note: '卒業' });
 		expect(promotionOutcome(6, 'graduate')).toEqual({ grade: 10, note: '卒業' });
 		expect(promotionOutcome(3, 'graduate')).toBeNull();
@@ -111,7 +111,7 @@ describe('提示どおりの回答', () => {
 		expect(promotionOutcome(6, 'confirm')).toBeNull();
 	});
 
-	it('その他の選択は台帳に反映しない（違うは correctPromotion が扱う）', () => {
+	it('その他の選択は登録情報に反映しない（違うは correctPromotion が扱う）', () => {
 		expect(promotionOutcome(2, 'other')).toBeNull();
 		expect(promotionOutcome(2, 'correct')).toBeNull();
 	});

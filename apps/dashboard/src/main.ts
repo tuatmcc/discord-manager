@@ -1,18 +1,17 @@
-import type { InferResponseType } from 'hono/client';
 import { guildApi, guildsApi } from './api';
+import type {
+	AssistantActionRecord,
+	AssignableRole,
+	GuildSettings,
+	GuildSummary,
+	MemberDetail,
+	MemberView,
+	PendingAction,
+	RoleQueue,
+	YearRecord,
+} from './api';
 import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
 import { gradeRoleOptions, gradeRoleRowGrades, gradeRoleStatus, gradeRolesSignature, roleLabel } from './grade-roles';
-
-type GuildApiClient = ReturnType<typeof guildApi>;
-type GuildSummary = InferResponseType<typeof guildsApi.guilds.$get, 200>['guilds'][number];
-type GuildSettings = InferResponseType<GuildApiClient['settings']['$get'], 200>['settings'];
-type AssignableRole = InferResponseType<GuildApiClient['roles']['$get'], 200>['roles'][number];
-type MemberView = InferResponseType<GuildApiClient['members']['$get'], 200>['members'][number];
-type MemberDetail = InferResponseType<GuildApiClient['members'][':discordId']['$get'], 200>;
-type PendingAction = InferResponseType<GuildApiClient['pending']['$get'], 200>['pending'][number];
-type YearRecord = InferResponseType<GuildApiClient['years'][':fiscalYear']['$get'], 200>['records'][number];
-type AssistantActionRecord = InferResponseType<GuildApiClient['assistant']['$post'], 200>['actions'][number];
-type RoleQueue = InferResponseType<GuildApiClient['role-queue']['$get'], 200>;
 
 const GUILD_STORAGE_KEY = 'dm_guild_id';
 
@@ -631,7 +630,7 @@ async function leaveMember(): Promise<void> {
 	const discordId = selectedMemberId;
 	if (discordId === null) return;
 	const name = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
-	if (!confirm(`${name} を退部にする。台帳とロールに反映する。いいか？`)) return;
+	if (!confirm(`${name} を退部にする。登録情報とロールに反映する。いいか？`)) return;
 	setDetailBusy(true);
 	try {
 		const response = await client().members[':discordId'].leave.$post({ param: { discordId } });
@@ -753,7 +752,7 @@ function renderYearError(text: string): void {
 async function recordYearSnapshot(): Promise<void> {
 	if (yearBusy) return;
 	const fiscalYear = selectedFiscalYear();
-	if (!confirm(`${fiscalYear}年度の履歴に今の台帳を書く。既存の記録は上書きされ、備考は残る。いいか？`)) return;
+	if (!confirm(`${fiscalYear}年度の履歴に今の登録情報を書く。既存の記録は上書きされ、備考は残る。いいか？`)) return;
 	setYearBusy(true);
 	try {
 		const response = await client().years[':fiscalYear'].snapshot.$post({ param: { fiscalYear: String(fiscalYear) } });
@@ -807,7 +806,7 @@ async function resetMemberRegistration(): Promise<void> {
 	const name = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
 	if (
 		!confirm(
-			`${name} の登録リセットを申請する。承認すると台帳・個人情報・年度履歴・承認待ち・進級確認の対象・未処理のロールジョブ・学年ロールが消える。取り返しがつかない。いいか？`,
+			`${name} の登録リセットを申請する。承認すると登録情報・個人情報・年度履歴・承認待ち・進級確認の対象・未処理のロールジョブ・学年ロールが消える。取り返しがつかない。いいか？`,
 		)
 	)
 		return;

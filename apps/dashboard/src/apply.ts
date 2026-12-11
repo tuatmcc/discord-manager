@@ -1,8 +1,7 @@
-import type { InferResponseType } from 'hono/client';
 import { applyApi } from './api';
+import type { ApplyState } from './api';
 import { formatJst, gradeText } from './format';
 
-type ApplyState = InferResponseType<typeof applyApi.$get, 200>;
 type Option = ApplyState['options'][keyof ApplyState['options']][number];
 
 function el<T extends HTMLElement>(selector: string): T | null {

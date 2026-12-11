@@ -1,7 +1,7 @@
 import type { APIRole } from 'discord-api-types/v10';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
-import * as ledger from '../agent/ledger';
+import type { GuildStoreApi } from '../guild-store/contract';
+import * as queries from '../agent/queries';
 import { migrate, type SqlDatabase } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';
 import { plainText } from '../discord/components';
@@ -30,10 +30,10 @@ function replyText(result: ActionResult): string {
 }
 
 function context(options: { guildId?: string; roles?: APIRole[]; restError?: Error } = {}): ActionContext {
-	const setGradeRole = async (grade: number, roleId: string) => ledger.setGradeRole(db, grade, roleId);
+	const setGradeRole = async (grade: number, roleId: string) => queries.setGradeRole(db, grade, roleId);
 	const clearGradeRole = async (grade: number) => {
-		ledger.clearGradeRole(db, grade);
-		return ledger.readSettings(db);
+		queries.clearGradeRole(db, grade);
+		return queries.readSettings(db);
 	};
 	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
 	const rest = {
@@ -46,14 +46,14 @@ function context(options: { guildId?: string; roles?: APIRole[]; restError?: Err
 		env: {} as Env,
 		guildId: options.guildId ?? 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		ledger: { setGradeRole, clearGradeRole } as unknown as GuildAgentApi,
+		guildStore: { setGradeRole, clearGradeRole } as unknown as GuildStoreApi,
 		rest,
 		approval: null,
 	};
 }
 
 describe('member.roles.set', () => {
-	it('ギルドに無いロールは invalid で、台帳を書かない', async () => {
+	it('ギルドに無いロールは invalid で、登録情報を書かない', async () => {
 		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_B)] }), { grade: 2, roleId: ROLE_A });
 
 		expect(reply.kind).toBe('error');
@@ -61,10 +61,10 @@ describe('member.roles.set', () => {
 		expect(reply.code).toBe('invalid');
 		expect(replyText(reply)).toContain(ROLE_A);
 		expect(replyText(reply)).toContain('このサーバーに無い');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 
-	it('@everyone は invalid で、台帳を書かない', async () => {
+	it('@everyone は invalid で、登録情報を書かない', async () => {
 		const reply = await gradeRoleSet.run(context({ guildId: GUILD_ID, roles: [role(GUILD_ID)] }), {
 			grade: 2,
 			roleId: GUILD_ID,
@@ -74,7 +74,7 @@ describe('member.roles.set', () => {
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('invalid');
 		expect(replyText(reply)).toContain('@everyone');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 
 	it('@everyone は Discord 不達でも invalid（ロール一覧を取りに行かない）', async () => {
@@ -87,10 +87,10 @@ describe('member.roles.set', () => {
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('invalid');
 		expect(replyText(reply)).toContain('@everyone');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 
-	it('連携アプリの managed ロールは invalid で、台帳を書かない', async () => {
+	it('連携アプリの managed ロールは invalid で、登録情報を書かない', async () => {
 		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_A, true)] }), { grade: 2, roleId: ROLE_A });
 
 		expect(reply.kind).toBe('error');
@@ -99,7 +99,7 @@ describe('member.roles.set', () => {
 		expect(replyText(reply)).toContain(`「role-${ROLE_A}」`);
 		expect(replyText(reply)).toContain('連携アプリ');
 		expect(replyText(reply)).not.toContain('<@&');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 
 	it('存在しないロールは ID をそのまま出し、バッククォートを使わない', async () => {
@@ -111,7 +111,7 @@ describe('member.roles.set', () => {
 		expect(replyText(reply)).not.toContain('`');
 	});
 
-	it('REST でロール一覧を取れなければ unavailable で、台帳を書かない', async () => {
+	it('REST でロール一覧を取れなければ unavailable で、登録情報を書かない', async () => {
 		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const reply = await gradeRoleSet.run(context({ restError: new Error('boom') }), { grade: 2, roleId: ROLE_A });
@@ -120,7 +120,7 @@ describe('member.roles.set', () => {
 			if (reply.kind !== 'error') return;
 			expect(reply.code).toBe('unavailable');
 			expect(replyText(reply)).toContain('時間をおいてもう一度試してくれ');
-			expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 		} finally {
 			spy.mockRestore();
 		}
@@ -136,7 +136,7 @@ describe('member.roles.set', () => {
 		expect(reply.code).toBe('conflict');
 		expect(replyText(reply)).toContain('学部2年');
 		expect(replyText(reply)).toContain('先にそちらを外してくれ');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A });
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A });
 	});
 
 	it('別のロールなら設定する', async () => {
@@ -146,11 +146,11 @@ describe('member.roles.set', () => {
 
 		expect(reply.kind).toBe('reply');
 		expect(replyText(reply)).toContain('学部3年');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
 	});
 
-	it('台帳に残った使わない学年が相手でも、落ちずに学年7として返す', async () => {
-		ledger.writeSetting(db, 'grade.role.7', ROLE_A);
+	it('登録情報に残った使わない学年が相手でも、落ちずに学年7として返す', async () => {
+		queries.writeSetting(db, 'grade.role.7', ROLE_A);
 
 		const reply = await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
 
@@ -159,17 +159,17 @@ describe('member.roles.set', () => {
 		expect(reply.code).toBe('conflict');
 		expect(replyText(reply)).toContain('学年7');
 		expect(replyText(reply)).toContain('先にそちらを外してくれ');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
 	});
 });
 
 describe('member.roles.clear', () => {
-	it('台帳に残った使わない学年の対応も消せる', async () => {
-		ledger.writeSetting(db, 'grade.role.7', ROLE_A);
+	it('登録情報に残った使わない学年の対応も消せる', async () => {
+		queries.writeSetting(db, 'grade.role.7', ROLE_A);
 
 		const reply = await gradeRoleClear.run(context(), { grade: 7 });
 
 		expect(replyText(reply)).toContain('学年7');
-		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 });

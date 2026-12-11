@@ -75,7 +75,7 @@
 					{
 						"type": 1,
 						"name": "check",
-						"description": "台帳の学年と実際のロールのずれを確認する",
+						"description": "登録情報の学年と実際のロールのずれを確認する",
 						"options": [
 							{
 								"type": 6,

@@ -3,7 +3,7 @@ import { getAction } from './registry';
 import type { ActionContext, ActionErrorCode, Reply } from './types';
 import type { PendingAction, PendingField } from '../domain/types';
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { container, text, textButton, truncate } from '../discord/components';
 import { encodeComponentId } from '../discord/component-id';
 import { detailView } from '../discord/views';
@@ -93,7 +93,7 @@ async function runActionById(
 			guildId: args.guildId,
 			origin: args.origin,
 			actor: args.actor,
-			ledger: args.ledger,
+			guildStore: args.guildStore,
 			rest: args.rest,
 			approval,
 		},
@@ -101,7 +101,7 @@ async function runActionById(
 	);
 
 	if (result.kind === 'pending') {
-		const pending = await args.ledger.createPending({
+		const pending = await args.guildStore.createPending({
 			actionId: result.actionId ?? action.id,
 			input: result.input ?? rawInput,
 			fields: result.fields,
@@ -117,11 +117,11 @@ async function runActionById(
 export async function resolvePendingAction(args: ActionExecutionContext, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
 	if (!args.actor.isAdmin) return errorNotice('forbidden', 'この操作には管理者権限が要る。');
 
-	const pending = await args.ledger.getPending(pendingId);
+	const pending = await args.guildStore.getPending(pendingId);
 	if (!pending) return errorNotice('invalid', '対象の申請が見つからない。');
 	if (pending.state !== 'open') return errorNotice('conflict', `この申請はすでに \`${pending.state}\` になっている。`);
 	const state = pending.expiresAt < Date.now() ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
-	if (!(await args.ledger.resolvePending(pendingId, state, args.actor.id))) {
+	if (!(await args.guildStore.resolvePending(pendingId, state, args.actor.id))) {
 		return errorNotice('conflict', 'この申請はすでに処理された。');
 	}
 
@@ -136,11 +136,11 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 	}
 
 	if (state === 'denied') {
-		await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
+		await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
 		return pendingView({ pending, canApprove: false, title: '却下した', footer: `却下: <@${args.actor.id}>` });
 	}
 
-	await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
+	await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
 
 	const action = getAction(pending.actionId);
 	if (action?.background === true && args.defer) {
@@ -171,7 +171,7 @@ export async function runActionWithAudit(
 	approval: { approvedBy: string } | null = null,
 ): Promise<{ reply: Reply; pending: PendingAction | null }> {
 	const result = await runActionById(args, actionId, input, approval);
-	await args.ledger.recordAudit({
+	await args.guildStore.recordAudit({
 		actorId: args.actor.id,
 		action: actionId,
 		target: auditTarget(input),

@@ -33,7 +33,7 @@ export const memberApply = defineAction({
 						[
 							'入部申請は Web フォームで受け付けている。Discord でログインすると、そのまま回答できる。',
 							`${url}`,
-							'送信すると管理者の承認待ちに入る。承認されると台帳に登録され、学年ロールが付く。',
+							'送信すると管理者の承認待ちに入る。承認されると登録され、学年ロールが付く。',
 						].join('\n'),
 					),
 					actionRow([linkButton(url, '入部フォームを開く')]),
@@ -51,7 +51,7 @@ export const memberPending = defineAction({
 	permission: 'admin',
 	input: z.object({}),
 	async run(ctx) {
-		const pending = await ctx.ledger.listPending('open');
+		const pending = await ctx.guildStore.listPending('open');
 		if (pending.length === 0) return reply('承認待ちの申請は無い。');
 
 		const shown = pending.slice(0, 4);
