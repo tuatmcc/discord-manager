@@ -8,9 +8,8 @@ import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
 /**
  * 学年 -> ロールの対応づけ。
  *
- * 表示はダッシュボードの「学年ロール」に移した。登録・解除はここを実体にし、
- * dashboard（`PUT/DELETE /api/settings/grade-roles/:grade`）から action として呼ぶ。
- * コマンドには出さない（結果を返さない設定変更をコマンドに増やさない）。
+ * 登録・解除の実体はここ。dashboard から action として呼ぶ。コマンドには出さない
+ * （結果を返さない設定変更をコマンドに増やさない）。
  * 個人情報は扱わない。
  */
 

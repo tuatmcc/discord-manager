@@ -46,7 +46,6 @@ export type DispatchArgs = {
 	rest: DiscordRest;
 };
 
-/** interaction の解決結果もあわせて渡す経路（Discord から来たもの）。 */
 export type InteractionDispatchArgs = DispatchArgs & { resolved: ResolvedInteraction };
 
 function notice(body: string): Reply {
@@ -173,7 +172,6 @@ function auditTarget(input: Record<string, unknown>): string | undefined {
 	return undefined;
 }
 
-/** action を実行し、dispatch と同じ監査ログを残す。 */
 async function runActionWithAudit(args: DispatchArgs, actionId: string, input: Record<string, unknown>): Promise<Reply> {
 	const reply = await runActionById(args, actionId, input, null);
 	await args.ledger.recordAudit({
@@ -185,12 +183,6 @@ async function runActionWithAudit(args: DispatchArgs, actionId: string, input: R
 	return reply;
 }
 
-/**
- * action を API（dashboard）から実行するための入口。
- *
- * 古いコマンド登録への案内（`DASHBOARD_ONLY_ACTIONS`）は通さず、そのまま実行する。
- * 表示は `resolvePendingForApi` と同じく素のテキストで返す。
- */
 export async function dispatchActionForApi(
 	args: DispatchArgs,
 	actionId: string,
@@ -215,7 +207,6 @@ export async function dispatch(args: InteractionDispatchArgs): Promise<Reply> {
 			return await handlePending(args, resolved.verb, resolved.pendingId);
 		}
 
-		// 古いコマンド登録が Discord に残っている間は dashboard を案内する。API 経由はここを通らない。
 		const dashboardOnly = DASHBOARD_ONLY_ACTIONS.get(resolved.actionId);
 		if (dashboardOnly) return notice(dashboardOnly);
 

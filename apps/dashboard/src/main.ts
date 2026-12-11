@@ -24,7 +24,6 @@ let roles: AssignableRole[] | null = null;
 /** 学年ごとの行。ロールが来たときに1回だけ組み立て、以後は値を合わせるだけにする。 */
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let pendingTotal = 0;
-/** 詳細パネルで開いている部員。自動更新でもこの人の詳細だけは取り直す。 */
 let selectedMemberId: string | null = null;
 let selectedMemberStatus: MemberView['status'] | null = null;
 let detailBusy = false;
@@ -400,7 +399,6 @@ function updateDetailLeaveButton(): void {
 	if (button) button.disabled = detailBusy || selectedMemberStatus === 'left';
 }
 
-/** 詳細パネルの書き込み中はボタンと学年を止める（連打で二重送信しない）。 */
 function setDetailBusy(busy: boolean): void {
 	detailBusy = busy;
 	for (const selector of ['#detail-save', '#detail-sync']) {
@@ -475,7 +473,6 @@ function renderMemberDetail(detail: MemberDetail): void {
 	}
 
 	const select = detailGradeSelect();
-	// 操作中の select と保存中の値は上書きしない（30秒ごとの自動更新で飛ばさない）。
 	if (select && !select.disabled && select !== document.activeElement) {
 		select.value = detail.member.grade === null ? '' : String(detail.member.grade);
 	}
@@ -822,7 +819,6 @@ async function load(): Promise<void> {
 
 	if (detailId !== null && detailTask !== null) {
 		if (membersLoaded && !members.some((member) => member.discordId === detailId)) closeMemberDetail();
-		// 詳細の失敗はこのセクションの中だけに出す（ほかのセクションを巻き込まない）。
 		applyMemberDetail(detailId, await detailTask);
 	}
 

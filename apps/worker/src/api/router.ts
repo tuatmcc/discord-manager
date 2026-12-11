@@ -12,8 +12,8 @@ import type { DiscordRest } from '../discord/rest';
  * ダッシュボード向けの JSON API。
  *
  * 台帳と Discord REST は `ledger` / `rest` 変数で受け取る（app.ts のミドルウェアが入れる）。
- * 書き込みは `runAction`（operation 層）を呼ぶ。こうしておくとこのファイルが Cloudflare 固有の型に
- * 依存せず、dashboard 側が `hc<ApiType>` で型だけを import できる。
+ * こうしておくとこのファイルが Cloudflare 固有の型に依存せず、dashboard 側が `hc<ApiType>` で
+ * 型だけを import できる。
  *
  * 個人情報はここでは返さない（`/members/:id` はマスク済みの値だけ）。
  */

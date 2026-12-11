@@ -19,9 +19,7 @@
 
 学年の変更・退部・学年ロールの対応づけ（登録・解除）・全員の再同期は dashboard から行う。
 コマンドには置かない（設定やキューを変えるだけで結果を返さない操作は dashboard に寄せる）。
-書き込みは dashboard の API（`PUT /api/g/:guildId/members/:discordId/grade`、
-`POST /api/g/:guildId/members/:discordId/leave`、`PUT/DELETE /api/g/:guildId/settings/grade-roles/:grade`）
-から操作層（actions）を通して実行する。
+書き込みは dashboard の API も操作層（actions）を通して実行する。
 対応を変えたあと「全員を再同期」を押すと、`role_resync_jobs` に積まれた順に alarm が1人ずつ
 突き合わせ、差分だけ `role_jobs` に流れる。
 
