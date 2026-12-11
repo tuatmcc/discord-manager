@@ -48,7 +48,7 @@ export const yearRollover = defineAction({
 		const existing = await ctx.ledger.getPromotionCampaign(fiscalYear);
 		if (existing) {
 			return reply(
-				`**${fiscalYear}年度の進級確認は実行済み**（${existing.closedAt === null ? '実行中' : `終了 ${formatJst(existing.closedAt)}`}）。\n二重に進級させないため、やり直すときは手動で \`/member grade\` を使ってくれ。`,
+				`**${fiscalYear}年度の進級確認は実行済み**（${existing.closedAt === null ? '実行中' : `終了 ${formatJst(existing.closedAt)}`}）。\n二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
 			);
 		}
 
@@ -83,7 +83,7 @@ export const yearRolloverStart = defineAction({
 		const { created, campaign, targets } = await ctx.ledger.startPromotionCampaign(input.fiscal_year, Date.now() + PROMOTION_DEADLINE_MS);
 		if (!created) {
 			return reply(
-				`**${campaign.fiscalYear}年度の進級確認は実行済み**。二重に進級させないため、やり直すときは \`/member grade\` を使ってくれ。`,
+				`**${campaign.fiscalYear}年度の進級確認は実行済み**。二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
 			);
 		}
 
@@ -121,7 +121,7 @@ export const yearRolloverStart = defineAction({
 					{ label: '送れなかった人', value: failed.map((id) => `<@${id}>`).join(', '), emphasis: true },
 					{
 						label: '対応',
-						value: 'DM が閉じている可能性。ギルド内で確認して、必要なら `/member grade` で学年を直してくれ。',
+						value: 'DM が閉じている可能性。ギルド内で確認して、必要ならダッシュボードの部員詳細で学年を直してくれ。',
 					},
 				],
 			};
@@ -155,7 +155,7 @@ export const memberPromotionUnreachable = defineAction({
 		return reply(
 			[
 				`**${input.fiscal_year}年度**: DM を送れなかった人（${ids.length} 名）の確認を記録した。`,
-				'ギルド内で個別に確認して、必要なら `/member grade` で学年を直してくれ。',
+				'ギルド内で個別に確認して、必要ならダッシュボードの部員詳細で学年を直してくれ。',
 			].join('\n'),
 		);
 	},

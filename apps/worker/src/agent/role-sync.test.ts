@@ -47,7 +47,7 @@ describe('describeRoleDrift', () => {
 		const body = lines.join('\n');
 		expect(body).toContain('学年不明');
 		expect(body).toContain('判定できない');
-		expect(body).toContain('/member grade');
+		expect(body).toContain('ダッシュボードの部員詳細');
 		expect(body).not.toContain('ずれは無い');
 		expect(body).not.toContain('(なし)');
 	});

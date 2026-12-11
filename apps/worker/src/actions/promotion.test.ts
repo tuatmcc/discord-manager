@@ -97,7 +97,7 @@ describe('promotion.answer（提示どおり）', () => {
 		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:leave' }));
 		expect(answerPromotion).not.toHaveBeenCalled();
 		expect(body).toContain('退部はこの DM からはできない');
-		expect(body).toContain('/member leave');
+		expect(body).toContain('管理者に伝えて');
 	});
 
 	it('卒業は OB/OG として残し、お祝いを添える', async () => {
