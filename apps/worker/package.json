@@ -28,7 +28,7 @@
 		"@types/node": "^26.6.11",
 		"cf": "1.0.0-rc.9",
 		"discord-api-types": "^0.38.55",
-		"typescript": "^5.9.3",
+		"typescript": "^7.0.2",
 		"vitest": "~5.1.2",
 		"wrangler": "^4"
 	}
