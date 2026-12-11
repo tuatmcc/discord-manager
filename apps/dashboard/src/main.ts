@@ -24,6 +24,7 @@ let roles: AssignableRole[] | null = null;
 /** 学年ごとの行。ロールが来たときに1回だけ組み立て、以後は選択肢と値を合わせる。 */
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let lastGradeRolesSignature: string | null = null;
+let lastGradeRowGrades = '';
 let pendingTotal = 0;
 let selectedMemberId: string | null = null;
 let selectedMemberStatus: MemberView['status'] | null = null;
@@ -201,15 +202,25 @@ function gradeRolesSignature(): string {
 		.join(',');
 }
 
+/** 対応表に出す学年。台帳の 1〜6・10 に、残っている未知の学年（7〜9 など）を足す。 */
+function gradeRowGrades(): number[] {
+	const grades = new Set(MAPPABLE_GRADES);
+	for (const [key, roleId] of Object.entries(settings?.gradeRoleIds ?? {})) {
+		const grade = Number(key);
+		if (roleId !== '' && Number.isInteger(grade) && grade >= 1 && grade <= 99) grades.add(grade);
+	}
+	return [...grades].sort((a, b) => a - b);
+}
+
 /** 学年とロールの対応表の行を組み立てる。選択肢は設定が変わるたびに作り直す。 */
-function buildGradeRows(): void {
+function buildGradeRows(grades: number[]): void {
 	const body = el<HTMLTableSectionElement>('#grade-roles tbody');
 	if (!body || roles === null) return;
 	body.innerHTML = '';
 	gradeRows.clear();
 	lastGradeRolesSignature = null;
 
-	for (const grade of MAPPABLE_GRADES) {
+	for (const grade of grades) {
 		const tr = document.createElement('tr');
 		const name = document.createElement('td');
 		name.textContent = gradeText(grade);
@@ -250,11 +261,13 @@ function rebuildGradeOptions(): void {
 		const keptValue = row.select === document.activeElement ? row.select.value : (settings.gradeRoleIds[grade] ?? '');
 		row.select.innerHTML = '';
 		appendOption(row.select, '', '（未設定）');
-		for (const role of roles) {
-			if (role.id !== keptValue && conflictingGrade(assignments, role.id, grade) !== null) continue;
-			appendOption(row.select, role.id, role.name);
+		if (MAPPABLE_GRADES.includes(grade)) {
+			for (const role of roles) {
+				if (role.id !== keptValue && conflictingGrade(assignments, role.id, grade) !== null) continue;
+				appendOption(row.select, role.id, role.name);
+			}
 		}
-		if (keptValue !== '' && !roles.some((role) => role.id === keptValue)) {
+		if (keptValue !== '' && (!MAPPABLE_GRADES.includes(grade) || !roles.some((role) => role.id === keptValue))) {
 			appendOption(row.select, keptValue, roleName(keptValue));
 		}
 		row.select.value = keptValue;
@@ -285,7 +298,14 @@ function renderSettings(): void {
 	if (!target || settings === null) return;
 	target.innerHTML = '';
 	appendRow(target, '年度開始月', `${settings.fiscalStartMonth}月`);
-	if (roles !== null && gradeRows.size === 0) buildGradeRows();
+	if (roles !== null) {
+		const grades = gradeRowGrades();
+		const key = grades.join(',');
+		if (key !== lastGradeRowGrades) {
+			lastGradeRowGrades = key;
+			buildGradeRows(grades);
+		}
+	}
 	syncGradeRows();
 }
 
@@ -309,7 +329,7 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 		return;
 	}
 	settings = body.settings;
-	syncGradeRows();
+	renderSettings();
 	message(roleId === '' ? `${gradeText(grade)}のロール対応を消した。` : `${gradeText(grade)}に「${roleName(roleId)}」を割り当てた。`);
 }
 
