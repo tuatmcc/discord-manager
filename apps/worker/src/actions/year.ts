@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
+import { logError } from '../errors';
 import { container, separator, text } from '../discord/components';
 import type { PendingField } from '../agent/types';
 import type { Reply } from './types';
-import { fiscalYearOf } from '../agent/grade';
+import { promotionFiscalYearOf } from '../agent/grade';
 import { formatJst, isPromotionTarget, PROMOTION_DEADLINE_MS } from '../agent/promotion';
 import { promotionDmMessage } from '../discord/promotion';
 
@@ -37,7 +38,7 @@ export const yearRollover = defineAction({
 	input: fiscalYearInput,
 	async run(ctx, input) {
 		const settings = await ctx.ledger.getSettings();
-		const fiscalYear = input.fiscal_year ?? fiscalYearOf(new Date(), settings.fiscalStartMonth);
+		const fiscalYear = input.fiscal_year ?? promotionFiscalYearOf(new Date(), settings.fiscalStartMonth);
 
 		const open = await ctx.ledger.getOpenPromotionCampaign();
 		if (open) {
@@ -70,7 +71,13 @@ export const yearRollover = defineAction({
 			...fields.map((field) => `${field.label}: ${field.value}`),
 			'承認すると対象者へ DM を送る。',
 		].join('\n');
-		return { kind: 'pending', actionId: 'year.rollover.start', input: { fiscal_year: fiscalYear }, summary, fields };
+		return {
+			kind: 'pending',
+			actionId: 'year.rollover.start',
+			input: { fiscal_year: fiscalYear, deadline_at: deadlineAt },
+			summary,
+			fields,
+		};
 	},
 });
 
@@ -78,10 +85,20 @@ export const yearRolloverStart = defineAction({
 	id: 'year.rollover.start',
 	description: '承認済みの進級確認を開始する（DM を送る）',
 	permission: 'admin',
-	input: z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100) }),
+	background: true,
+	input: z.object({
+		fiscal_year: z.coerce.number().int().min(2000).max(2100),
+		deadline_at: z.coerce.number().int().positive().optional(),
+	}),
 	async run(ctx, input) {
-		const { created, campaign, targets } = await ctx.ledger.startPromotionCampaign(input.fiscal_year, Date.now() + PROMOTION_DEADLINE_MS);
+		const deadlineAt = input.deadline_at ?? Date.now() + PROMOTION_DEADLINE_MS;
+		const { created, campaign, targets } = await ctx.ledger.startPromotionCampaign(input.fiscal_year, deadlineAt);
 		if (!created) {
+			if (campaign.fiscalYear !== input.fiscal_year) {
+				return reply(
+					`**${campaign.fiscalYear}年度の進級確認が実行中**（回答期限 ${formatJst(campaign.deadlineAt)}）。終わるまで新しく始められない。`,
+				);
+			}
 			return reply(
 				`**${campaign.fiscalYear}年度の進級確認は実行済み**。二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
 			);
@@ -98,7 +115,11 @@ export const yearRolloverStart = defineAction({
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
 				console.error('promotion dm failed', { discordId: target.discordId, message });
-				await ctx.ledger.markPromotionDm(campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
+				try {
+					await ctx.ledger.markPromotionDm(campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
+				} catch (markError) {
+					logError('promotion dm failure not recorded', markError, { discordId: target.discordId });
+				}
 				failed.push(target.discordId);
 			}
 		}

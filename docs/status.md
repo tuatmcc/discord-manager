@@ -23,10 +23,10 @@
 対応を変えたあと「全員を再同期」を押すと、`role_resync_jobs` に積まれた順に alarm が1人ずつ
 突き合わせ、差分だけ `role_jobs` に流れる。
 
-`/year`
-
-- `snapshot [fiscal_year]` … 今年度の学年を履歴に記録
-- `rollover [fiscal_year]` … 4月の進級確認（DM）を始める → 承認 → DM 送信
+年度のスナップショット記録と4月の進級確認（DM）も dashboard の「年度」から行う
+（`POST /api/g/:guildId/years/:fiscalYear/snapshot|rollover`）。
+登録のリセットは `/member reset` に加えて
+dashboard の部員詳細からも申請できる（`POST /api/g/:guildId/members/:discordId/reset`）。
 
 ## 仕組み
 
@@ -54,7 +54,10 @@
 - ロール付与は `role_jobs` キュー + DO alarm（1ティック1件・1.2秒間隔、404 は即失敗、他はバックオフ再試行）
 - 全員の再同期は `role_resync_jobs` に積む（1ティック1人・1.2秒間隔で突き合わせ、失敗はバックオフして4回で failed）。
   dashboard の「全員を再同期」が `POST /api/g/:guildId/sync-roles` を叩く。1リクエストで人数分の Discord API は叩かない
-- 4月の進級確認: `/year rollover` が対象者（学部1〜修士2の在籍者）と期限を見せて承認 → `year.rollover.start` が DM を送る。
+- 4月の進級確認: dashboard の「年度」から開始し、対象者（学部1〜修士2の在籍者）と期限を見せて承認 → `year.rollover.start` が DM を送る。
+  対象年度は進級後の学年が属する年度（4月前なら翌年度）。open な進級確認は同時に1つだけで、別年度のものが実行中なら新しく始めない。
+  期限は申請時に決まり、承認時の再計算はしない。
+  承認 API では `waitUntil` に回して裏で DM を送り、1リクエストで人数分の Discord API を待たない。
   DM は来年度の学年をこちらで計算して提示し、合っているかだけを聞く（「来年度は 学部3年 になる。合ってるか？」＋期限）。
   - 学部1〜3・修士1: 合ってる / 違う
   - 学部4: 合ってる（修士1＝大学院に進学）/ 学部4年のまま（留年）/ 卒業してOB・OG / 違う
@@ -71,9 +74,10 @@
     手動の一括昇級（旧 `/year rollover` の適用）は廃止し、個別の修正は dashboard の部員詳細で学年を直す
 - dashboard 認証は Discord OAuth（identify + ギルド管理者判定）＋ HMAC 署名セッション Cookie
 - `/` は Discord OAuth（管理者のみ）でログインし、サマリ（在籍・承認待ち（申請）・退部・在籍者の学年別内訳）、
-  部員一覧（状態/学年で絞り込み）、部員詳細（学年変更・退部・個別のロール同期）、承認待ち（期限つきで承認/却下）、
+  部員一覧（状態/学年で絞り込み）、部員詳細（学年変更・退部・個別のロール同期・登録のリセット）、承認待ち（期限つきで承認/却下）、
   ロール同期キューの件数と直近20件（失敗を先頭）、
-  「全員を再同期」ボタン（`POST /api/g/:guildId/sync-roles` で `role_resync_jobs` に積む）を出す。
+  「全員を再同期」ボタン（`POST /api/g/:guildId/sync-roles` で `role_resync_jobs` に積む）、
+  年度（スナップショットの記録・4月の進級確認の起動）を出す。
   30秒ごとに自動更新する
 - `/api/role-queue` は `{ queue, jobs }` を返す（`queue.resyncing` は再同期待ちの人数、`jobs` は `listRoleJobs` で `role_jobs` と `members` の LEFT JOIN）
 - 旧 dashboard は `hc<ApiType>('')` で API を `/api` 抜きで叩いていたため、SPA フォールバックの HTML を
@@ -89,7 +93,7 @@
 2. OAuth2 の Redirects に `https://discord-manager.tuatmcc-com.workers.dev/auth/callback`
 3. 実 Discord でのロール付与はまだ1件も流していない（dashboard のロール同期キューで確認できる）
 4. 通知（承認依頼のチャンネル投稿）は未実装。実装するなら `member.submit` から承認ボタン付きで投稿する
-5. コマンドから `grade` / `leave` / `roles show` を外したので、deploy 後に `pnpm register:commands` で再登録する
+5. コマンドから `grade` / `leave` / `roles show` / `year` を外したので、deploy 後に `pnpm register:commands` で再登録する
    （再登録するまで Discord 側に古いコマンドが残る。実行すると dashboard を使うよう案内が返る）
 
 ## 落とし穴メモ

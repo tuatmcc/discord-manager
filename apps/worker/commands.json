@@ -88,41 +88,5 @@
 				]
 			}
 		]
-	},
-	{
-		"name": "year",
-		"description": "年度の管理",
-		"options": [
-			{
-				"type": 1,
-				"name": "snapshot",
-				"description": "今年度の学年を履歴に記録する（管理者のみ）",
-				"options": [
-					{
-						"type": 4,
-						"name": "fiscal_year",
-						"description": "対象年度（省略時は今年度）",
-						"required": false,
-						"min_value": 2000,
-						"max_value": 2100
-					}
-				]
-			},
-			{
-				"type": 1,
-				"name": "rollover",
-				"description": "4月の進級確認（DM）を始める（管理者のみ）",
-				"options": [
-					{
-						"type": 4,
-						"name": "fiscal_year",
-						"description": "対象年度（省略時は翌年度）",
-						"required": false,
-						"min_value": 2000,
-						"max_value": 2100
-					}
-				]
-			}
-		]
 	}
 ]

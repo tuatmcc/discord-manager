@@ -53,7 +53,7 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 
 `year.snapshot`（管理者）が在籍中の部員の学年を `member_year_records` に upsert する。
 同じ年度の再実行は上書き、`note` は渡さなければ維持。年度を跨いだ比較は
-`/api/years/:fiscalYear` と `/api/members/:id` の `history` で見る。
+`/api/g/:guildId/years/:fiscalYear` と `/api/members/:id` の `history` で見る。
 
 ### ロールと台帳のずれ検出
 

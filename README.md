@@ -42,7 +42,7 @@ apps/dashboard/
 ├── vite.config.ts            # dev:dashboard 用の /api プロキシ（通常は worker が配る）
 └── src/
     ├── api.ts                # hc<ApiType>。worker の型を import している
-    └── main.ts               # サマリ・部員一覧・部員詳細・承認待ち・ロール同期キューの表示
+    └── main.ts               # サマリ・部員一覧・部員詳細・承認待ち・ロール同期キュー・年度の表示
 ```
 
 ## セットアップ
@@ -166,9 +166,10 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 学年は台帳の `grade` が正（入学年度は持たない）。昇級は 4月に DM で本人に確認する。
 詳細は [docs/design.md](docs/design.md) の「データモデル」。
 
-コマンドは `/member apply|whoami|list|roles` と `/year snapshot|rollover`（管理者のみ）。
+コマンドは `/member apply|whoami|list|roles`（管理者のみ）。
 学年ロールの対応づけ（登録・解除）と全員の再同期は dashboard から行う（結果を返さない設定・キュー操作はコマンドに置かない）。
-`/year rollover` は4月の進級確認を始める（対象者と期限を見せて承認 → DM。期限14日、未回答は据え置き）。
+年度のスナップショットと4月の進級確認は dashboard の「年度」から行う
+（対象者と期限を見せて承認 → 承認後に DM を裏で送る。期限14日、未回答は据え置き）。
 DM は来年度の学年を計算して提示し、合ってるか（違えば学年を選び直す）を聞く。
 学部4は「合ってる / 学部4年のまま（留年）/ 卒業してOB・OG / 違う」、修士2は「修士2年のまま（留年）/ 卒業してOB・OG / 違う」。
 退部は DM では聞かない（ギルド退出の同期に任せる）。

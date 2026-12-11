@@ -62,5 +62,7 @@ export type ActionDefinition<S extends z.ZodTypeAny> = {
 	 */
 	response?: 'defer' | 'modal';
 	input: S;
+	/** 承認時に時間のかかる外部 I/O をする action。API からの承認では裏で実行する。 */
+	background?: boolean;
 	run(ctx: ActionContext, input: z.output<S>): Promise<ActionResult>;
 };

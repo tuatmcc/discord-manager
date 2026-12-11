@@ -4,6 +4,8 @@ import {
 	closePromotionCampaign,
 	createPromotionCampaign,
 	getOpenPromotionCampaign,
+	getPromotionCampaign,
+	startPromotionCampaign,
 	getPromotionTarget,
 	resetMember,
 	resetStats,
@@ -247,11 +249,16 @@ describe('resetStats / resetMember', () => {
 			`rj_${discordId}`,
 			discordId,
 		);
+		db.exec(
+			`INSERT INTO promotion_targets (fiscal_year, discord_id, grade_from, dm_state, reminders)
+			 VALUES (2026, ?, 3, 'sent', 0)`,
+			discordId,
+		);
 	}
 
 	it('消えるものを数える', () => {
 		seed('u1');
-		expect(resetStats(db, 'u1')).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, queuedRoles: 1 });
+		expect(resetStats(db, 'u1')).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, promotionTargets: 1, queuedRoles: 1 });
 	});
 
 	it('登録・個人情報・履歴・承認待ち・未処理ジョブを消す', () => {
@@ -259,11 +266,12 @@ describe('resetStats / resetMember', () => {
 		seed('u2');
 		const counts = resetMember(db, 'u1');
 
-		expect(counts).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, queuedRoles: 1 });
+		expect(counts).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, promotionTargets: 1, queuedRoles: 1 });
 		expect(getMember(db, 'u1')).toBeNull();
 		expect(getProfile(db, 'u1')).toEqual({});
 		expect(getMemberHistory(db, 'u1')).toEqual([]);
 		expect(db.exec("SELECT id FROM pending_actions WHERE id IN ('pa_self_u1', 'pa_proxy_u1')").toArray()).toEqual([]);
+		expect(db.exec("SELECT * FROM promotion_targets WHERE discord_id = 'u1'").toArray()).toEqual([]);
 		expect(db.exec("SELECT id FROM role_jobs WHERE discord_id = 'u1'").toArray()).toEqual([]);
 
 		// 他の部員は残る
@@ -273,7 +281,7 @@ describe('resetStats / resetMember', () => {
 	it('二度目は 0 件', () => {
 		seed('u1');
 		resetMember(db, 'u1');
-		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 });
+		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, promotionTargets: 0, queuedRoles: 0 });
 	});
 });
 
@@ -310,5 +318,25 @@ describe('進級確認（キャンペーン）', () => {
 		const unanswered = getPromotionTarget(db, 2026, 'u2');
 		expect(unanswered?.choice).toBe('unanswered');
 		expect(unanswered?.gradeTo).toBe(4);
+	});
+
+	it('別年度の open なキャンペーンがあれば開始しない', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'OKAZU', status: 'active', grade: 2 });
+		const first = startPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000 });
+		expect(first.created).toBe(true);
+		expect(first.targets.map((target) => target.discordId)).toEqual(['u1']);
+
+		const second = startPromotionCampaign(db, { fiscalYear: 2027, startedAt: 2, deadlineAt: 2_000 });
+		expect(second.created).toBe(false);
+		expect(second.campaign).toEqual(first.campaign);
+		expect(second.targets.map((target) => target.discordId)).toEqual(['u1']);
+		expect(getPromotionCampaign(db, 2027)).toBeNull();
+	});
+
+	it('同じ年度のキャンペーンは閉じていても作り直さない', () => {
+		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: 2_000 });
+		const result = startPromotionCampaign(db, { fiscalYear: 2026, startedAt: 3, deadlineAt: 4_000 });
+		expect(result.created).toBe(false);
+		expect(result.campaign.closedAt).toBe(2_000);
 	});
 });

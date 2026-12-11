@@ -1,6 +1,6 @@
 import { guildApi, guildsApi } from './api';
-import { compactTime, formatJst, gradeText, profileLabel, statusText } from './format';
-import type { GuildSettings, MemberDetail, MemberView, PendingAction } from '@worker/agent/types';
+import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
+import type { GuildSettings, MemberDetail, MemberView, PendingAction, YearRecord } from '@worker/agent/types';
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
 
@@ -27,6 +27,8 @@ let pendingTotal = 0;
 let selectedMemberId: string | null = null;
 let selectedMemberStatus: MemberView['status'] | null = null;
 let detailBusy = false;
+let yearBusy = false;
+let fiscalYearReady = false;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
 /** いま見ているギルド。guildApi の URL に入る。 */
@@ -53,6 +55,10 @@ function setNotice(text: string, isError = false): void {
 
 function message(text: string): void {
 	setNotice(text);
+}
+
+function plainMessage(text: string, mention = '対象者'): string {
+	return text.replaceAll('**', '').replace(/<@!?\d+>/g, mention);
 }
 
 function errorText(error: unknown): string {
@@ -401,7 +407,7 @@ function updateDetailLeaveButton(): void {
 
 function setDetailBusy(busy: boolean): void {
 	detailBusy = busy;
-	for (const selector of ['#detail-save', '#detail-sync']) {
+	for (const selector of ['#detail-save', '#detail-sync', '#detail-reset']) {
 		const button = el<HTMLButtonElement>(selector);
 		if (button) button.disabled = busy;
 	}
@@ -566,6 +572,163 @@ async function syncMemberRoles(): Promise<void> {
 		}
 		const body = await response.json();
 		message(body.queued === 0 ? 'ロールの差分は無い。' : `${body.queued} 件のロール変更をキューに積んだ。`);
+		await refresh({ wait: true });
+	} finally {
+		setDetailBusy(false);
+	}
+}
+
+function setYearBusy(busy: boolean): void {
+	yearBusy = busy;
+	for (const selector of ['#year-snapshot', '#year-rollover']) {
+		const button = el<HTMLButtonElement>(selector);
+		if (button) button.disabled = busy;
+	}
+}
+
+function fiscalYearSelect(): HTMLSelectElement | null {
+	const select = el<HTMLSelectElement>('#fiscal-year');
+	if (!select) return null;
+	if (fiscalYearReady) return select;
+	fiscalYearReady = true;
+	const current = fiscalYearOf(Date.now(), settings?.fiscalStartMonth ?? 4);
+	for (const offset of [-1, 0, 1]) appendOption(select, String(current + offset), `${current + offset}年度`);
+	select.value = String(current);
+	select.addEventListener('change', () => {
+		if (yearBusy) return;
+		void refresh({ wait: true }).catch(showError);
+	});
+	return select;
+}
+
+function selectedFiscalYear(): number {
+	const value = fiscalYearSelect()?.value ?? '';
+	if (value === '') return fiscalYearOf(Date.now(), settings?.fiscalStartMonth ?? 4);
+	return Number(value);
+}
+
+function rolloverFiscalYear(): number {
+	return promotionFiscalYearOf(Date.now(), settings?.fiscalStartMonth ?? 4);
+}
+
+function updateRolloverButton(): void {
+	const button = el<HTMLButtonElement>('#year-rollover');
+	if (button) button.textContent = `${rolloverFiscalYear()}年度の進級確認を始める`;
+}
+
+function renderYearRecords(records: YearRecord[]): void {
+	const body = el<HTMLTableSectionElement>('#year-records tbody');
+	if (!body) return;
+	body.innerHTML = '';
+	if (records.length === 0) {
+		appendEmptyRow(body, 5, 'この年度の記録はまだ無い。');
+		return;
+	}
+	for (const record of records) {
+		const tr = document.createElement('tr');
+		const values = [
+			members.find((member) => member.discordId === record.discordId)?.displayName ?? record.discordId,
+			gradeText(record.grade),
+			statusText(record.status),
+			record.note ?? '-',
+			formatJst(record.recordedAt),
+		];
+		for (const value of values) {
+			const td = document.createElement('td');
+			td.textContent = value;
+			tr.append(td);
+		}
+		body.append(tr);
+	}
+}
+
+function renderYearError(text: string): void {
+	const body = el<HTMLTableSectionElement>('#year-records tbody');
+	if (!body) return;
+	body.innerHTML = '';
+	const tr = document.createElement('tr');
+	const td = document.createElement('td');
+	td.colSpan = 5;
+	td.className = 'error';
+	td.textContent = text;
+	tr.append(td);
+	body.append(tr);
+}
+
+async function recordYearSnapshot(): Promise<void> {
+	if (yearBusy) return;
+	const fiscalYear = selectedFiscalYear();
+	if (!confirm(`${fiscalYear}年度の履歴に今の台帳を書く。既存の記録は上書きされ、備考は残る。いいか？`)) return;
+	setYearBusy(true);
+	try {
+		const response = await client().years[':fiscalYear'].snapshot.$post({ param: { fiscalYear: String(fiscalYear) } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok || !('message' in body)) {
+			setNotice('error' in body ? body.error : `記録できなかった（${response.status}）`, true);
+			return;
+		}
+		message(`${fiscalYear}年度の履歴に記録した。`);
+		await refresh({ wait: true });
+	} finally {
+		setYearBusy(false);
+	}
+}
+
+async function startYearRollover(): Promise<void> {
+	if (yearBusy) return;
+	const fiscalYear = rolloverFiscalYear();
+	if (
+		!confirm(
+			`${fiscalYear}年度の進級確認を承認待ちに積む。承認すると対象者へ DM を送り、この年度の履歴に進級後の学年を書く。人数分の時間がかかる。いいか？`,
+		)
+	)
+		return;
+	setYearBusy(true);
+	try {
+		const response = await client().years[':fiscalYear'].rollover.$post({ param: { fiscalYear: String(fiscalYear) } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok || !('message' in body)) {
+			setNotice('error' in body ? body.error : `進級確認を始められなかった（${response.status}）`, true);
+			return;
+		}
+		message(body.pendingId === null ? plainMessage(body.message) : '承認待ちに積んだ。承認待ちの欄で承認すると DM を送る。');
+		await refresh({ wait: true });
+	} finally {
+		setYearBusy(false);
+	}
+}
+
+async function resetMemberRegistration(): Promise<void> {
+	const discordId = selectedMemberId;
+	if (discordId === null || detailBusy) return;
+	const name = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
+	if (
+		!confirm(
+			`${name} の登録リセットを申請する。承認すると台帳・個人情報・年度履歴・承認待ち・進級確認の対象・未処理のロールジョブ・学年ロールが消える。取り返しがつかない。いいか？`,
+		)
+	)
+		return;
+	setDetailBusy(true);
+	try {
+		const response = await client().members[':discordId'].reset.$post({ param: { discordId } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok || !('message' in body)) {
+			setNotice('error' in body ? body.error : `リセットを申請できなかった（${response.status}）`, true);
+			return;
+		}
+		message(body.pendingId === null ? plainMessage(body.message, name) : '承認待ちに積んだ。承認待ちの欄で承認してくれ。');
 		await refresh({ wait: true });
 	} finally {
 		setDetailBusy(false);
@@ -746,15 +909,21 @@ async function load(): Promise<void> {
 
 	const detailId = selectedMemberId;
 	const detailTask = detailId === null ? null : fetchMemberDetail(detailId);
+	const fiscalYear = selectedFiscalYear();
 
-	const [membersResult, settingsResult, pendingResult, queueResult] = await Promise.allSettled([
+	const [membersResult, settingsResult, pendingResult, queueResult, yearResult] = await Promise.allSettled([
 		client().members.$get(),
 		client().settings.$get(),
 		client().pending.$get(),
 		client()['role-queue'].$get(),
+		client().years[':fiscalYear'].$get({ param: { fiscalYear: String(fiscalYear) } }),
 	]);
 
 	if ([membersResult, settingsResult, pendingResult, queueResult].some(isUnauthorized)) {
+		showAuth();
+		return;
+	}
+	if (yearResult.status === 'fulfilled' && (yearResult.value.status === 401 || yearResult.value.status === 403)) {
 		showAuth();
 		return;
 	}
@@ -792,6 +961,19 @@ async function load(): Promise<void> {
 		errors.push(sectionError('部員一覧', membersResult));
 	}
 
+	if (yearResult.status === 'rejected') {
+		renderYearError(`年度: ${errorText(yearResult.reason)}`);
+	} else if (!yearResult.value.ok) {
+		renderYearError(`年度を取れなかった（${yearResult.value.status}）`);
+	} else {
+		try {
+			const body = await yearResult.value.json();
+			if ('records' in body) renderYearRecords(body.records);
+		} catch (error) {
+			renderYearError(`年度: ${errorText(error)}`);
+		}
+	}
+
 	if (settingsResult.status === 'fulfilled' && settingsResult.value.ok) {
 		try {
 			const body = await settingsResult.value.json();
@@ -805,6 +987,8 @@ async function load(): Promise<void> {
 	} else {
 		errors.push(sectionError('設定', settingsResult));
 	}
+
+	updateRolloverButton();
 
 	if (queueResult.status === 'fulfilled' && queueResult.value.ok) {
 		try {
@@ -859,6 +1043,15 @@ el<HTMLButtonElement>('#detail-leave')?.addEventListener('click', () => {
 });
 el<HTMLButtonElement>('#detail-sync')?.addEventListener('click', () => {
 	void syncMemberRoles().catch(showError);
+});
+el<HTMLButtonElement>('#detail-reset')?.addEventListener('click', () => {
+	void resetMemberRegistration().catch(showError);
+});
+el<HTMLButtonElement>('#year-snapshot')?.addEventListener('click', () => {
+	void recordYearSnapshot().catch(showError);
+});
+el<HTMLButtonElement>('#year-rollover')?.addEventListener('click', () => {
+	void startYearRollover().catch(showError);
 });
 el<HTMLButtonElement>('#detail-close')?.addEventListener('click', closeMemberDetail);
 loginNotice();

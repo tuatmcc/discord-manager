@@ -7,7 +7,7 @@ import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { defineAction } from '../actions/registry';
 import type { Actor } from '../actions/types';
-import { dispatch, dispatchActionForApi } from './dispatch';
+import { dispatch, dispatchActionForApi, resolvePendingForApi } from './dispatch';
 
 const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
 const member: Actor = { id: 'member', name: 'member', isAdmin: false };
@@ -117,12 +117,12 @@ function fakeLedger(): GuildAgentApi {
 			return [];
 		},
 		async resetStats() {
-			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };
+			return { profileFields: 0, yearRecords: 0, pending: 0, promotionTargets: 0, queuedRoles: 0 };
 		},
 		async resetMember(id: string) {
 			members.delete(id);
 			profiles.delete(id);
-			return { profileFields: 0, yearRecords: 0, pending: 0, queuedRoles: 0 };
+			return { profileFields: 0, yearRecords: 0, pending: 0, promotionTargets: 0, queuedRoles: 0 };
 		},
 		async queueRoleRemovals() {
 			return { queued: 0 };
@@ -195,6 +195,103 @@ function fakeLedger(): GuildAgentApi {
 		},
 	};
 }
+
+describe('API からの承認', () => {
+	it('background な action は defer があれば承認だけ返し、裏で実行する', async () => {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let finished = false;
+		defineAction({
+			id: 'test.background',
+			description: 'test',
+			permission: 'member',
+			background: true,
+			input: z.object({ target: z.string() }),
+			async run(_ctx, input) {
+				await gate;
+				finished = true;
+				return { kind: 'reply', components: [{ type: 10, content: `${input.target} done` }] };
+			},
+		});
+
+		const ledger = fakeLedger();
+		const created = await ledger.createPending({
+			actionId: 'test.background',
+			input: { target: 'okazu' },
+			summary: 'okazu を処理する',
+			requestedBy: member.id,
+		});
+		const tasks: Promise<unknown>[] = [];
+		const result = await resolvePendingForApi(
+			{ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest, defer: (task) => tasks.push(task) },
+			'approve',
+			created.id,
+		);
+
+		expect(result.ok).toBe(true);
+		expect(result.message).toContain('裏で続ける');
+		expect((await ledger.getPending(created.id))?.state).toBe('approved');
+		expect(tasks).toHaveLength(1);
+		expect(finished).toBe(false);
+
+		release();
+		await tasks[0];
+		expect(finished).toBe(true);
+	});
+
+	it('defer が無ければ background でも同期で実行して結果を返す', async () => {
+		defineAction({
+			id: 'test.backgroundSync',
+			description: 'test',
+			permission: 'member',
+			background: true,
+			input: z.object({ target: z.string() }),
+			async run(_ctx, input) {
+				return { kind: 'reply', components: [{ type: 10, content: `${input.target} done` }] };
+			},
+		});
+
+		const ledger = fakeLedger();
+		const created = await ledger.createPending({
+			actionId: 'test.backgroundSync',
+			input: { target: 'okazu' },
+			summary: 'okazu を処理する',
+			requestedBy: member.id,
+		});
+		const result = await resolvePendingForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'approve', created.id);
+
+		expect(result.ok).toBe(true);
+		expect(result.message).toContain('okazu done');
+		expect((await ledger.getPending(created.id))?.state).toBe('approved');
+	});
+
+	it('承認中の例外は ok:false のメッセージにして投げない', async () => {
+		defineAction({
+			id: 'test.throwsOnApprove',
+			description: 'test',
+			permission: 'member',
+			input: z.object({ target: z.string() }),
+			async run() {
+				throw new Error('boom');
+			},
+		});
+
+		const ledger = fakeLedger();
+		const created = await ledger.createPending({
+			actionId: 'test.throwsOnApprove',
+			input: { target: 'okazu' },
+			summary: 'okazu を処理する',
+			requestedBy: member.id,
+		});
+		const result = await resolvePendingForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'approve', created.id);
+
+		expect(result.ok).toBe(false);
+		expect(result.message).toContain('処理に失敗した');
+		expect(result.message).toContain('boom');
+	});
+});
 
 const testEnv = {} as Env;
 /** Discord の応答を差し替えられる REST。reset のようにロールを読む action も通せるようにする。 */
@@ -543,6 +640,8 @@ describe('dispatch', () => {
 			'member.grade',
 			'member.leave',
 			'member.sync_roles',
+			'year.snapshot',
+			'year.rollover',
 		]) {
 			const reply = await dispatch({
 				env: testEnv,
@@ -555,6 +654,30 @@ describe('dispatch', () => {
 			if (reply.kind !== 'reply') throw new Error('reply を期待した');
 			expect(firstText(reply.components), actionId).toContain('ダッシュボード');
 		}
+	});
+
+	it('pending を返す action は API で pendingId、Discord で承認待ちビューになる', async () => {
+		const apiLedger = fakeLedger();
+		const apiResult = await dispatchActionForApi(
+			{ env: testEnv, guildId: 'g', actor: member, ledger: apiLedger, rest: testRest },
+			'test.needsApproval',
+			{ target: 'okazu' },
+		);
+		const pending = await apiLedger.listPending();
+		expect(apiResult.ok).toBe(true);
+		expect(apiResult.pendingId).toBe(pending[0]?.id);
+		expect(apiResult.message).toContain('承認待ち');
+
+		const discordReply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.needsApproval', input: { target: 'okazu' } },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		if (discordReply.kind !== 'reply') throw new Error('reply を期待した');
+		expect(firstText(discordReply.components)).toContain('承認待ち');
 	});
 
 	it('API 経由なら案内を通さずに action を実行し、監査を残す', async () => {

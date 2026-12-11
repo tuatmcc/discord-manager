@@ -6,6 +6,7 @@ import type { Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction, PendingField } from '../agent/types';
 import { ButtonStyle } from 'discord-api-types/v10';
+import { logError } from '../errors';
 import { container, plainText, text, textButton, truncate } from '../discord/components';
 import { detailView } from '../discord/views';
 import type { DiscordRest } from '../discord/rest';
@@ -34,6 +35,8 @@ const DASHBOARD_ONLY_ACTIONS = new Map([
 	['member.grade', '学年の変更はダッシュボードの部員詳細から行う。'],
 	['member.leave', '退部はダッシュボードの部員詳細から行う。'],
 	['member.sync_roles', 'ロールの再同期はダッシュボードのロール同期から「全員を再同期」で積める。'],
+	['year.snapshot', '年度のスナップショットはダッシュボードの「年度」から記録する。'],
+	['year.rollover', '4月の進級確認はダッシュボードの「年度」から始める。'],
 ]);
 
 export type DispatchArgs = {
@@ -44,6 +47,7 @@ export type DispatchArgs = {
 	actor: Actor;
 	ledger: GuildAgentApi;
 	rest: DiscordRest;
+	defer?: (task: Promise<unknown>) => void;
 };
 
 export type InteractionDispatchArgs = DispatchArgs & { resolved: ResolvedInteraction };
@@ -80,25 +84,28 @@ async function runActionById(
 	actionId: string,
 	rawInput: Record<string, unknown>,
 	approval: { approvedBy: string } | null,
-): Promise<Reply> {
+): Promise<{ reply: Reply; pending: PendingAction | null }> {
 	const action = getAction(actionId);
 	if (!action) {
 		// 撤去した入部モーダルのボタンが古いメッセージに残っていることがある。
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
-			return notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。');
+			return { reply: notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。'), pending: null };
 		}
-		return notice(`action \`${actionId}\` は登録されていない。`);
+		return { reply: notice(`action \`${actionId}\` は登録されていない。`), pending: null };
 	}
 
 	if (action.permission === 'admin' && !args.actor.isAdmin) {
-		return notice('この操作には管理者権限が要る。');
+		return { reply: notice('この操作には管理者権限が要る。'), pending: null };
 	}
 
 	const parsed = action.input.safeParse(rawInput);
 	if (!parsed.success) {
-		return notice(
-			`入力が不正。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
-		);
+		return {
+			reply: notice(
+				`入力が不正。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
+			),
+			pending: null,
+		};
 	}
 
 	const result = await action.run(
@@ -124,9 +131,9 @@ async function runActionById(
 			requestedBy: args.actor.id,
 			ttlMs: PENDING_TTL_MS,
 		});
-		return pendingView({ pending, canApprove: args.actor.isAdmin });
+		return { reply: pendingView({ pending, canApprove: args.actor.isAdmin }), pending };
 	}
-	return result;
+	return { reply: result, pending: null };
 }
 
 async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
@@ -148,7 +155,18 @@ async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendi
 
 	await args.ledger.resolvePending(pendingId, 'approved', args.actor.id);
 	await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
-	return runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
+
+	const action = getAction(pending.actionId);
+	if (action?.background === true && args.defer) {
+		const task = runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id }).catch((error: unknown) =>
+			logError('background action failed', error, { actionId: pending.actionId, pendingId }),
+		);
+		args.defer(task);
+		return notice('承認した。時間のかかる処理なので裏で続ける。DM を送れなかった人だけ承認待ちに積まれる。');
+	}
+
+	const { reply } = await runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
+	return reply;
 }
 
 /**
@@ -162,8 +180,14 @@ export async function resolvePendingForApi(
 	verb: 'approve' | 'deny',
 	pendingId: string,
 ): Promise<{ ok: boolean; message: string }> {
-	const reply = await handlePending(args, verb, pendingId);
-	return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	try {
+		const reply = await handlePending(args, verb, pendingId);
+		return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('pending resolve failed for api', { verb, pendingId, message });
+		return { ok: false, message: `処理に失敗した。\n\`${message}\`` };
+	}
 }
 
 function auditTarget(input: Record<string, unknown>): string | undefined {
@@ -172,29 +196,37 @@ function auditTarget(input: Record<string, unknown>): string | undefined {
 	return undefined;
 }
 
-async function runActionWithAudit(args: DispatchArgs, actionId: string, input: Record<string, unknown>): Promise<Reply> {
-	const reply = await runActionById(args, actionId, input, null);
+async function runActionWithAudit(
+	args: DispatchArgs,
+	actionId: string,
+	input: Record<string, unknown>,
+): Promise<{ reply: Reply; pending: PendingAction | null }> {
+	const result = await runActionById(args, actionId, input, null);
 	await args.ledger.recordAudit({
 		actorId: args.actor.id,
 		action: actionId,
 		target: auditTarget(input),
 		detail: { input },
 	});
-	return reply;
+	return result;
 }
 
 export async function dispatchActionForApi(
 	args: DispatchArgs,
 	actionId: string,
 	input: Record<string, unknown>,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; pendingId: string | null }> {
 	try {
-		const reply = await runActionWithAudit(args, actionId, input);
-		return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+		const { reply, pending } = await runActionWithAudit(args, actionId, input);
+		return {
+			ok: reply.kind === 'reply',
+			message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。',
+			pendingId: pending?.id ?? null,
+		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('dispatch failed for api', { actionId, message });
-		return { ok: false, message: `処理に失敗した。\n\`${message}\`` };
+		return { ok: false, message: `処理に失敗した。\n\`${message}\``, pendingId: null };
 	}
 }
 
@@ -210,7 +242,8 @@ export async function dispatch(args: InteractionDispatchArgs): Promise<Reply> {
 		const dashboardOnly = DASHBOARD_ONLY_ACTIONS.get(resolved.actionId);
 		if (dashboardOnly) return notice(dashboardOnly);
 
-		return await runActionWithAudit(args, resolved.actionId, resolved.input);
+		const { reply } = await runActionWithAudit(args, resolved.actionId, resolved.input);
+		return reply;
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('dispatch failed', { actionId: resolved.kind === 'action' ? resolved.actionId : resolved.verb, message });

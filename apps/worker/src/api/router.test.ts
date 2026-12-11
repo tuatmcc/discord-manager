@@ -42,8 +42,8 @@ function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
 	return app;
 }
 
-function mockRunAction(message = 'ok') {
-	return vi.fn<RunAction>(async () => ({ ok: true, message }));
+function mockRunAction(message = 'ok', pendingId: string | null = null) {
+	return vi.fn<RunAction>(async () => ({ ok: true, message, pendingId }));
 }
 
 function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
@@ -166,7 +166,7 @@ describe('学年ロールの設定 API', () => {
 	});
 
 	it('action が失敗したら 500 で error を返す', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。' }));
+		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
 		const app = testApp(runAction);
 		const requests = [
 			() => putGrade(app, 3),
@@ -195,5 +195,92 @@ describe('学年ロールの設定 API', () => {
 
 		expect(response.status).toBe(400);
 		expect(runAction).not.toHaveBeenCalled();
+	});
+});
+
+describe('POST /members/:discordId/reset', () => {
+	it('member.reset を呼び、承認待ちの id を返す', async () => {
+		const runAction = mockRunAction('承認待ちに積んだ。', 'pa_reset');
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/reset`, { method: 'POST' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ message: '承認待ちに積んだ。', pendingId: 'pa_reset' });
+		expect(runAction).toHaveBeenCalledWith('member.reset', { user: DISCORD_ID });
+	});
+
+	it('Discord ID が 17〜20 桁の数字でなければ 400', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const discordId of ['abc', '1', '123456789012345678901']) {
+			const response = await app.request(`/g/${GUILD_ID}/members/${discordId}/reset`, { method: 'POST' });
+			expect(response.status, discordId).toBe(400);
+		}
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
+	it('action が失敗したら 500 で error を返す', async () => {
+		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/reset`, { method: 'POST' });
+
+		expect(response.status).toBe(500);
+		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
+	});
+});
+
+describe('POST /years/:fiscalYear/snapshot', () => {
+	it('year.snapshot を年度つきで呼ぶ', async () => {
+		const runAction = mockRunAction('2026年度のスナップショットを記録した。');
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2026/snapshot`, { method: 'POST' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ message: '2026年度のスナップショットを記録した。' });
+		expect(runAction).toHaveBeenCalledWith('year.snapshot', { fiscal_year: 2026 });
+	});
+
+	it('2000〜2100 の整数でなければ 400', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const fiscalYear of ['1999', '2101', '2026.5', 'abc']) {
+			const response = await app.request(`/g/${GUILD_ID}/years/${fiscalYear}/snapshot`, { method: 'POST' });
+			expect(response.status, fiscalYear).toBe(400);
+		}
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
+	it('action が失敗したら 500 で error を返す', async () => {
+		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2026/snapshot`, { method: 'POST' });
+
+		expect(response.status).toBe(500);
+		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
+	});
+});
+
+describe('POST /years/:fiscalYear/rollover', () => {
+	it('year.rollover を年度つきで呼び、承認待ちの id を返す', async () => {
+		const runAction = mockRunAction('承認待ちに積んだ。', 'pa_rollover');
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2027/rollover`, { method: 'POST' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ message: '承認待ちに積んだ。', pendingId: 'pa_rollover' });
+		expect(runAction).toHaveBeenCalledWith('year.rollover', { fiscal_year: 2027 });
+	});
+
+	it('2000〜2100 の整数でなければ 400', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const fiscalYear of ['1999', '2101', '2026.5', 'abc']) {
+			const response = await app.request(`/g/${GUILD_ID}/years/${fiscalYear}/rollover`, { method: 'POST' });
+			expect(response.status, fiscalYear).toBe(400);
+		}
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
+	it('action が失敗したら 500 で error を返す', async () => {
+		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2027/rollover`, { method: 'POST' });
+
+		expect(response.status).toBe(500);
+		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
 	});
 });
