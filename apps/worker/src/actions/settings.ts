@@ -26,7 +26,10 @@ export const gradeRoleSet = defineAction({
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
 	}),
 	async run(ctx, input) {
-		await ctx.ledger.setGradeRole(input.grade, input.roleId);
+		const { conflictGrade } = await ctx.ledger.setGradeRole(input.grade, input.roleId);
+		if (conflictGrade !== null) {
+			return reply(`${gradeLabel(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
+		}
 		return reply(`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定した。`);
 	},
 });
