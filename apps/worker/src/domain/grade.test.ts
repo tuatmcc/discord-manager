@@ -55,7 +55,7 @@ describe('学年の表記', () => {
 		expect(GRADE_OPTIONS.map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '10']);
 	});
 
-	it('台帳の数値から課程つきのラベルに戻す', () => {
+	it('登録情報の数値から課程つきのラベルに戻す', () => {
 		expect(gradeLabel(1)).toBe('学部1年');
 		expect(gradeLabel(6)).toBe('修士2年');
 		expect(gradeLabel(10)).toBe('OB・OG');

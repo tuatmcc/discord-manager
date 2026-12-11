@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { migrate } from './sql';
 import { testDatabase } from './test-db';
-import { upsertMember } from './ledger';
+import { upsertMember } from './queries';
 import {
 	ROLE_QUEUE_BACKOFF_MS,
 	ROLE_QUEUE_MAX_ATTEMPTS,

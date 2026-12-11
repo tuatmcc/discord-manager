@@ -7,7 +7,7 @@ export const MemberStatus = {
 export type MemberStatus = (typeof MemberStatus)[keyof typeof MemberStatus];
 
 /**
- * 台帳の本体。Discord に紐づく最小限の情報だけを持つ。
+ * ギルドの登録情報の本体。Discord に紐づく最小限の情報だけを持つ。
  *
  * 本名や学籍番号などの個人情報はここに入れない（`member_profile_fields` に項目名 + 値で置く）。
  */

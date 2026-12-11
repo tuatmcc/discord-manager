@@ -4,7 +4,7 @@ import { api, apiGuilds, type ResolvePending } from './api/router';
 import { applyApi } from './api/apply';
 import { getGuildAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
-import { getGuildAgent, isGuildId } from './ledger/client';
+import { getGuildStore, isGuildId } from './guild-store/client';
 import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
@@ -13,14 +13,14 @@ import { resolvePendingForApi, dispatchActionForApi } from './api/actions';
 import { logError } from './discord/errors';
 import type { RunAction } from './api/router';
 import type { AskAssistant } from './assistant/protocol';
-import type { GuildAgentApi } from './ledger/contract';
+import type { GuildStoreApi } from './guild-store/contract';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
 
 export const app = new Hono<{
 	Bindings: Env;
 	Variables: {
-		ledger: GuildAgentApi;
+		guildStore: GuildStoreApi;
 		actor: Actor;
 		session: SessionPayload | null;
 		sessionSecret: string | undefined;
@@ -66,7 +66,7 @@ app.use('/api/*', async (c, next) => {
 	if (isApply) {
 		c.set('sessionSecret', secret);
 		c.set('guildId', c.env.DISCORD_GUILD_ID);
-		c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
+		c.set('guildStore', getGuildStore(c.env, c.env.DISCORD_GUILD_ID));
 	}
 	await next();
 });
@@ -89,7 +89,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 	}
 
 	c.set('guildId', guildId);
-	c.set('ledger', getGuildAgent(c.env, guildId));
+	c.set('guildStore', getGuildStore(c.env, guildId));
 	const actor = session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true };
 	c.set('actor', actor);
 	c.set('runAction', (actionId, input) =>
@@ -99,7 +99,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 				guildId,
 				origin: new URL(c.req.url).origin,
 				actor,
-				ledger: c.get('ledger'),
+				guildStore: c.get('guildStore'),
 				rest: c.get('rest'),
 			},
 			actionId,
@@ -120,7 +120,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 				env: c.env,
 				guildId,
 				actor,
-				ledger: c.get('ledger'),
+				guildStore: c.get('guildStore'),
 				rest: c.get('rest'),
 				...(executionCtx === null ? {} : { defer: (task: Promise<unknown>) => executionCtx.waitUntil(task) }),
 			},

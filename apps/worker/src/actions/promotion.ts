@@ -20,7 +20,7 @@ const REASON_MESSAGES = {
 	deadline: '回答期限を過ぎている（据え置きで締め切った）。変えたいときは管理者に伝えてくれ。',
 	answered: 'すでに回答している。変えたいときは管理者に伝えてくれ。',
 	'not-target': 'この進級確認の対象ではない（OB/OG・学年不明・退部済みなど）。',
-	'unknown-grade': '台帳の学年が分からないので進級できない。管理者に伝えてくれ。',
+	'unknown-grade': '登録情報の学年が分からないので進級できない。管理者に伝えてくれ。',
 	invalid: 'この選択は今の学年では使えない。管理者に伝えてくれ。',
 } as const;
 
@@ -37,18 +37,18 @@ export const promotionAnswer = defineAction({
 			return reply('退部はこの DM からはできない。抜けたいときは MCC の Discord サーバーから退出するか、管理者に伝えてくれ。');
 		}
 
-		const result = await ctx.ledger.answerPromotion(fiscalYear, ctx.actor.id, choice);
+		const result = await ctx.guildStore.answerPromotion(fiscalYear, ctx.actor.id, choice);
 		if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
 
 		let queued = 0;
 		let syncFailure = false;
 		try {
-			queued = (await ctx.ledger.syncMemberRoles(ctx.actor.id)).queued;
+			queued = (await ctx.guildStore.syncMemberRoles(ctx.actor.id)).queued;
 		} catch (error) {
 			logError('role sync failed after promotion', error, { discordId: ctx.actor.id });
 			syncFailure = true;
 		}
-		await ctx.ledger.recordAudit({
+		await ctx.guildStore.recordAudit({
 			actorId: ctx.actor.id,
 			action: 'member.promotion.answer',
 			target: String(result.gradeTo),
@@ -58,7 +58,7 @@ export const promotionAnswer = defineAction({
 		const head = `**${fiscalYear}年度: ${gradeLabel(result.gradeTo)}** として受け付けた。`;
 		const reason =
 			result.note === '卒業'
-				? '卒業おめでとう。OB・OG として台帳に残す。'
+				? '卒業おめでとう。OB・OG として登録を残す。'
 				: result.note === '大学院に進学'
 					? '修士1年として受け付けた。'
 					: result.note === '留年'
@@ -115,23 +115,23 @@ export const promotionCorrectSubmit = defineAction({
 		const fiscalYear = Number(input.id);
 		const grade = assertKnownGrade(Number(input.grade));
 
-		const member = await ctx.ledger.getMember(ctx.actor.id);
+		const member = await ctx.guildStore.getMember(ctx.actor.id);
 		if (!member || member.grade === null) return reply(REASON_MESSAGES['unknown-grade']);
 		if (!isPromotionTarget(member.grade)) return reply(REASON_MESSAGES['not-target']);
 
 		if (input.note === undefined && isPlausibleCorrection(member.grade, grade)) {
-			const result = await ctx.ledger.correctPromotion(fiscalYear, ctx.actor.id, grade);
+			const result = await ctx.guildStore.correctPromotion(fiscalYear, ctx.actor.id, grade);
 			if (!result.ok) return reply(REASON_MESSAGES[result.reason]);
 
 			let queued = 0;
 			let syncFailure = false;
 			try {
-				queued = (await ctx.ledger.syncMemberRoles(ctx.actor.id)).queued;
+				queued = (await ctx.guildStore.syncMemberRoles(ctx.actor.id)).queued;
 			} catch (error) {
 				logError('role sync failed after promotion correction', error, { discordId: ctx.actor.id });
 				syncFailure = true;
 			}
-			await ctx.ledger.recordAudit({
+			await ctx.guildStore.recordAudit({
 				actorId: ctx.actor.id,
 				action: 'member.promotion.correct',
 				target: String(grade),
@@ -140,7 +140,7 @@ export const promotionCorrectSubmit = defineAction({
 			return reply(
 				[
 					`**${fiscalYear}年度: ${gradeLabel(grade)}** として受け付けた（本人の申告）。`,
-					result.note === '卒業' ? '卒業おめでとう。OB・OG として台帳に残す。' : '',
+					result.note === '卒業' ? '卒業おめでとう。OB・OG として登録を残す。' : '',
 					syncFailure ? '学年ロール: 同期に失敗した（管理者にダッシュボードからの再同期を頼んでくれ）。' : '',
 					queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 				]
@@ -150,7 +150,7 @@ export const promotionCorrectSubmit = defineAction({
 		}
 
 		const note = input.note ?? '';
-		const accepted = await ctx.ledger.markPromotionOther(fiscalYear, ctx.actor.id, note);
+		const accepted = await ctx.guildStore.markPromotionOther(fiscalYear, ctx.actor.id, note);
 		if (!accepted) return reply('この進級確認は終了しているか、すでに回答済み。変えたいときは管理者に伝えてくれ。');
 
 		const fields: PendingField[] = [
@@ -190,18 +190,18 @@ export const memberPromotionApply = defineAction({
 	}),
 	async run(ctx, input) {
 		const grade = assertKnownGrade(input.grade);
-		const member = await ctx.ledger.applyPromotionGrade(input.user, input.fiscal_year, grade, input.note ?? null);
-		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+		const member = await ctx.guildStore.applyPromotionGrade(input.user, input.fiscal_year, grade, input.note ?? null);
+		if (!member) return reply(`<@${input.user}> は登録されていない。`);
 
 		let queued = 0;
 		let syncFailure = false;
 		try {
-			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
+			queued = (await ctx.guildStore.syncMemberRoles(input.user)).queued;
 		} catch (error) {
 			logError('role sync failed after promotion apply', error, { discordId: input.user });
 			syncFailure = true;
 		}
-		await ctx.ledger.recordAudit({
+		await ctx.guildStore.recordAudit({
 			actorId: ctx.actor.id,
 			action: 'member.promotion.apply',
 			target: input.user,
@@ -211,7 +211,7 @@ export const memberPromotionApply = defineAction({
 		return reply(
 			[
 				`<@${input.user}> を **${gradeLabel(grade)}** にした（${input.fiscal_year}年度）。`,
-				grade === OB_OG_GRADE ? 'OB・OG として台帳に残す。' : '',
+				grade === OB_OG_GRADE ? 'OB・OG として登録を残す。' : '',
 				syncFailure ? '学年ロール: 同期に失敗した（ダッシュボードの「全員を再同期」でやり直せる）。' : '',
 				queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '',
 			]

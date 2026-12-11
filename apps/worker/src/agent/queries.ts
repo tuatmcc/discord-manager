@@ -1,4 +1,4 @@
-import type { GradeRoleSetResult, ResetCounts } from '../ledger/contract';
+import type { GradeRoleSetResult, ResetCounts } from '../guild-store/contract';
 import type {
 	Member,
 	MemberStatus,

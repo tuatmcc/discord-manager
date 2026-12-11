@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi, ResetCounts } from '../ledger/contract';
+import type { GuildStoreApi, ResetCounts } from '../guild-store/contract';
 import type { Member } from '../domain/types';
 
 import type { DiscordRest } from '../discord/rest';
@@ -36,7 +36,7 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 	const queueRoleRemovals = vi.fn(async (_discordId: string, roleIds: readonly string[]) => ({ queued: roleIds.length }));
 	const recordAudit = vi.fn(async () => {});
 	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, maxGrade: 4, gradeRoleIds: { 3: 'r3', 4: 'r4' } }));
-	const ledger = { getMember, resetStats, resetMember, queueRoleRemovals, recordAudit, getSettings } as unknown as GuildAgentApi;
+	const guildStore = { getMember, resetStats, resetMember, queueRoleRemovals, recordAudit, getSettings } as unknown as GuildStoreApi;
 	const restGetMember = vi.fn(async () => {
 		if (options.restStatus !== undefined) throw Object.assign(new Error('discord api error'), { status: options.restStatus });
 		return { roles: options.roles ?? ['r3', 'r9'] };
@@ -45,7 +45,7 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		ledger,
+		guildStore,
 		rest: { getMember: restGetMember } as unknown as DiscordRest,
 		approval: { approvedBy: 'admin' },
 	};
@@ -79,7 +79,7 @@ describe('member.reset', () => {
 });
 
 describe('member.reset.execute', () => {
-	it('台帳を消し、付いている学年ロールだけ外すキューに積む', async () => {
+	it('登録情報を消し、付いている学年ロールだけ外すキューに積む', async () => {
 		const { ctx, resetMember, queueRoleRemovals, recordAudit } = context({ member: MEMBER });
 		const result = await memberResetExecute.run(ctx, { user: TARGET });
 
@@ -95,7 +95,7 @@ describe('member.reset.execute', () => {
 		expect(body).toContain('もう一度 `/member apply` から登録を試せる');
 	});
 
-	it('ギルドに居なくても（404）台帳は消す', async () => {
+	it('ギルドに居なくても（404）登録情報は消す', async () => {
 		const { ctx, resetMember, queueRoleRemovals } = context({ member: MEMBER, restStatus: 404 });
 		const result = await memberResetExecute.run(ctx, { user: TARGET });
 		expect(resetMember).toHaveBeenCalledWith(TARGET);

@@ -1,12 +1,12 @@
-import type { GradeRoleSetResult } from '../ledger/contract';
+import type { GradeRoleSetResult } from '../guild-store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
-import { parseGuildAgentName } from '../ledger/client';
+import { parseGuildAgentName } from '../guild-store/client';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import { fiscalYearOf, OB_OG_GRADE } from '../domain/grade';
 import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from '../domain/promotion';
 import { promotionDmMessage } from '../discord/promotion';
-import * as ledger from './ledger';
+import * as queries from './queries';
 import { diffGradeRoles } from '../domain/role-sync';
 import {
 	claimDueResync,
@@ -121,54 +121,54 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	listMembers(filter: { status?: string; grade?: number } = {}): Member[] {
-		return ledger.listMembers(this.db, filter);
+		return queries.listMembers(this.db, filter);
 	}
 
 	getMember(discordId: string): Member | null {
-		return ledger.getMember(this.db, discordId);
+		return queries.getMember(this.db, discordId);
 	}
 
 	getMemberDetail(discordId: string): MemberDetail | null {
 		const db = this.db;
-		const member = ledger.getMember(db, discordId);
+		const member = queries.getMember(db, discordId);
 		if (!member) return null;
 		return {
 			member,
-			profile: ledger.getProfile(db, discordId),
-			history: ledger.getMemberHistory(db, discordId),
+			profile: queries.getProfile(db, discordId),
+			history: queries.getMemberHistory(db, discordId),
 		};
 	}
 
 	upsertMember(input: NewMember): Member {
-		return ledger.upsertMember(this.db, input);
+		return queries.upsertMember(this.db, input);
 	}
 
 	setMemberStatus(discordId: string, status: Member['status']): Member | null {
-		return ledger.setMemberStatus(this.db, discordId, status);
+		return queries.setMemberStatus(this.db, discordId, status);
 	}
 
 	setMemberGrade(discordId: string, grade: number | null): Member | null {
-		return ledger.setMemberGrade(this.db, discordId, grade);
+		return queries.setMemberGrade(this.db, discordId, grade);
 	}
 
 	getSettings(): GuildSettings {
-		return ledger.readSettings(this.db);
+		return queries.readSettings(this.db);
 	}
 
 	setSetting(key: string, value: string): GuildSettings {
 		const db = this.db;
-		ledger.writeSetting(db, key, value);
-		return ledger.readSettings(db);
+		queries.writeSetting(db, key, value);
+		return queries.readSettings(db);
 	}
 
 	setGradeRole(grade: number, roleId: string): GradeRoleSetResult {
-		return ledger.setGradeRole(this.db, grade, roleId);
+		return queries.setGradeRole(this.db, grade, roleId);
 	}
 
 	clearGradeRole(grade: number): GuildSettings {
 		const db = this.db;
-		ledger.clearGradeRole(db, grade);
-		return ledger.readSettings(db);
+		queries.clearGradeRole(db, grade);
+		return queries.readSettings(db);
 	}
 
 	private async scheduleAlarm(delayMs: number): Promise<void> {
@@ -182,7 +182,7 @@ export class GuildAgent extends DurableObject<Env> {
 		const member = this.getMember(discordId);
 		if (!member) return { queued: 0 };
 
-		const settings = ledger.readSettings(this.db);
+		const settings = queries.readSettings(this.db);
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
 		let actualRoleIds: string[] = [];
 		try {
@@ -203,7 +203,7 @@ export class GuildAgent extends DurableObject<Env> {
 	async enqueueRoleResync(): Promise<{ enqueued: number }> {
 		const db = this.db;
 		let enqueued = 0;
-		for (const member of ledger.listMembers(db)) {
+		for (const member of queries.listMembers(db)) {
 			if (enqueueResyncJob(db, member.discordId)) enqueued += 1;
 		}
 		if (enqueued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
@@ -220,11 +220,11 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	resetStats(discordId: string) {
-		return ledger.resetStats(this.db, discordId);
+		return queries.resetStats(this.db, discordId);
 	}
 
 	resetMember(discordId: string) {
-		return ledger.resetMember(this.db, discordId);
+		return queries.resetMember(this.db, discordId);
 	}
 
 	async queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }> {
@@ -279,24 +279,24 @@ export class GuildAgent extends DurableObject<Env> {
 		deadlineAt: number,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
 		const db = this.db;
-		const result = ledger.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt });
+		const result = queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt });
 		if (result.created) await this.ensureAlarm(deadlineAt - (PROMOTION_REMINDER_OFFSETS_MS[0] ?? 0));
 		return result;
 	}
 
 	getPromotionCampaign(fiscalYear: number): PromotionCampaign | null {
-		return ledger.getPromotionCampaign(this.db, fiscalYear);
+		return queries.getPromotionCampaign(this.db, fiscalYear);
 	}
 
 	getOpenPromotionCampaign(): PromotionCampaign | null {
-		return ledger.getOpenPromotionCampaign(this.db);
+		return queries.getOpenPromotionCampaign(this.db);
 	}
 
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Member | null {
 		const db = this.db;
-		const member = ledger.setMemberGrade(db, discordId, grade);
+		const member = queries.setMemberGrade(db, discordId, grade);
 		if (!member) return null;
-		ledger.upsertYearRecord(db, {
+		queries.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
 			grade,
@@ -304,15 +304,15 @@ export class GuildAgent extends DurableObject<Env> {
 			note,
 			recordedAt: Date.now(),
 		});
-		return ledger.getMember(db, discordId);
+		return queries.getMember(db, discordId);
 	}
 
 	listPromotionTargets(fiscalYear: number): PromotionTarget[] {
-		return ledger.listPromotionTargets(this.db, fiscalYear);
+		return queries.listPromotionTargets(this.db, fiscalYear);
 	}
 
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error: string | null = null): void {
-		ledger.markPromotionDm(this.db, fiscalYear, discordId, state, error);
+		queries.markPromotionDm(this.db, fiscalYear, discordId, state, error);
 	}
 
 	answerPromotion(
@@ -323,26 +323,26 @@ export class GuildAgent extends DurableObject<Env> {
 		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
 		const db = this.db;
-		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		const campaign = queries.getPromotionCampaign(db, fiscalYear);
 		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
 		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
 
-		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
+		const target = queries.getPromotionTarget(db, fiscalYear, discordId);
 		if (!target) return { ok: false, reason: 'not-target' };
 		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
 
-		const member = ledger.getMember(db, discordId);
+		const member = queries.getMember(db, discordId);
 		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
 		const outcome = promotionOutcome(member.grade, choice);
 		if (!outcome) return { ok: false, reason: 'invalid' };
 
-		if (!ledger.markPromotionAnswered(db, fiscalYear, discordId, choice, outcome.grade, null)) {
+		if (!queries.markPromotionAnswered(db, fiscalYear, discordId, choice, outcome.grade, null)) {
 			return { ok: false, reason: 'answered' };
 		}
 
 		const gradeFrom = member.grade;
-		ledger.setMemberGrade(db, discordId, outcome.grade);
-		ledger.upsertYearRecord(db, {
+		queries.setMemberGrade(db, discordId, outcome.grade);
+		queries.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
 			grade: outcome.grade,
@@ -361,26 +361,26 @@ export class GuildAgent extends DurableObject<Env> {
 		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
 		const db = this.db;
-		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		const campaign = queries.getPromotionCampaign(db, fiscalYear);
 		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
 		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
 
-		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
+		const target = queries.getPromotionTarget(db, fiscalYear, discordId);
 		if (!target) return { ok: false, reason: 'not-target' };
 		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
 
-		const member = ledger.getMember(db, discordId);
+		const member = queries.getMember(db, discordId);
 		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
 		if (!isPlausibleCorrection(member.grade, grade)) return { ok: false, reason: 'invalid' };
 
-		if (!ledger.markPromotionAnswered(db, fiscalYear, discordId, 'correct', grade, null)) {
+		if (!queries.markPromotionAnswered(db, fiscalYear, discordId, 'correct', grade, null)) {
 			return { ok: false, reason: 'answered' };
 		}
 
 		const gradeFrom = member.grade;
 		const note = grade === OB_OG_GRADE ? '卒業' : '本人の申告';
-		ledger.setMemberGrade(db, discordId, grade);
-		ledger.upsertYearRecord(db, {
+		queries.setMemberGrade(db, discordId, grade);
+		queries.upsertYearRecord(db, {
 			discordId,
 			fiscalYear,
 			grade,
@@ -393,11 +393,11 @@ export class GuildAgent extends DurableObject<Env> {
 
 	markPromotionOther(fiscalYear: number, discordId: string, note: string): boolean {
 		const db = this.db;
-		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
+		const campaign = queries.getPromotionCampaign(db, fiscalYear);
 		if (!campaign || campaign.closedAt !== null || Date.now() > campaign.deadlineAt) return false;
-		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
+		const target = queries.getPromotionTarget(db, fiscalYear, discordId);
 		if (!target || target.answeredAt !== null) return false;
-		return ledger.markPromotionAnswered(db, fiscalYear, discordId, 'other', null, note);
+		return queries.markPromotionAnswered(db, fiscalYear, discordId, 'other', null, note);
 	}
 
 	/**
@@ -405,19 +405,19 @@ export class GuildAgent extends DurableObject<Env> {
 	 */
 	async promotionTick(): Promise<number | null> {
 		const db = this.db;
-		const campaign = ledger.getOpenPromotionCampaign(db);
+		const campaign = queries.getOpenPromotionCampaign(db);
 		if (!campaign) return null;
 
 		const now = Date.now();
 		if (now >= campaign.deadlineAt) {
-			const unanswered = ledger.closePromotionCampaign(db, campaign.fiscalYear, now);
+			const unanswered = queries.closePromotionCampaign(db, campaign.fiscalYear, now);
 			console.log('promotion campaign closed', { fiscalYear: campaign.fiscalYear, unanswered });
 			return null;
 		}
 
 		let next = campaign.deadlineAt - now;
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
-		for (const target of ledger.listPromotionTargets(db, campaign.fiscalYear)) {
+		for (const target of queries.listPromotionTargets(db, campaign.fiscalYear)) {
 			if (target.answeredAt !== null || target.dmState !== 'sent') continue;
 			if (target.reminders >= PROMOTION_REMINDER_OFFSETS_MS.length) continue;
 			const offset = PROMOTION_REMINDER_OFFSETS_MS[target.reminders];
@@ -430,10 +430,10 @@ export class GuildAgent extends DurableObject<Env> {
 			try {
 				const dm = await rest.createDM(target.discordId);
 				await rest.sendMessage(dm.id, promotionDmMessage(campaign, target, { reminder: true }));
-				ledger.bumpPromotionReminder(db, campaign.fiscalYear, target.discordId);
+				queries.bumpPromotionReminder(db, campaign.fiscalYear, target.discordId);
 			} catch (error) {
 				console.error('promotion reminder failed', { discordId: target.discordId, error: String(error) });
-				ledger.markPromotionDm(db, campaign.fiscalYear, target.discordId, 'failed', String(error));
+				queries.markPromotionDm(db, campaign.fiscalYear, target.discordId, 'failed', String(error));
 			}
 		}
 		return next;
@@ -441,14 +441,14 @@ export class GuildAgent extends DurableObject<Env> {
 
 	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {
 		const db = this.db;
-		const settings = ledger.readSettings(db);
+		const settings = queries.readSettings(db);
 		const now = new Date();
 		const year = fiscalYear ?? fiscalYearOf(now, settings.fiscalStartMonth);
 
 		let count = 0;
-		for (const member of ledger.listMembers(db)) {
+		for (const member of queries.listMembers(db)) {
 			if (member.status === 'left') continue;
-			ledger.upsertYearRecord(db, {
+			queries.upsertYearRecord(db, {
 				discordId: member.discordId,
 				fiscalYear: year,
 				grade: member.grade,
@@ -462,7 +462,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	listYearRecords(fiscalYear: number): YearRecord[] {
-		return ledger.listYearRecords(this.db, fiscalYear);
+		return queries.listYearRecords(this.db, fiscalYear);
 	}
 
 	createPending(input: {

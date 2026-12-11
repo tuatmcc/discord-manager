@@ -25,7 +25,7 @@ export const yearSnapshot = defineAction({
 	permission: 'admin',
 	input: fiscalYearInput,
 	async run(ctx, input) {
-		const result = await ctx.ledger.snapshotYear(input.fiscal_year);
+		const result = await ctx.guildStore.snapshotYear(input.fiscal_year);
 		return reply(`**${result.fiscalYear}年度**のスナップショットを記録した（${result.count} 件）。`);
 	},
 });
@@ -37,17 +37,17 @@ export const yearRollover = defineAction({
 	permission: 'admin',
 	input: fiscalYearInput,
 	async run(ctx, input) {
-		const settings = await ctx.ledger.getSettings();
+		const settings = await ctx.guildStore.getSettings();
 		const fiscalYear = input.fiscal_year ?? promotionFiscalYearOf(new Date(), settings.fiscalStartMonth);
 
-		const open = await ctx.ledger.getOpenPromotionCampaign();
+		const open = await ctx.guildStore.getOpenPromotionCampaign();
 		if (open) {
 			return errorReply(
 				'conflict',
 				`**${open.fiscalYear}年度の進級確認が実行中**（回答期限 ${formatJst(open.deadlineAt)}）。\n終わるまで新しく始められない。`,
 			);
 		}
-		const existing = await ctx.ledger.getPromotionCampaign(fiscalYear);
+		const existing = await ctx.guildStore.getPromotionCampaign(fiscalYear);
 		if (existing) {
 			return errorReply(
 				'conflict',
@@ -55,7 +55,7 @@ export const yearRollover = defineAction({
 			);
 		}
 
-		const targets = (await ctx.ledger.listMembers({ status: 'active' })).filter((member) => isPromotionTarget(member.grade));
+		const targets = (await ctx.guildStore.listMembers({ status: 'active' })).filter((member) => isPromotionTarget(member.grade));
 		if (targets.length === 0) {
 			return errorReply('invalid', '対象者が居ない（学部1〜修士2の在籍者が対象。OB/OG と学年不明は対象外）。');
 		}
@@ -94,7 +94,7 @@ export const yearRolloverStart = defineAction({
 	}),
 	async run(ctx, input) {
 		const deadlineAt = input.deadline_at ?? Date.now() + PROMOTION_DEADLINE_MS;
-		const { created, campaign, targets } = await ctx.ledger.startPromotionCampaign(input.fiscal_year, deadlineAt);
+		const { created, campaign, targets } = await ctx.guildStore.startPromotionCampaign(input.fiscal_year, deadlineAt);
 		if (!created) {
 			if (campaign.fiscalYear !== input.fiscal_year) {
 				return errorReply(
@@ -114,20 +114,20 @@ export const yearRolloverStart = defineAction({
 			try {
 				const dm = await ctx.rest.createDM(target.discordId);
 				await ctx.rest.sendMessage(dm.id, promotionDmMessage(campaign, target));
-				await ctx.ledger.markPromotionDm(campaign.fiscalYear, target.discordId, 'sent');
+				await ctx.guildStore.markPromotionDm(campaign.fiscalYear, target.discordId, 'sent');
 				sent += 1;
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
 				console.error('promotion dm failed', { discordId: target.discordId, message });
 				try {
-					await ctx.ledger.markPromotionDm(campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
+					await ctx.guildStore.markPromotionDm(campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
 				} catch (markError) {
 					logError('promotion dm failure not recorded', markError, { discordId: target.discordId });
 				}
 				failed.push(target.discordId);
 			}
 		}
-		await ctx.ledger.recordAudit({
+		await ctx.guildStore.recordAudit({
 			actorId: ctx.actor.id,
 			action: 'year.promotion.start',
 			target: String(campaign.fiscalYear),
@@ -171,7 +171,7 @@ export const memberPromotionUnreachable = defineAction({
 	input: z.object({ fiscal_year: z.coerce.number().int(), discord_ids: z.array(z.string()).optional() }),
 	async run(ctx, input) {
 		const ids = input.discord_ids ?? [];
-		await ctx.ledger.recordAudit({
+		await ctx.guildStore.recordAudit({
 			actorId: ctx.actor.id,
 			action: 'member.promotion.unreachable',
 			target: String(input.fiscal_year),

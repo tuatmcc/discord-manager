@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ComponentType } from 'discord-api-types/v10';
 import type { APILabelComponent } from 'discord-api-types/v10';
-import type { GuildAgentApi } from '../ledger/contract';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { Member } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
@@ -32,8 +32,8 @@ function member(grade: number | null): Member {
 
 function context(
 	options: {
-		answer?: Awaited<ReturnType<GuildAgentApi['answerPromotion']>>;
-		correct?: Awaited<ReturnType<GuildAgentApi['correctPromotion']>>;
+		answer?: Awaited<ReturnType<GuildStoreApi['answerPromotion']>>;
+		correct?: Awaited<ReturnType<GuildStoreApi['correctPromotion']>>;
 		other?: boolean;
 		member?: Member | null;
 		syncError?: Error;
@@ -49,7 +49,7 @@ function context(
 		return { queued: 1 };
 	});
 	const recordAudit = vi.fn(async () => {});
-	const ledger = {
+	const guildStore = {
 		answerPromotion,
 		correctPromotion,
 		markPromotionOther,
@@ -57,12 +57,12 @@ function context(
 		applyPromotionGrade,
 		syncMemberRoles,
 		recordAudit,
-	} as unknown as GuildAgentApi;
+	} as unknown as GuildStoreApi;
 	const ctx: ActionContext = {
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: ACTOR, name: 'okazu', isAdmin: false },
-		ledger,
+		guildStore,
 		rest: {} as DiscordRest,
 		approval: null,
 	};
@@ -92,7 +92,7 @@ describe('promotion.answer（提示どおり）', () => {
 		expect(body).toContain('留年で受け付けた');
 	});
 
-	it('古い DM の退部ボタンを押されても台帳は触らず、断る', async () => {
+	it('古い DM の退部ボタンを押されても登録情報は触らず、断る', async () => {
 		const { ctx, answerPromotion } = context();
 		const body = replyText(await promotionAnswer.run(ctx, { id: '2026:leave' }));
 		expect(answerPromotion).not.toHaveBeenCalled();
@@ -191,7 +191,7 @@ describe('promotion.correct（違う）', () => {
 		expect(result.input).toMatchObject({ grade: 5, user: ACTOR });
 	});
 
-	it('台帳に学年が無ければ受け付けない', async () => {
+	it('登録情報に学年が無ければ受け付けない', async () => {
 		const { ctx } = context({ member: member(null) });
 		expect(replyText(await promotionCorrectSubmit.run(ctx, { id: '2026', grade: '3' }))).toContain('学年が分からない');
 	});
@@ -227,10 +227,10 @@ describe('member.promotion.apply（承認）', () => {
 		expect(replyText(result)).toContain('修士1年');
 	});
 
-	it('OB/OG は台帳に残す（退部にしない）', async () => {
+	it('OB/OG は登録を残す（退部にしない）', async () => {
 		const { ctx } = context();
 		const admin = { ...ctx, actor: { ...ctx.actor, isAdmin: true } };
 		const result = await memberPromotionApply.run(admin, { user: ACTOR, fiscal_year: 2026, grade: 10 });
-		expect(replyText(result)).toContain('OB・OG として台帳に残す');
+		expect(replyText(result)).toContain('OB・OG として登録を残す');
 	});
 });

@@ -1,4 +1,4 @@
-import type { GuildAgentApi } from './contract';
+import type { GuildStoreApi } from './contract';
 
 const GUILD_AGENT_PREFIX = 'guild:';
 const GUILD_ID_PATTERN = /^\d{17,20}$/;
@@ -17,8 +17,8 @@ export function parseGuildAgentName(name: string | undefined): string | null {
 	return isGuildId(guildId) ? guildId : null;
 }
 
-export function getGuildAgent(env: Env, guildId: string): GuildAgentApi {
+export function getGuildStore(env: Env, guildId: string): GuildStoreApi {
 	// cf の型生成は DO binding を共用体として推論するので、実装クラスを参照せず素の名前空間から契約の型へ寄せる。
 	const namespace = env.GUILD_AGENT as DurableObjectNamespace;
-	return namespace.get(namespace.idFromName(guildAgentName(guildId))) as unknown as GuildAgentApi;
+	return namespace.get(namespace.idFromName(guildAgentName(guildId))) as unknown as GuildStoreApi;
 }

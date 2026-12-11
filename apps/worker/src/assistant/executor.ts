@@ -1,4 +1,4 @@
-import { getGuildAgent } from '../ledger/client';
+import { getGuildStore } from '../guild-store/client';
 import { plainText } from '../discord/components';
 import { DiscordRest } from '../discord/rest';
 import { runActionWithAudit } from '../actions/execute';
@@ -11,7 +11,7 @@ export function createActionExecutor(options: { env: Env; rest?: DiscordRest }):
 				env: options.env,
 				guildId: run.guildId,
 				actor: run.actor,
-				ledger: getGuildAgent(options.env, run.guildId),
+				guildStore: getGuildStore(options.env, run.guildId),
 				rest: options.rest ?? new DiscordRest({ token: options.env.DISCORD_BOT_TOKEN }),
 			},
 			actionId,

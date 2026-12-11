@@ -36,7 +36,7 @@
 				</section>
 				<section>
 					<h2>承認待ち</h2>
-					<p class="note">承認すると台帳に反映され、学年ロールがキューに積まれる（Discord への通知はしない）。</p>
+					<p class="note">承認すると登録情報に反映され、学年ロールがキューに積まれる（Discord への通知はしない）。</p>
 					<table id="pending">
 						<thead>
 							<tr>
@@ -53,7 +53,7 @@
 					<dl id="settings"></dl>
 					<h3>学年とロールの対応</h3>
 					<p class="note">
-						台帳の学年から付与する Discord ロール。候補はギルドのロール一覧から @everyone と連携アプリのロールを除いたもの。 bot
+						登録情報の学年から付与する Discord ロール。候補はギルドのロール一覧から @everyone と連携アプリのロールを除いたもの。 bot
 						のロールより下に置くこと。変更は「全員を再同期」を押したときから効く。同じロールは1つの学年にだけ割り当てられる。既存の重複は「重複」と出るので、片方を（未設定）にして保存してくれ。
 					</p>
 					<table id="grade-roles">
@@ -71,7 +71,7 @@
 				<section>
 					<h2>ロール同期キュー</h2>
 					<p class="note">
-						台帳の学年と Discord のロールを全員分突き合わせ直す。1人ずつ順に処理し、差分は下の一覧に出る。
+						登録情報の学年と Discord のロールを全員分突き合わせ直す。1人ずつ順に処理し、差分は下の一覧に出る。
 						<button id="resync" type="button" class="primary">全員を再同期</button>
 					</p>
 					<dl id="queue"></dl>
@@ -93,7 +93,7 @@
 				<section>
 					<h2>年度</h2>
 					<p class="note">
-						スナップショットは、今の台帳を選んだ「履歴の年度」に書く（既存の記録は上書き、備考は残る）。進級確認は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行い、対象者への
+						スナップショットは、今の登録情報を選んだ「履歴の年度」に書く（既存の記録は上書き、備考は残る）。進級確認は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行い、対象者への
 						DM は承認待ちで承認したときに送る。
 					</p>
 					<div class="filters">
@@ -169,7 +169,7 @@
 					<p id="detail-error" class="note error" hidden></p>
 					<dl id="detail-fields"></dl>
 					<h3>学年</h3>
-					<p class="note">変えると台帳に反映し、学年ロールをキューに積む。ロールは下の「ロールを同期」でずれを直せる。</p>
+					<p class="note">変えると登録情報に反映し、学年ロールをキューに積む。ロールは下の「ロールを同期」でずれを直せる。</p>
 					<div class="detail-actions">
 						<select id="detail-grade" aria-label="学年"></select>
 						<button id="detail-save" type="button">保存</button>

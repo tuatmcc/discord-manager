@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../ledger/contract';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
@@ -25,10 +25,10 @@ const member: Member = {
 	updatedAt: 3,
 };
 
-function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
+function testApp(runAction: RunAction, agent: Partial<GuildStoreApi> = {}) {
 	const app = new Hono<{
 		Variables: {
-			ledger: GuildAgentApi;
+			guildStore: GuildStoreApi;
 			rest: DiscordRest;
 			guildId: string;
 			runAction: RunAction;
@@ -36,11 +36,11 @@ function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
 		};
 	}>();
 	app.use('/g/:guildId/*', async (c, next) => {
-		c.set('ledger', {
+		c.set('guildStore', {
 			getSettings: async () => settings,
 			getMember: async () => member,
 			...agent,
-		} as unknown as GuildAgentApi);
+		} as unknown as GuildStoreApi);
 		c.set('rest', {} as DiscordRest);
 		c.set('guildId', GUILD_ID);
 		c.set('runAction', runAction);
@@ -78,7 +78,7 @@ function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
 }
 
 describe('GET /pending', () => {
-	it('旧バージョンの台帳が申請の入力を返しても応答に含めない', async () => {
+	it('旧バージョンの登録情報が申請の入力を返しても応答に含めない', async () => {
 		const field = { label: '本名', value: '入力あり', emphasis: true };
 		const row = {
 			id: 'pa_apply',
@@ -96,7 +96,7 @@ describe('GET /pending', () => {
 			input: { profile: { fullName: 'サンプル太郎', studentId: '12345678' } },
 			fields: [{ ...field, rawValue: 'サンプル太郎' }],
 		};
-		const listPending = vi.fn<GuildAgentApi['listPending']>(async () => [legacyRow]);
+		const listPending = vi.fn<GuildStoreApi['listPending']>(async () => [legacyRow]);
 		const app = testApp(mockRunAction(), { listPending });
 
 		const response = await app.request(`/g/${GUILD_ID}/pending`);
@@ -163,10 +163,10 @@ describe('PUT /members/:discordId/grade', () => {
 	});
 
 	it('action が invalid を返したら 400 で error を返す', async () => {
-		const response = await putGrade(testApp(failedRunAction('invalid', '台帳にいない。')), 3);
+		const response = await putGrade(testApp(failedRunAction('invalid', '登録されていない。')), 3);
 
 		expect(response.status).toBe(400);
-		await expect(response.json()).resolves.toEqual({ error: '台帳にいない。' });
+		await expect(response.json()).resolves.toEqual({ error: '登録されていない。' });
 	});
 });
 
@@ -189,12 +189,12 @@ describe('POST /members/:discordId/leave', () => {
 	});
 
 	it('action が invalid を返したら 400 で error を返す', async () => {
-		const response = await testApp(failedRunAction('invalid', '台帳にいない。')).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, {
+		const response = await testApp(failedRunAction('invalid', '登録されていない。')).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, {
 			method: 'POST',
 		});
 
 		expect(response.status).toBe(400);
-		await expect(response.json()).resolves.toEqual({ error: '台帳にいない。' });
+		await expect(response.json()).resolves.toEqual({ error: '登録されていない。' });
 	});
 });
 
@@ -328,7 +328,7 @@ describe('学年ロールの設定 API', () => {
 		}
 	});
 
-	it('DELETE は台帳に残った使わない学年も受け付ける', async () => {
+	it('DELETE は登録情報に残った使わない学年も受け付ける', async () => {
 		const runAction = mockRunAction();
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/7`, { method: 'DELETE' });
 

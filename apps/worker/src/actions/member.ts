@@ -59,7 +59,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	if (input.full_name !== undefined) profile.full_name = input.full_name;
 	if (input.student_id !== undefined) profile.student_id = input.student_id;
 
-	const member = await ctx.ledger.upsertMember({
+	const member = await ctx.guildStore.upsertMember({
 		discordId: input.user,
 		displayName: input.display_name,
 		grade: input.grade ?? undefined,
@@ -72,8 +72,8 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	const lines = ['登録した。', describeMember(member)];
 	if (member.status === 'active') {
 		try {
-			const sync = await ctx.ledger.syncMemberRoles(member.discordId);
-			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに積んだ。` : '学年ロール: 台帳と一致している。');
+			const sync = await ctx.guildStore.syncMemberRoles(member.discordId);
+			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに積んだ。` : '学年ロール: 登録情報と一致している。');
 		} catch (error) {
 			logError('role sync failed after register', error, { discordId: member.discordId });
 			lines.push('学年ロール: 同期に失敗した（ダッシュボードの「全員を再同期」でやり直せる）。');
@@ -101,9 +101,9 @@ export const memberWhoami = defineAction({
 	permission: 'member',
 	input: z.object({}),
 	async run(ctx) {
-		const detail = await ctx.ledger.getMemberDetail(ctx.actor.id);
+		const detail = await ctx.guildStore.getMemberDetail(ctx.actor.id);
 		if (!detail) {
-			return memberReply('まだ台帳に登録されていない。入部申請を送るか、管理者に確認してくれ。');
+			return memberReply('まだ登録されていない。入部申請を送るか、管理者に確認してくれ。');
 		}
 		const profile = Object.entries(detail.profile)
 			.map(([key, value]) => `- ${PROFILE_LABELS[key] ?? key}: ${value ?? '(未設定)'}`)
@@ -127,7 +127,7 @@ export const memberList = defineAction({
 		status: z.enum(['pending', 'active', 'left']).optional(),
 	}),
 	async run(ctx, input) {
-		const members = await ctx.ledger.listMembers({ grade: input.grade, status: input.status });
+		const members = await ctx.guildStore.listMembers({ grade: input.grade, status: input.status });
 		if (members.length === 0) return memberReply('該当する部員がいない。');
 
 		const body = members.map(describeMember).join('\n');
@@ -153,15 +153,15 @@ export const memberRegisterExecute = defineAction({
 export const memberRoles = defineAction({
 	id: 'member.roles.check',
 	llm: true,
-	description: '台帳の学年と実際のロールのずれを確認する',
+	description: '登録情報の学年と実際のロールのずれを確認する',
 	permission: 'admin',
 	input: z.object({ user: snowflake.optional() }),
 	async run(ctx, input) {
 		const userId = input.user ?? ctx.actor.id;
-		const detail = await ctx.ledger.getMemberDetail(userId);
-		if (!detail) return memberReply(`<@${userId}> は台帳にいない。`);
+		const detail = await ctx.guildStore.getMemberDetail(userId);
+		if (!detail) return memberReply(`<@${userId}> は登録されていない。`);
 
-		const settings = await ctx.ledger.getSettings();
+		const settings = await ctx.guildStore.getSettings();
 		const discordMember = (await ctx.rest.getMember(ctx.guildId, userId)) as APIGuildMember;
 		const drift = diffGradeRoles({ grade: detail.member.grade, settings, actualRoleIds: discordMember.roles });
 

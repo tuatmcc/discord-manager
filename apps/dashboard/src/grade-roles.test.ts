@@ -65,7 +65,7 @@ describe('gradeRoleRowGrades', () => {
 		expect(gradeRoleRowGrades({})).toEqual([1, 2, 3, 4, 5, 6, 10]);
 	});
 
-	it('台帳に残った対応の学年を足して昇順に並べる', () => {
+	it('登録情報に残った対応の学年を足して昇順に並べる', () => {
 		expect(gradeRoleRowGrades({ 7: 'r7', 9: 'r9' })).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10]);
 	});
 

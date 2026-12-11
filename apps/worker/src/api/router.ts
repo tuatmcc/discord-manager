@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
-import type { GuildAgentApi } from '../ledger/contract';
+import type { GuildStoreApi } from '../guild-store/contract';
 import type { RoleJobView } from '../domain/role-job';
 import { isKnownGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
@@ -27,7 +27,7 @@ export type ResolvePending = (
 
 type GuildApiEnv = {
 	Variables: {
-		ledger: GuildAgentApi;
+		guildStore: GuildStoreApi;
 		rest: DiscordRest;
 		guildId: string;
 		runAction: RunAction;
@@ -79,7 +79,7 @@ function pendingDecision(verb: 'approve' | 'deny') {
 
 export const api = new Hono<GuildApiEnv>()
 	.get('/settings', async (c) => {
-		return c.json({ settings: await c.get('ledger').getSettings() });
+		return c.json({ settings: await c.get('guildStore').getSettings() });
 	})
 	.get('/roles', async (c) => {
 		try {
@@ -107,7 +107,7 @@ export const api = new Hono<GuildApiEnv>()
 			const { ok, message, code } = await c.get('runAction')('member.roles.set', { grade, roleId });
 			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 
-			return c.json({ settings: await c.get('ledger').getSettings() });
+			return c.json({ settings: await c.get('guildStore').getSettings() });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
@@ -116,10 +116,10 @@ export const api = new Hono<GuildApiEnv>()
 
 		const { ok, message, code } = await c.get('runAction')('member.roles.clear', { grade });
 		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ settings: await c.get('ledger').getSettings() });
+		return c.json({ settings: await c.get('guildStore').getSettings() });
 	})
 	.get('/pending', async (c) => {
-		const rows = await c.get('ledger').listPending('open');
+		const rows = await c.get('guildStore').listPending('open');
 		const pending = rows.map((row) => ({
 			id: row.id,
 			actionId: row.actionId,
@@ -154,11 +154,11 @@ export const api = new Hono<GuildApiEnv>()
 		},
 	)
 	.get('/role-queue', async (c) => {
-		const ledger = c.get('ledger');
+		const guildStore = c.get('guildStore');
 		const [queue, failed, recent] = await Promise.all([
-			ledger.roleQueueStatus(),
-			ledger.listRoleJobs({ states: ['failed'], limit: 10 }),
-			ledger.listRoleJobs({ limit: 20 }),
+			guildStore.roleQueueStatus(),
+			guildStore.listRoleJobs({ states: ['failed'], limit: 10 }),
+			guildStore.listRoleJobs({ limit: 20 }),
 		]);
 		const jobs: RoleJobView[] = [];
 		const seen = new Set<string>();
@@ -177,13 +177,13 @@ export const api = new Hono<GuildApiEnv>()
 		if (grade !== undefined && Number.isNaN(grade)) {
 			return c.json({ error: 'grade must be a number' }, 400);
 		}
-		const members = await c.get('ledger').listMembers({ status, grade });
+		const members = await c.get('guildStore').listMembers({ status, grade });
 		return c.json({ members });
 	})
 	.post('/members/:discordId/sync-roles', async (c) => {
-		const ledger = c.get('ledger');
-		const result = await ledger.syncMemberRoles(c.req.param('discordId'));
-		return c.json({ queued: result.queued, status: await ledger.roleQueueStatus() });
+		const guildStore = c.get('guildStore');
+		const result = await guildStore.syncMemberRoles(c.req.param('discordId'));
+		return c.json({ queued: result.queued, status: await guildStore.roleQueueStatus() });
 	})
 	.put(
 		'/members/:discordId/grade',
@@ -205,7 +205,7 @@ export const api = new Hono<GuildApiEnv>()
 				...(grade === null ? {} : { grade }),
 			});
 			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-			return c.json({ member: await c.get('ledger').getMember(discordId), message });
+			return c.json({ member: await c.get('guildStore').getMember(discordId), message });
 		},
 	)
 	.post('/members/:discordId/leave', async (c) => {
@@ -214,7 +214,7 @@ export const api = new Hono<GuildApiEnv>()
 
 		const { ok, message, code } = await c.get('runAction')('member.leave', { user: discordId });
 		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ member: await c.get('ledger').getMember(discordId), message });
+		return c.json({ member: await c.get('guildStore').getMember(discordId), message });
 	})
 	.post('/members/:discordId/reset', async (c) => {
 		const discordId = c.req.param('discordId');
@@ -225,12 +225,12 @@ export const api = new Hono<GuildApiEnv>()
 		return c.json({ message, pendingId });
 	})
 	.post('/sync-roles', async (c) => {
-		const ledger = c.get('ledger');
-		const { enqueued } = await ledger.enqueueRoleResync();
-		return c.json({ enqueued, status: await ledger.roleQueueStatus() });
+		const guildStore = c.get('guildStore');
+		const { enqueued } = await guildStore.enqueueRoleResync();
+		return c.json({ enqueued, status: await guildStore.roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
-		const detail = await c.get('ledger').getMemberDetail(c.req.param('discordId'));
+		const detail = await c.get('guildStore').getMemberDetail(c.req.param('discordId'));
 		if (!detail) return c.json({ error: 'not found' }, 404);
 		return c.json({
 			member: detail.member,
@@ -241,7 +241,7 @@ export const api = new Hono<GuildApiEnv>()
 	.get('/years/:fiscalYear', async (c) => {
 		const fiscalYear = Number(c.req.param('fiscalYear'));
 		if (!Number.isInteger(fiscalYear)) return c.json({ error: 'fiscalYear must be an integer' }, 400);
-		const records = await c.get('ledger').listYearRecords(fiscalYear);
+		const records = await c.get('guildStore').listYearRecords(fiscalYear);
 		return c.json({ fiscalYear, records });
 	})
 	.post('/years/:fiscalYear/snapshot', async (c) => {

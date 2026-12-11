@@ -49,7 +49,7 @@ export const gradeRoleSet = defineAction({
 			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているので、学年ロールにはできない。`);
 		}
 
-		const { conflictGrade } = await ctx.ledger.setGradeRole(input.grade, input.roleId);
+		const { conflictGrade } = await ctx.guildStore.setGradeRole(input.grade, input.roleId);
 		if (conflictGrade !== null) {
 			return errorReply('conflict', `${gradeName(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
 		}
@@ -66,7 +66,7 @@ export const gradeRoleClear = defineAction({
 		grade: z.coerce.number().int().min(1).max(99),
 	}),
 	async run(ctx, input) {
-		await ctx.ledger.clearGradeRole(input.grade);
+		await ctx.guildStore.clearGradeRole(input.grade);
 		return reply(`**${gradeName(input.grade)}** の対応を消した。`);
 	},
 });
@@ -74,16 +74,16 @@ export const gradeRoleClear = defineAction({
 export const memberLeave = defineAction({
 	id: 'member.leave',
 	llm: true,
-	description: '退部として台帳に記録する',
+	description: '退部として記録する',
 	permission: 'admin',
 	input: z.object({ user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す') }),
 	async run(ctx, input) {
-		const member = await ctx.ledger.setMemberStatus(input.user, 'left');
-		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
+		const member = await ctx.guildStore.setMemberStatus(input.user, 'left');
+		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていない。`);
 
 		let queued = 0;
 		try {
-			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
+			queued = (await ctx.guildStore.syncMemberRoles(input.user)).queued;
 		} catch (error) {
 			console.error('role sync failed after leave', { discordId: input.user, error: String(error) });
 			return reply(`<@${input.user}> を退部にした。学年ロールの同期に失敗したので、ダッシュボードの「全員を再同期」でやり直してくれ。`);
@@ -105,16 +105,16 @@ export const memberReset = defineAction({
 	permission: 'admin',
 	input: z.object({ user: snowflakeId }),
 	async run(ctx, input) {
-		const member = await ctx.ledger.getMember(input.user);
-		const counts = await ctx.ledger.resetStats(input.user);
+		const member = await ctx.guildStore.getMember(input.user);
+		const counts = await ctx.guildStore.resetStats(input.user);
 		if (!member && counts.pending === 0) {
-			return errorReply('invalid', `<@${input.user}> は台帳にも承認待ちにも無い。`);
+			return errorReply('invalid', `<@${input.user}> は登録情報にも承認待ちにも無い。`);
 		}
 
 		const fields = [
 			{ label: '対象', value: `<@${input.user}>` },
 			{
-				label: '台帳',
+				label: '登録情報',
 				value: member ? `${member.displayName} / ${member.status} / ${member.grade === null ? '学年不明' : `${member.grade}年`}` : 'なし',
 			},
 			{ label: '個人情報', value: `${counts.profileFields} 項目` },
@@ -138,7 +138,7 @@ export const memberResetExecute = defineAction({
 	permission: 'admin',
 	input: z.object({ user: snowflakeId }),
 	async run(ctx, input) {
-		const settings = await ctx.ledger.getSettings();
+		const settings = await ctx.guildStore.getSettings();
 
 		let gradeRoleIds: string[] = [];
 		try {
@@ -153,20 +153,20 @@ export const memberResetExecute = defineAction({
 			}
 		}
 
-		const counts = await ctx.ledger.resetMember(input.user);
+		const counts = await ctx.guildStore.resetMember(input.user);
 
 		let roleJobs = 0;
 		let roleFailure: string | null = null;
 		if (gradeRoleIds.length > 0) {
 			try {
-				roleJobs = (await ctx.ledger.queueRoleRemovals(input.user, gradeRoleIds)).queued;
+				roleJobs = (await ctx.guildStore.queueRoleRemovals(input.user, gradeRoleIds)).queued;
 			} catch (error) {
 				logError('reset: failed to queue grade role removals', error, { discordId: input.user });
 				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外すキューに積めなかった。ダッシュボードの「全員を再同期」で外してくれ。`;
 			}
 		}
 
-		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.reset', target: input.user, detail: counts });
+		await ctx.guildStore.recordAudit({ actorId: ctx.actor.id, action: 'member.reset', target: input.user, detail: counts });
 
 		return reply(
 			[
@@ -195,13 +195,13 @@ export const memberGrade = defineAction({
 	}),
 	async run(ctx, input) {
 		const grade = input.grade === undefined ? undefined : assertKnownGrade(input.grade);
-		const member = await ctx.ledger.setMemberGrade(input.user, grade ?? null);
-		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
+		const member = await ctx.guildStore.setMemberGrade(input.user, grade ?? null);
+		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていない。`);
 
 		let queued = 0;
 		let syncFailure = false;
 		try {
-			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
+			queued = (await ctx.guildStore.syncMemberRoles(input.user)).queued;
 		} catch (error) {
 			logError('role sync failed after grade change', error, { discordId: input.user });
 			syncFailure = true;

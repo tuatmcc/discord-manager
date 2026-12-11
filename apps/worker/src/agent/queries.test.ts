@@ -27,7 +27,7 @@ import {
 	upsertMember,
 	upsertYearRecord,
 	writeSetting,
-} from './ledger';
+} from './queries';
 import { MIGRATIONS } from './schema';
 import { currentSchemaVersion, migrate, type SqlDatabase } from './sql';
 import { testDatabase } from './test-db';
@@ -100,7 +100,7 @@ describe('migrate', () => {
 	});
 });
 
-describe('台帳と個人情報の分離', () => {
+describe('登録情報と個人情報の分離', () => {
 	it('members は個人情報を持たず、値は別テーブルに入る', () => {
 		const member = upsertMember(db, {
 			discordId: 'u1',
@@ -126,7 +126,7 @@ describe('台帳と個人情報の分離', () => {
 });
 
 describe('upsertMember', () => {
-	it('プロフィール保存が失敗したら台帳と保存済み項目も復元する', () => {
+	it('プロフィール保存が失敗したら登録情報と保存済み項目も復元する', () => {
 		upsertMember(db, { discordId: 'u1', displayName: '変更前', profile: { nickname: '旧名' } });
 		db.exec(`CREATE TRIGGER reject_profile_field BEFORE INSERT ON member_profile_fields
 			WHEN NEW.field_key = 'reject'
@@ -262,7 +262,7 @@ describe('clearGradeRole', () => {
 		expect(readSettings(db).gradeRoleIds).toEqual({ 3: 'r3' });
 	});
 
-	it('台帳に残った使わない学年（7）も消せる', () => {
+	it('登録情報に残った使わない学年（7）も消せる', () => {
 		writeSetting(db, 'grade.role.7', 'r7');
 
 		clearGradeRole(db, 7);

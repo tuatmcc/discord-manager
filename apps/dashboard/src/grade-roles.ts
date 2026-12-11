@@ -1,6 +1,6 @@
 import { gradeText } from './format';
 
-/** 画面からロールを割り当てられる学年（台帳が使う 1〜6 と OB・OG の 10）。 */
+/** 画面からロールを割り当てられる学年（登録情報が使う 1〜6 と OB・OG の 10）。 */
 export const MAPPABLE_GRADES = [1, 2, 3, 4, 5, 6, 10];
 
 export type GradeRoleIds = Record<number, string>;
