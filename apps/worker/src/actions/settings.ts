@@ -105,6 +105,7 @@ export const memberReset = defineAction({
 			{ label: '個人情報', value: `${counts.profileFields} 項目` },
 			{ label: '年度履歴', value: `${counts.yearRecords} 件` },
 			{ label: '承認待ち', value: `${counts.pending} 件` },
+			{ label: '進級確認の対象', value: `${counts.promotionTargets} 件` },
 			{ label: '未処理のロールジョブ', value: `${counts.queuedRoles} 件` },
 		];
 		const summary = [
@@ -159,7 +160,7 @@ export const memberResetExecute = defineAction({
 			[
 				`<@${input.user}> の登録を消した。`,
 				`個人情報: ${counts.profileFields} 項目 / 年度履歴: ${counts.yearRecords} 件`,
-				`承認待ち: ${counts.pending} 件`,
+				`承認待ち: ${counts.pending} 件 / 進級確認の対象: ${counts.promotionTargets} 件`,
 				`未処理のロールジョブ: ${counts.queuedRoles} 件`,
 				roleFailure ??
 					(roleJobs > 0

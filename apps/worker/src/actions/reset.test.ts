@@ -22,7 +22,7 @@ const MEMBER: MemberView = {
 	updatedAt: 1,
 };
 
-const COUNTS: ResetCounts = { profileFields: 9, yearRecords: 1, pending: 2, queuedRoles: 0 };
+const COUNTS: ResetCounts = { profileFields: 9, yearRecords: 1, pending: 2, promotionTargets: 1, queuedRoles: 0 };
 
 function replyText(result: ActionResult): string {
 	if (result.kind !== 'reply') throw new Error('reply を期待した');
@@ -63,6 +63,7 @@ describe('member.reset', () => {
 		expect(result.summary).toContain('登録のリセット');
 		expect(result.summary).toContain('個人情報: 9 項目');
 		expect(result.summary).toContain('承認待ち: 2 件');
+		expect(result.summary).toContain('進級確認の対象: 1 件');
 		expect(result.summary).toContain('元に戻せない');
 		expect(resetMember).not.toHaveBeenCalled();
 	});
@@ -87,6 +88,7 @@ describe('member.reset.execute', () => {
 		const body = replyText(result);
 		expect(body).toContain('登録を消した');
 		expect(body).toContain('個人情報: 9 項目');
+		expect(body).toContain('進級確認の対象: 1 件');
 		expect(body).toContain('学年ロール: 1 件');
 		expect(body).toContain('もう一度 `/member apply` から登録を試せる');
 	});

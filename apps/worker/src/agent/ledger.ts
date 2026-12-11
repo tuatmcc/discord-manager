@@ -10,6 +10,7 @@ import type {
 	YearRecord,
 } from './types';
 import { DEFAULT_FISCAL_START_MONTH } from './grade';
+import { isPromotionTarget } from './promotion';
 import type { SqlDatabase } from './sql';
 
 type MemberRow = {
@@ -286,6 +287,7 @@ export type ResetCounts = {
 	profileFields: number;
 	yearRecords: number;
 	pending: number;
+	promotionTargets: number;
 	queuedRoles: number;
 };
 
@@ -321,6 +323,7 @@ export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
 		profileFields: countRows(db, 'SELECT COUNT(*) AS count FROM member_profile_fields WHERE discord_id = ?', discordId),
 		yearRecords: countRows(db, 'SELECT COUNT(*) AS count FROM member_year_records WHERE discord_id = ?', discordId),
 		pending: pendingIdsFor(db, discordId).length,
+		promotionTargets: countRows(db, 'SELECT COUNT(*) AS count FROM promotion_targets WHERE discord_id = ?', discordId),
 		queuedRoles: countRows(db, "SELECT COUNT(*) AS count FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId),
 	};
 }
@@ -396,6 +399,32 @@ export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | n
 		.exec<PromotionCampaignRow>('SELECT * FROM promotion_campaigns WHERE closed_at IS NULL ORDER BY fiscal_year DESC LIMIT 1')
 		.toArray()[0];
 	return row ? toPromotionCampaign(row) : null;
+}
+
+/**
+ * 進級確認を開始する。別年度の open なキャンペーンがあれば開始しない。
+ *
+ * 承認待ちを2件積んで両方承認しても、open なキャンペーンは常に1つだけにする。
+ */
+export function startPromotionCampaign(
+	db: SqlDatabase,
+	input: { fiscalYear: number; startedAt: number; deadlineAt: number },
+): { created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] } {
+	const open = getOpenPromotionCampaign(db);
+	if (open) return { created: false, campaign: open, targets: listPromotionTargets(db, open.fiscalYear) };
+
+	const existing = getPromotionCampaign(db, input.fiscalYear);
+	if (existing) return { created: false, campaign: existing, targets: listPromotionTargets(db, input.fiscalYear) };
+
+	createPromotionCampaign(db, { fiscalYear: input.fiscalYear, startedAt: input.startedAt, deadlineAt: input.deadlineAt, closedAt: null });
+	const targets = listMembers(db, { status: 'active' }).flatMap((member) =>
+		isPromotionTarget(member.grade) ? [{ discordId: member.discordId, gradeFrom: member.grade }] : [],
+	);
+	addPromotionTargets(db, input.fiscalYear, targets);
+
+	const campaign = getPromotionCampaign(db, input.fiscalYear);
+	if (!campaign) throw new Error('promotion campaign create failed');
+	return { created: true, campaign, targets: listPromotionTargets(db, input.fiscalYear) };
 }
 
 export function createPromotionCampaign(db: SqlDatabase, campaign: PromotionCampaign): void {

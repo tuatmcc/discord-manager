@@ -115,6 +115,14 @@ app.route('/api/apply', applyApi);
  */
 for (const verb of ['approve', 'deny'] as const) {
 	app.post(`/api/g/:guildId/pending/:id/${verb}`, async (c) => {
+		const executionCtx = (() => {
+			try {
+				return c.executionCtx;
+			} catch {
+				// app.request には ExecutionContext が無い。その場合は同期で処理する。
+				return null;
+			}
+		})();
 		const result = await resolvePendingForApi(
 			{
 				env: c.env,
@@ -122,6 +130,7 @@ for (const verb of ['approve', 'deny'] as const) {
 				actor: c.get('actor'),
 				ledger: c.get('ledger'),
 				rest: c.get('rest'),
+				...(executionCtx === null ? {} : { defer: (task: Promise<unknown>) => executionCtx.waitUntil(task) }),
 			},
 			verb,
 			c.req.param('id'),

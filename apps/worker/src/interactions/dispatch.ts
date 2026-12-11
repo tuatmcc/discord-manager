@@ -6,6 +6,7 @@ import type { Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction, PendingField } from '../agent/types';
 import { ButtonStyle } from 'discord-api-types/v10';
+import { logError } from '../errors';
 import { container, plainText, text, textButton, truncate } from '../discord/components';
 import { detailView } from '../discord/views';
 import type { DiscordRest } from '../discord/rest';
@@ -46,6 +47,8 @@ export type DispatchArgs = {
 	actor: Actor;
 	ledger: GuildAgentApi;
 	rest: DiscordRest;
+	/** 承認後の時間のかかる処理をレスポンスの後に回す（API からの承認だけが渡す）。 */
+	defer?: (task: Promise<unknown>) => void;
 };
 
 export type InteractionDispatchArgs = DispatchArgs & { resolved: ResolvedInteraction };
@@ -153,6 +156,16 @@ async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendi
 
 	await args.ledger.resolvePending(pendingId, 'approved', args.actor.id);
 	await args.ledger.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
+
+	const action = getAction(pending.actionId);
+	if (action?.background === true && args.defer) {
+		const task = runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id }).catch((error: unknown) =>
+			logError('background action failed', error, { actionId: pending.actionId, pendingId }),
+		);
+		args.defer(task);
+		return notice('承認した。時間のかかる処理なので裏で続ける。結果は承認待ちと監査ログに出る。');
+	}
+
 	const { reply } = await runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
 	return reply;
 }
@@ -168,8 +181,14 @@ export async function resolvePendingForApi(
 	verb: 'approve' | 'deny',
 	pendingId: string,
 ): Promise<{ ok: boolean; message: string }> {
-	const reply = await handlePending(args, verb, pendingId);
-	return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	try {
+		const reply = await handlePending(args, verb, pendingId);
+		return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('pending resolve failed for api', { verb, pendingId, message });
+		return { ok: false, message: `処理に失敗した。\n\`${message}\`` };
+	}
 }
 
 function auditTarget(input: Record<string, unknown>): string | undefined {

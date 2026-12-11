@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { parseGuildAgentName } from './client';
 import { REGISTER_EXECUTE_ACTION_ID } from './apply';
 import { fiscalYearOf, OB_OG_GRADE } from './grade';
-import { isPlausibleCorrection, isPromotionTarget, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
+import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
 import { diffGradeRoles } from './role-sync';
@@ -306,28 +306,18 @@ export class GuildAgent extends DurableObject<Env> {
 		if (current === null || at < current) await this.ctx.storage.setAlarm(at);
 	}
 
-	/** キャンペーンを作り、対象者（学部1〜修士2の在籍者）を並べる。既にあれば作らない。 */
+	/**
+	 * キャンペーンを作り、対象者（学部1〜修士2の在籍者）を並べる。
+	 * 既に open なキャンペーンがあれば（別年度でも）作らず、そのキャンペーンを返す。
+	 */
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
 		const db = this.db();
-		const existing = ledger.getPromotionCampaign(db, fiscalYear);
-		if (existing) {
-			return { created: false, campaign: existing, targets: ledger.listPromotionTargets(db, fiscalYear) };
-		}
-
-		const startedAt = Date.now();
-		ledger.createPromotionCampaign(db, { fiscalYear, startedAt, deadlineAt, closedAt: null });
-		const targets = ledger
-			.listMembers(db, { status: 'active' })
-			.flatMap((member) => (isPromotionTarget(member.grade) ? [{ discordId: member.discordId, gradeFrom: member.grade }] : []));
-		ledger.addPromotionTargets(db, fiscalYear, targets);
-
-		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
-		if (!campaign) throw new Error('promotion campaign create failed');
-		await this.ensureAlarm(deadlineAt - (PROMOTION_REMINDER_OFFSETS_MS[0] ?? 0));
-		return { created: true, campaign, targets: ledger.listPromotionTargets(db, fiscalYear) };
+		const result = ledger.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt });
+		if (result.created) await this.ensureAlarm(deadlineAt - (PROMOTION_REMINDER_OFFSETS_MS[0] ?? 0));
+		return result;
 	}
 
 	getPromotionCampaign(fiscalYear: number): PromotionCampaign | null {

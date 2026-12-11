@@ -265,6 +265,114 @@ describe('app', () => {
 		expect(body.message).toContain('見つからない');
 	});
 
+	it('承認 API は defer があれば時間のかかる承認を裏で続ける', async () => {
+		const { signSession } = await import('./auth/session');
+		const token = await signSession('test-secret', {
+			userId: 'admin',
+			name: 'admin',
+			managedGuildIds: [GUILD_ID],
+			exp: Date.now() + 60_000,
+		});
+		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null };
+		const pending = {
+			id: 'pa_background',
+			actionId: 'year.rollover.start',
+			input: { fiscal_year: 2026, deadline_at: 2_000 },
+			fields: [],
+			summary: '2026年度の進級確認',
+			requestedBy: 'admin',
+			requestedAt: 1,
+			expiresAt: Date.now() + 60_000,
+			state: 'open',
+			resolvedBy: null,
+			resolvedAt: null,
+		};
+		const startPromotionCampaign = vi.fn(async () => ({ created: true, campaign, targets: [] }));
+		const recordAudit = vi.fn(async () => {});
+		const env = {
+			SESSION_SECRET: 'test-secret',
+			DISCORD_BOT_TOKEN: 'dummy',
+			DISCORD_GUILD_ID: GUILD_ID,
+			GUILD_AGENT: {
+				idFromName: (name: string) => name,
+				get: () => ({
+					getPending: async () => pending,
+					resolvePending: async () => ({ ...pending, state: 'approved' }),
+					recordAudit,
+					startPromotionCampaign,
+				}),
+			},
+		} as unknown as Env;
+		const tasks: Promise<unknown>[] = [];
+
+		const response = await app.request(
+			`/api/g/${GUILD_ID}/pending/${pending.id}/approve`,
+			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
+			env,
+			{ waitUntil: (task: Promise<unknown>) => tasks.push(task) } as unknown as ExecutionContext,
+		);
+
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { ok: boolean; message: string };
+		expect(body.ok).toBe(true);
+		expect(body.message).toContain('裏で続ける');
+		expect(tasks).toHaveLength(1);
+
+		await Promise.all(tasks);
+		expect(startPromotionCampaign).toHaveBeenCalledTimes(1);
+	});
+
+	it('ExecutionContext が無くても承認 API は同期で処理する', async () => {
+		const { signSession } = await import('./auth/session');
+		const token = await signSession('test-secret', {
+			userId: 'admin',
+			name: 'admin',
+			managedGuildIds: [GUILD_ID],
+			exp: Date.now() + 60_000,
+		});
+		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null };
+		const pending = {
+			id: 'pa_sync',
+			actionId: 'year.rollover.start',
+			input: { fiscal_year: 2026 },
+			fields: [],
+			summary: '2026年度の進級確認',
+			requestedBy: 'admin',
+			requestedAt: 1,
+			expiresAt: Date.now() + 60_000,
+			state: 'open',
+			resolvedBy: null,
+			resolvedAt: null,
+		};
+		const startPromotionCampaign = vi.fn(async () => ({ created: true, campaign, targets: [] }));
+		const env = {
+			SESSION_SECRET: 'test-secret',
+			DISCORD_BOT_TOKEN: 'dummy',
+			DISCORD_GUILD_ID: GUILD_ID,
+			GUILD_AGENT: {
+				idFromName: (name: string) => name,
+				get: () => ({
+					getPending: async () => pending,
+					resolvePending: async () => ({ ...pending, state: 'approved' }),
+					recordAudit: async () => {},
+					startPromotionCampaign,
+				}),
+			},
+		} as unknown as Env;
+
+		const response = await app.request(
+			`/api/g/${GUILD_ID}/pending/${pending.id}/approve`,
+			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
+			env,
+		);
+
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { ok: boolean; message: string };
+		expect(body.ok).toBe(true);
+		expect(body.message).toContain('進級確認を始めた');
+		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number));
+	});
+
 	it('/auth/login は設定が無ければ 503 で理由を返す', async () => {
 		const response = await app.request('/auth/login', undefined, {} as Env, executionCtx);
 		expect(response.status).toBe(503);
