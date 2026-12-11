@@ -119,7 +119,6 @@ for (const verb of ['approve', 'deny'] as const) {
 			try {
 				return c.executionCtx;
 			} catch {
-				// app.request には ExecutionContext が無い。その場合は同期で処理する。
 				return null;
 			}
 		})();

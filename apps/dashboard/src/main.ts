@@ -586,7 +586,6 @@ function setYearBusy(busy: boolean): void {
 	}
 }
 
-/** 選択肢は開いたときに1回だけ作る（30秒ごとの自動更新でユーザーの選択を戻さない）。 */
 function fiscalYearSelect(): HTMLSelectElement | null {
 	const select = el<HTMLSelectElement>('#fiscal-year');
 	if (!select) return null;

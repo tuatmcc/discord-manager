@@ -17,12 +17,7 @@ export function fiscalYearOf(now: Date, startMonth: number = DEFAULT_FISCAL_STAR
 	return month >= startMonth ? year : year - 1;
 }
 
-/**
- * 進級後の学年が属する年度。開始月より前なら翌年度（4月始まりなら 2月は翌年度）。
- *
- * 進級確認の回答はこの年度のレコードに書く。4月前に今年度へ書くと、進級前の学年の記録を
- * 進級後の学年で上書きしてしまう。
- */
+/** 進級後の学年が属する年度。開始月より前なら翌年度（4月始まりなら 3月は翌年度）。 */
 export function promotionFiscalYearOf(now: Date, startMonth: number = DEFAULT_FISCAL_START_MONTH): number {
 	const fiscalYear = fiscalYearOf(now, startMonth);
 	return jstMonthOf(now) >= startMonth ? fiscalYear : fiscalYear + 1;

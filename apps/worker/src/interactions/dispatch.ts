@@ -47,7 +47,6 @@ export type DispatchArgs = {
 	actor: Actor;
 	ledger: GuildAgentApi;
 	rest: DiscordRest;
-	/** 承認後の時間のかかる処理をレスポンスの後に回す（API からの承認だけが渡す）。 */
 	defer?: (task: Promise<unknown>) => void;
 };
 

@@ -401,11 +401,7 @@ export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | n
 	return row ? toPromotionCampaign(row) : null;
 }
 
-/**
- * 進級確認を開始する。別年度の open なキャンペーンがあれば開始しない。
- *
- * 承認待ちを2件積んで両方承認しても、open なキャンペーンは常に1つだけにする。
- */
+/** 進級確認を開始する。open なキャンペーンは常に1つだけにする（別年度のものが実行中なら作らない）。 */
 export function startPromotionCampaign(
 	db: SqlDatabase,
 	input: { fiscalYear: number; startedAt: number; deadlineAt: number },

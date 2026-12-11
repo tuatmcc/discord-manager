@@ -306,10 +306,7 @@ export class GuildAgent extends DurableObject<Env> {
 		if (current === null || at < current) await this.ctx.storage.setAlarm(at);
 	}
 
-	/**
-	 * キャンペーンを作り、対象者（学部1〜修士2の在籍者）を並べる。
-	 * 既に open なキャンペーンがあれば（別年度でも）作らず、そのキャンペーンを返す。
-	 */
+	/** キャンペーンを作り、対象者（学部1〜修士2の在籍者）を並べる。既にあれば作らない。 */
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
