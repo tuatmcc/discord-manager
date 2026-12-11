@@ -7,7 +7,6 @@ export type SqlDatabase = {
 
 export const SCHEMA_VERSION_KEY = 'schema_version';
 
-/** 未適用のマイグレーションを順に流す。適用後のバージョンを返す。 */
 export function migrate(db: SqlDatabase): number {
 	return db.transactionSync(() => applyMigrations(db));
 }

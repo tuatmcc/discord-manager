@@ -3,11 +3,7 @@ import type { SqlDatabase } from './sql';
 import { newId } from '../lib/id';
 
 /**
- * ロール付与の直列キュー。
- *
  * Discord のロール変更はギルド単位のレート制限があり、まとめて投げると 429 になる。
- * ここでは「1ティックにつき1件」だけ流し、間隔を空けて順番に適用する。
- * 実際の送信は Durable Object の alarm から行うので、キューはギルド単位で直列になる。
  */
 
 export type RoleJob = {
@@ -18,13 +14,9 @@ export type RoleJob = {
 	attempts: number;
 };
 
-/** 1件ごとに空ける間隔。まとめて投げないための最小限の待ち。 */
 export const ROLE_QUEUE_SPACING_MS = 1200;
-/** 一時的な失敗の再試行回数。 */
 export const ROLE_QUEUE_MAX_ATTEMPTS = 4;
-/** 再試行までの待ち。 */
 export const ROLE_QUEUE_BACKOFF_MS = 30_000;
-/** 連続失敗などでキューが詰まったときの上限待ち。 */
 export const ROLE_QUEUE_MAX_DELAY_MS = 5 * 60 * 1000;
 
 type JobRow = {
@@ -67,7 +59,6 @@ function toJobView(row: JobViewRow): RoleJobView {
 	};
 }
 
-/** 未処理の同じ操作が積まれていなければ積む。積んだら true。 */
 export function enqueueRoleOp(
 	db: SqlDatabase,
 	input: { discordId: string; roleId: string; op: RoleOp },
@@ -97,7 +88,6 @@ export function enqueueRoleOp(
 	return true;
 }
 
-/** `diffGradeRoles` の差分をキューに積む。積んだ件数を返す。 */
 export function queueRoleDiff(
 	db: SqlDatabase,
 	params: { discordId: string; missing: readonly string[]; unexpected: readonly string[] },
@@ -161,9 +151,6 @@ export function queueCounts(db: SqlDatabase): { queued: number; done: number; fa
 	return counts;
 }
 
-/**
- * 管理画面向けに新しい順で返す。members は LEFT JOIN なので、退部・未登録でも落とさない。
- */
 export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[]; limit: number }): RoleJobView[] {
 	const states = filter.states ?? [];
 	const where = states.length > 0 ? `WHERE role_jobs.state IN (${states.map(() => '?').join(', ')})` : '';
@@ -183,7 +170,7 @@ export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[
 		.map(toJobView);
 }
 
-/** 次に処理すべき時刻。キューが空なら null。 */
+/** キューが空なら null。 */
 export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
 	const row = db
 		.exec<{ not_before: number }>(`SELECT not_before FROM role_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
@@ -193,11 +180,7 @@ export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number 
 }
 
 /**
- * 全員のロール再同期のキュー。
- *
- * 1リクエストで人数分の `getMember` を叩くと subrequest と実行時間に当たるので、
- * 台帳のメンバーをここに積み、alarm が1ティック1人ずつ突き合わせる。
- * 突き合わせ自体は `GuildAgent.syncMemberRoles` が行い、差分は `role_jobs` に積まれる。
+ * 1リクエストで人数分の `getMember` を叩くと subrequest と実行時間に当たる。
  */
 
 export type RoleResyncJob = {
@@ -210,7 +193,6 @@ type ResyncJobRow = {
 	attempts: number;
 };
 
-/** 再同期を1人分積む。未処理なら積まない（処理済み・失敗は積み直すと最初からやり直す）。 */
 export function enqueueResyncJob(db: SqlDatabase, discordId: string, now: number = Date.now()): boolean {
 	const existing = db.exec<{ state: string }>('SELECT state FROM role_resync_jobs WHERE discord_id = ?', discordId).toArray()[0];
 	if (!existing) {
@@ -269,7 +251,6 @@ export function markResyncRetry(db: SqlDatabase, discordId: string, error: strin
 	);
 }
 
-/** 再同期キューの件数（管理画面の表示用）。 */
 export function resyncCounts(db: SqlDatabase): { queued: number; done: number; failed: number } {
 	const rows = db.exec<{ state: string; count: number }>('SELECT state, COUNT(*) AS count FROM role_resync_jobs GROUP BY state').toArray();
 	const counts = { queued: 0, done: 0, failed: 0 };
@@ -281,7 +262,7 @@ export function resyncCounts(db: SqlDatabase): { queued: number; done: number; f
 	return counts;
 }
 
-/** 次の再同期までの待ち。積まれていなければ null。 */
+/** 積まれていなければ null。 */
 export function nextResyncDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
 	const row = db
 		.exec<{ not_before: number }>(`SELECT not_before FROM role_resync_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
@@ -296,17 +277,13 @@ export type RoleQueueRest = {
 };
 
 export type RoleQueueTickResult = {
-	/** このティックで処理したジョブ（デバッグ・ログ用）。 */
 	processed: { id: string; op: RoleOp; discordId: string; roleId: string; ok: boolean; error?: string }[];
 	/** 次に alarm をセットするまでの ms。null ならもう積まれていない。 */
 	nextDelayMs: number | null;
 };
 
 /**
- * キューを1件だけ進める。alarm から呼ぶ。
- *
- * 429 は `DiscordRest` 側が retry_after を見て待つので、ここでは
- * 「消えたメンバー / 消えたロール (404)」と「その他の一時的な失敗」を分けて扱う。
+ * 429 は `DiscordRest` 側が retry_after を見て待つ。
  */
 export async function runRoleQueueOnce(params: {
 	db: SqlDatabase;
@@ -333,7 +310,6 @@ export async function runRoleQueueOnce(params: {
 		const message = error instanceof Error ? error.message : String(error);
 		const status = (error as { status?: number }).status;
 		if (status === 404) {
-			// 退出済みのメンバーや削除済みロール。積み直しても永遠に失敗する。
 			markFailed(params.db, job.id, message, now);
 		} else {
 			markRetry(params.db, job.id, message, now);

@@ -9,7 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  # actions.lock が workflow と upstream の両方に整合しているか
   lockfile:
     runs-on: ubuntu-latest
     permissions:

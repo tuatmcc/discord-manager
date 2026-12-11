@@ -1,7 +1,5 @@
 version: 2
 updates:
-  # uses: はタグで書き、解決結果は actions.lock に持つ。
-  # PR が来たら gh actions-lock を実行して lock も更新する。
   - package-ecosystem: github-actions
     directory: /
     schedule:

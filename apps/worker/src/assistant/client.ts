@@ -10,12 +10,11 @@ export type AssistantIdentity = {
 	actor: Actor;
 };
 
-/** ギルドと actor からアシスタントの Durable Object 名を組み立てる（台帳とは別の DO）。 */
 export function assistantName(guildId: string, actorId: string): string {
 	return `${ASSISTANT_PREFIX}${guildId}:${actorId}`;
 }
 
-/** DO の名前からギルドと actor を読み直す。assistant:<guildId>:<actorId> 以外は null。 */
+/** assistant:<guildId>:<actorId> 以外は null。 */
 export function parseAssistantName(name: string | undefined): AssistantIdentity | null {
 	if (name === undefined || !name.startsWith(ASSISTANT_PREFIX)) return null;
 	const rest = name.slice(ASSISTANT_PREFIX.length);
@@ -29,7 +28,6 @@ export function parseAssistantName(name: string | undefined): AssistantIdentity 
 	return { guildId, actor: { id: actorId, name: actorId, isAdmin: true } };
 }
 
-/** ギルドと actor からアシスタントの stub を引く。actor ごとに1インスタンス。 */
 export function getGuildAssistant(env: Env, guildId: string, actorId: string): GuildAssistant {
 	const namespace = env.GUILD_ASSISTANT as unknown as DurableObjectNamespace<GuildAssistant>;
 	return namespace.get(namespace.idFromName(assistantName(guildId, actorId))) as unknown as GuildAssistant;

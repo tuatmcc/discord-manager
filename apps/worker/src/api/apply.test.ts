@@ -83,7 +83,6 @@ async function csrf(cookie: string): Promise<string> {
 	return body.csrf;
 }
 
-/** 表示名の解決に使う Discord REST を差し替える。 */
 function stubDiscord(handler?: () => Response) {
 	vi.stubGlobal(
 		'fetch',

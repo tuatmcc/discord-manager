@@ -63,7 +63,6 @@ export class DiscordRest {
 			});
 
 			if (response.status === 429) {
-				// retry_after が読めないのはおかしいので、勝手に既定値で続けない。
 				const body = await response.text();
 				let retryAfter: number;
 				try {
@@ -86,7 +85,6 @@ export class DiscordRest {
 		throw new DiscordApiError(429, path, 'rate limited');
 	}
 
-	/** deferred した interaction の最初の応答を編集する。 */
 	editOriginalInteractionResponse(
 		applicationId: string,
 		interactionToken: string,
@@ -137,7 +135,6 @@ export class DiscordRest {
 		return this.request('POST', Routes.userChannels(), { recipient_id: userId });
 	}
 
-	/** チャンネル（DM 含む）にメッセージを送る。 */
 	sendMessage(channelId: string, body: unknown): Promise<{ id: string }> {
 		return this.request('POST', Routes.channelMessages(channelId), body);
 	}
