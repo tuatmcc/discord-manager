@@ -1,8 +1,9 @@
+import type { APIRole } from 'discord-api-types/v10';
 import { z } from 'zod';
 import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, separator, text, truncate } from '../discord/components';
-import type { Reply } from './types';
+import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
 
 /**
@@ -15,6 +16,10 @@ import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+}
+
+function errorReply(code: ActionErrorCode, body: string): Reply {
+	return { kind: 'error', code, components: [container([text(truncate(body))]), separator()] };
 }
 
 function gradeName(grade: number): string {
@@ -30,9 +35,29 @@ export const gradeRoleSet = defineAction({
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
 	}),
 	async run(ctx, input) {
+		if (input.roleId === ctx.guildId) {
+			return errorReply('invalid', '@everyone は学年ロールに割り当てられない。');
+		}
+
+		let roles: APIRole[];
+		try {
+			roles = await ctx.rest.getGuildRoles(ctx.guildId);
+		} catch (error) {
+			logError('grade role: failed to fetch guild roles', error, { guildId: ctx.guildId });
+			return errorReply('unavailable', 'Discord からロール一覧を取れなかった。時間をおいてもう一度試してくれ。');
+		}
+
+		const role = roles.find((candidate) => candidate.id === input.roleId);
+		if (!role) {
+			return errorReply('invalid', `ロール ${input.roleId} はこのサーバーに無い（削除済みか、別のサーバーの ID）。`);
+		}
+		if (role.managed) {
+			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているので、学年ロールにはできない。`);
+		}
+
 		const { conflictGrade } = await ctx.ledger.setGradeRole(input.grade, input.roleId);
 		if (conflictGrade !== null) {
-			return reply(`${gradeName(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
+			return errorReply('conflict', `${gradeName(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
 		}
 		return reply(`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定した。`);
 	},
@@ -64,7 +89,7 @@ export const memberLeave = defineAction({
 	input: z.object({ user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す') }),
 	async run(ctx, input) {
 		const member = await ctx.ledger.setMemberStatus(input.user, 'left');
-		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
 
 		// 在籍でなくなったので学年ロールは外す（実送信はキューが直列に行う）。
 		let queued = 0;
@@ -100,7 +125,7 @@ export const memberReset = defineAction({
 		const member = await ctx.ledger.getMember(input.user);
 		const counts = await ctx.ledger.resetStats(input.user);
 		if (!member && counts.pending === 0) {
-			return reply(`<@${input.user}> は台帳にも承認待ちにも無い。`);
+			return errorReply('invalid', `<@${input.user}> は台帳にも承認待ちにも無い。`);
 		}
 
 		const fields = [
@@ -191,7 +216,7 @@ export const memberGrade = defineAction({
 		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。
 		const grade = input.grade === undefined ? undefined : assertKnownGrade(input.grade);
 		const member = await ctx.ledger.setMemberGrade(input.user, grade ?? null);
-		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
 
 		let queued = 0;
 		let syncFailure = false;

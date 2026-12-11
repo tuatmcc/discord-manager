@@ -25,7 +25,7 @@ const MEMBER: MemberView = {
 const COUNTS: ResetCounts = { profileFields: 9, yearRecords: 1, pending: 2, promotionTargets: 1, queuedRoles: 0 };
 
 function replyText(result: ActionResult): string {
-	if (result.kind !== 'reply') throw new Error('reply を期待した');
+	if (result.kind === 'modal' || result.kind === 'pending') throw new Error('reply か error を期待した');
 	return plainText(result.components);
 }
 
@@ -68,9 +68,12 @@ describe('member.reset', () => {
 		expect(resetMember).not.toHaveBeenCalled();
 	});
 
-	it('消すものが無ければ承認待ちを積まない', async () => {
+	it('消すものが無ければ invalid で承認待ちを積まない', async () => {
 		const { ctx } = context({ member: null, counts: { ...COUNTS, pending: 0 } });
 		const result = await memberReset.run(ctx, { user: TARGET });
+		expect(result.kind).toBe('error');
+		if (result.kind !== 'error') return;
+		expect(result.code).toBe('invalid');
 		expect(replyText(result)).toContain('無い');
 	});
 });

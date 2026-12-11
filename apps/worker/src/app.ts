@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { api, apiGuilds } from './api/router';
+import { HTTPException } from 'hono/http-exception';
+import { actionErrorStatus, api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
 import { readCookie } from './auth/session';
 import { getGuildAgent, isGuildId } from './agent/client';
@@ -8,6 +9,7 @@ import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
 import { DiscordRest } from './discord/rest';
 import { resolvePendingForApi, dispatchActionForApi } from './interactions/dispatch';
+import { logError } from './errors';
 import type { RunAction } from './api/router';
 import type { GuildAgentApi } from './agent/api';
 import type { Actor } from './actions/types';
@@ -25,6 +27,13 @@ export const app = new Hono<{
 		runAction: RunAction;
 	};
 }>();
+
+app.onError((error, c) => {
+	if (error instanceof HTTPException) return error.getResponse();
+	logError('unhandled request error', error, { path: c.req.path });
+	if (c.req.path.startsWith('/api')) return c.json({ error: '処理に失敗した。' }, 500);
+	return c.text('Internal Server Error', 500);
+});
 
 app.get('/health', (c) => c.json({ ok: true }));
 app.route('/discord/interactions', interactions);
@@ -122,7 +131,7 @@ for (const verb of ['approve', 'deny'] as const) {
 				return null;
 			}
 		})();
-		const result = await resolvePendingForApi(
+		const { ok, message, code } = await resolvePendingForApi(
 			{
 				env: c.env,
 				guildId: c.get('guildId'),
@@ -134,7 +143,8 @@ for (const verb of ['approve', 'deny'] as const) {
 			verb,
 			c.req.param('id'),
 		);
-		return c.json(result);
+		if (!ok) return c.json({ ok, message }, actionErrorStatus(code));
+		return c.json({ ok, message });
 	});
 }
 

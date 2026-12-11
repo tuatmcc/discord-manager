@@ -61,6 +61,53 @@ describe('app', () => {
 		expect(response.status).toBe(200);
 	});
 
+	it('/api の例外は JSON の 500 にする', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const env = {
+				DASHBOARD_TOKEN: 'secret',
+				DISCORD_GUILD_ID: GUILD_ID,
+				GUILD_AGENT: {
+					idFromName: (name: string) => name,
+					get: () => ({
+						listMembers: async () => {
+							throw new Error('boom');
+						},
+					}),
+				},
+			} as unknown as Env;
+
+			const response = await app.request(`/api/g/${GUILD_ID}/members`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+
+			expect(response.status).toBe(500);
+			expect(response.headers.get('content-type')).toContain('application/json');
+			await expect(response.json()).resolves.toEqual({ error: '処理に失敗した。' });
+		} finally {
+			errorSpy.mockRestore();
+		}
+	});
+
+	it('/api 以外の例外は従来どおりテキストの 500 にする', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const env = {
+				ASSETS: {
+					fetch: async () => {
+						throw new Error('boom');
+					},
+				},
+			} as unknown as Env;
+
+			const response = await app.request('https://example.com/anything', undefined, env, executionCtx);
+
+			expect(response.status).toBe(500);
+			expect(response.headers.get('content-type')).toContain('text/plain');
+			await expect(response.text()).resolves.toBe('Internal Server Error');
+		} finally {
+			errorSpy.mockRestore();
+		}
+	});
+
 	it('/api はセッションもトークンも無ければ 401', async () => {
 		const unset = await app.request('/api/members', undefined, {} as Env, executionCtx);
 		expect(unset.status).toBe(401);
@@ -232,7 +279,7 @@ describe('app', () => {
 		expect(response.status).toBe(401);
 	});
 
-	it('承認 API はセッションがあれば dispatch を通る（対象が無ければ通知）', async () => {
+	it('承認 API はセッションがあれば dispatch を通る（対象が無ければ 400）', async () => {
 		const { signSession } = await import('./auth/session');
 		const token = await signSession('test-secret', {
 			userId: 'admin',
@@ -259,10 +306,73 @@ describe('app', () => {
 			env,
 			executionCtx,
 		);
-		expect(response.status).toBe(200);
+		expect(response.status).toBe(400);
 		const body = (await response.json()) as { ok: boolean; message: string };
-		expect(body.ok).toBe(true);
+		expect(body.ok).toBe(false);
 		expect(body.message).toContain('見つからない');
+	});
+
+	it('承認で実行した action が失敗したら 4xx を返し、成否を監査に残す', async () => {
+		const { signSession } = await import('./auth/session');
+		const token = await signSession('test-secret', {
+			userId: 'admin',
+			name: 'admin',
+			managedGuildIds: [GUILD_ID],
+			exp: Date.now() + 60_000,
+		});
+		const discordId = '111111111111111111';
+		const pending = {
+			id: 'pa_grade',
+			actionId: 'member.grade',
+			input: { user: discordId, grade: 3 },
+			fields: [],
+			summary: '学年の変更',
+			requestedBy: 'admin',
+			requestedAt: 1,
+			expiresAt: Date.now() + 60_000,
+			state: 'open',
+			resolvedBy: null,
+			resolvedAt: null,
+		};
+		const recordAudit = vi.fn(async () => {});
+		const env = {
+			SESSION_SECRET: 'test-secret',
+			DISCORD_BOT_TOKEN: 'dummy',
+			DISCORD_GUILD_ID: GUILD_ID,
+			GUILD_AGENT: {
+				idFromName: (name: string) => name,
+				get: () => ({
+					getPending: async () => pending,
+					resolvePending: async () => ({ ...pending, state: 'approved' }),
+					recordAudit,
+					setMemberGrade: async () => null,
+				}),
+			},
+		} as unknown as Env;
+
+		const response = await app.request(
+			`/api/g/${GUILD_ID}/pending/${pending.id}/approve`,
+			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
+			env,
+			executionCtx,
+		);
+
+		expect(response.status).toBe(400);
+		const body = (await response.json()) as { ok: boolean; message: string };
+		expect(body.ok).toBe(false);
+		expect(body.message).toContain('台帳にいない');
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'admin',
+			action: 'pending.approve',
+			target: 'member.grade',
+			detail: { pendingId: pending.id },
+		});
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'admin',
+			action: 'member.grade',
+			target: discordId,
+			detail: { input: { user: discordId, grade: 3 }, ok: false, code: 'invalid' },
+		});
 	});
 
 	it('承認 API は defer があれば時間のかかる承認を裏で続ける', async () => {
@@ -653,6 +763,20 @@ describe('設定・ロール同期 API', () => {
 		return app.request(path.replace('/api', `/api/g/${GUILD_ID}`), { ...init, headers }, tokenEnv().env, executionCtx);
 	}
 
+	function stubGuildRoles(roles: { id: string; managed?: boolean }[]) {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) => {
+				const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+				if (!url.endsWith(`/guilds/${GUILD_ID}/roles`)) return new Response('unexpected request', { status: 500 });
+				return new Response(
+					JSON.stringify(roles.map((role) => ({ id: role.id, name: `role-${role.id}`, managed: role.managed ?? false }))),
+					{ status: 200, headers: { 'content-type': 'application/json' } },
+				);
+			}),
+		);
+	}
+
 	it('未認証は新しい書き込みエンドポイントでも 401', async () => {
 		const requests = [
 			{ path: `/api/g/${GUILD_ID}/settings/grade-roles/2`, method: 'PUT', body: JSON.stringify({ roleId }) },
@@ -709,6 +833,7 @@ describe('設定・ロール同期 API', () => {
 	});
 
 	it('PUT /api/settings/grade-roles/:grade は action 経由で設定し、監査ログを残す', async () => {
+		stubGuildRoles([{ id: roleId }]);
 		const { env, setGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
 			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
@@ -728,7 +853,31 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.set',
 			target: '2',
-			detail: { input: { grade: 2, roleId } },
+			detail: { input: { grade: 2, roleId }, ok: true },
+		});
+	});
+
+	it('PUT /api/settings/grade-roles/:grade は存在しないロールを 400 で弾く', async () => {
+		stubGuildRoles([]);
+		const { env, setGradeRole, recordAudit } = tokenEnv();
+		const response = await app.request(
+			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
+			{
+				method: 'PUT',
+				headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+				body: JSON.stringify({ roleId }),
+			},
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('このサーバーに無い') });
+		expect(setGradeRole).not.toHaveBeenCalled();
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'token',
+			action: 'member.roles.set',
+			target: '2',
+			detail: { input: { grade: 2, roleId }, ok: false, code: 'invalid' },
 		});
 	});
 
@@ -748,7 +897,7 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.clear',
 			target: '2',
-			detail: { input: { grade: 2 } },
+			detail: { input: { grade: 2 }, ok: true },
 		});
 	});
 

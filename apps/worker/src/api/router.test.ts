@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import type { GuildAgentApi } from '../agent/api';
 import type { MemberView } from '../agent/types';
+import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
 import { api, type RunAction } from './router';
 
@@ -43,26 +44,20 @@ function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
 }
 
 function mockRunAction(message = 'ok', pendingId: string | null = null) {
-	return vi.fn<RunAction>(async () => ({ ok: true, message, pendingId }));
+	return vi.fn<RunAction>(async () => ({ ok: true, message, pendingId, code: null }));
 }
 
-function gradeRoleApp(
-	options: {
-		initial?: Record<number, string>;
-		message?: string;
-		write?: boolean;
-		post?: Record<number, string>;
-	} = {},
-) {
-	const current = { fiscalStartMonth: 4, gradeRoleIds: { ...options.initial } as Record<number, string> };
+function failedRunAction(code: ActionErrorCode | null, message = '失敗した。') {
+	return vi.fn<RunAction>(async () => ({ ok: false, message, pendingId: null, code }));
+}
+
+function gradeRoleApp() {
+	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string> };
 	const runAction = vi.fn<RunAction>(async (actionId, input) => {
-		if (actionId === 'member.roles.set' && options.write !== false) {
-			current.gradeRoleIds[input.grade as number] = input.roleId as string;
-		}
-		return { ok: true, message: options.message ?? 'ok', pendingId: null };
+		if (actionId === 'member.roles.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
+		return { ok: true, message: 'ok', pendingId: null, code: null };
 	});
-	const post = options.post === undefined ? null : { fiscalStartMonth: 4, gradeRoleIds: options.post };
-	const app = testApp(runAction, { getSettings: async () => post ?? current });
+	const app = testApp(runAction, { getSettings: async () => current });
 	return { app, runAction, saved: current };
 }
 
@@ -128,6 +123,13 @@ describe('PUT /members/:discordId/grade', () => {
 		}
 		expect(runAction).not.toHaveBeenCalled();
 	});
+
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await putGrade(testApp(failedRunAction('invalid', '台帳にいない。')), 3);
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '台帳にいない。' });
+	});
 });
 
 describe('POST /members/:discordId/leave', () => {
@@ -147,6 +149,15 @@ describe('POST /members/:discordId/leave', () => {
 		expect(response.status).toBe(400);
 		expect(runAction).not.toHaveBeenCalled();
 	});
+
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await testApp(failedRunAction('invalid', '台帳にいない。')).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '台帳にいない。' });
+	});
 });
 
 describe('学年ロールの設定 API', () => {
@@ -163,9 +174,20 @@ describe('学年ロールの設定 API', () => {
 		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: ROLE_ID });
 	});
 
-	it('action が保存しなかったら 409 で error を返す', async () => {
+	it('action が forbidden を返したら 403 で error を返す', async () => {
+		const response = await testApp(failedRunAction('forbidden', '管理者権限が要る。')).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+
+		expect(response.status).toBe(403);
+		await expect(response.json()).resolves.toEqual({ error: '管理者権限が要る。' });
+	});
+
+	it('action が conflict を返したら 409 で error を返す', async () => {
 		const message = '学部2年 はすでにこのロールを使っている。先にそちらを外してくれ。';
-		const { app } = gradeRoleApp({ initial: { 2: ROLE_ID }, message, write: false });
+		const app = testApp(failedRunAction('conflict', message));
 		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
@@ -176,22 +198,32 @@ describe('学年ロールの設定 API', () => {
 		await expect(response.json()).resolves.toEqual({ error: message });
 	});
 
-	it('既存の重複を保存し直しても 200 にせず、409 で衝突を返す', async () => {
-		const message = '学部2年 はすでにこのロールを使っている。先にそちらを外してくれ。';
-		const { app } = gradeRoleApp({ initial: { 2: ROLE_ID, 3: ROLE_ID }, message, write: false });
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const message = 'ロール `123456789012345678` はこのサーバーに無い。';
+		const app = testApp(failedRunAction('invalid', message));
 		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
 		});
 
-		expect(response.status).toBe(409);
+		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({ error: message });
 	});
 
-	it('同じ学年への並行保存で、成功した保存を 409 にしない', async () => {
+	it('action が unavailable を返したら 502 で error を返す', async () => {
+		const app = testApp(failedRunAction('unavailable'));
+		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' });
+
+		expect(response.status).toBe(502);
+		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
+	});
+
+	it('action 成功時は保存後の settings を返す', async () => {
 		const otherRoleId = '987654321098765432';
-		const { app } = gradeRoleApp({ post: { 2: otherRoleId } });
+		const current = { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } as Record<number, string> };
+		const runAction = vi.fn<RunAction>(async () => ({ ok: true, message: 'ok', pendingId: null, code: null }));
+		const app = testApp(runAction, { getSettings: async () => current });
 		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
@@ -199,19 +231,19 @@ describe('学年ロールの設定 API', () => {
 		});
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ settings: { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } } });
+		await expect(response.json()).resolves.toEqual({ settings: current });
 	});
 
-	it('@everyone は学年ロールにできない', async () => {
-		const { app, runAction } = gradeRoleApp();
-		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+	it('@everyone も router では弾かず、action の invalid を 400 にする', async () => {
+		const runAction = failedRunAction('invalid', '@everyone は学年ロールに割り当てられない。');
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: GUILD_ID }),
 		});
 
 		expect(response.status).toBe(400);
-		expect(runAction).not.toHaveBeenCalled();
+		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: GUILD_ID });
 	});
 
 	it('PUT の JSON null は 400', async () => {
@@ -236,8 +268,8 @@ describe('学年ロールの設定 API', () => {
 		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 2 });
 	});
 
-	it('action が失敗したら 500 で error を返す', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+	it('action が code なしで失敗したら 500 で error を返す', async () => {
+		const runAction = failedRunAction(null);
 		const app = testApp(runAction);
 		const requests = [
 			() => putGrade(app, 3),
@@ -304,7 +336,7 @@ describe('POST /members/:discordId/reset', () => {
 	});
 
 	it('action が失敗したら 500 で error を返す', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+		const runAction = failedRunAction(null);
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/reset`, { method: 'POST' });
 
 		expect(response.status).toBe(500);
@@ -333,7 +365,7 @@ describe('POST /years/:fiscalYear/snapshot', () => {
 	});
 
 	it('action が失敗したら 500 で error を返す', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+		const runAction = failedRunAction(null);
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2026/snapshot`, { method: 'POST' });
 
 		expect(response.status).toBe(500);
@@ -361,8 +393,26 @@ describe('POST /years/:fiscalYear/rollover', () => {
 		expect(runAction).not.toHaveBeenCalled();
 	});
 
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await testApp(failedRunAction('invalid', '対象者が居ない。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '対象者が居ない。' });
+	});
+
+	it('action が conflict を返したら 409 で error を返す', async () => {
+		const response = await testApp(failedRunAction('conflict', '実行中。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({ error: '実行中。' });
+	});
+
 	it('action が失敗したら 500 で error を返す', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。', pendingId: null }));
+		const runAction = failedRunAction(null);
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2027/rollover`, { method: 'POST' });
 
 		expect(response.status).toBe(500);

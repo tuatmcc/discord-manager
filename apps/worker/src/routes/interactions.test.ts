@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { InteractionType } from 'discord-api-types/v10';
 import type { APIApplicationCommandInteraction } from 'discord-api-types/v10';
 import { ADMINISTRATOR, MANAGE_GUILD } from '../discord/permissions';
-import { toActor } from './interactions';
+import type { Reply } from '../actions/types';
+import { componentsFor, toActor } from './interactions';
 
 function command(permissions?: string): APIApplicationCommandInteraction {
 	return {
@@ -38,5 +39,19 @@ describe('toActor', () => {
 
 	it('権限が載っていなければ管理者ではない', () => {
 		expect(toActor(command()).isAdmin).toBe(false);
+	});
+});
+
+describe('componentsFor', () => {
+	it('error はモーダル案内にせず、action の components をそのまま描画する', () => {
+		const reply: Reply = { kind: 'error', code: 'invalid', components: [{ type: 10, content: 'ロールが無い。' }] };
+
+		expect(componentsFor(reply)).toEqual(reply.components);
+	});
+
+	it('modal はこの経路で開けない旨に落とす', () => {
+		const reply: Reply = { kind: 'modal', modal: { custom_id: 'act:test:', title: 'test', components: [] } };
+
+		expect(JSON.stringify(componentsFor(reply))).toContain('モーダルはこの経路では開けない');
 	});
 });
