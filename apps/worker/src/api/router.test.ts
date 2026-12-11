@@ -82,6 +82,19 @@ describe('PUT /members/:discordId/grade', () => {
 		expect(runAction).not.toHaveBeenCalled();
 	});
 
+	it('JSON null は 400', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/grade`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: 'null',
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: 'grade must be one of 1-6, 10, or null' });
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
 	it('Discord ID が 17〜20 桁の数字でなければ 400', async () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
@@ -130,6 +143,19 @@ describe('学年ロールの設定 API', () => {
 		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: ROLE_ID });
 	});
 
+	it('PUT の JSON null は 400', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: 'null',
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: 'roleId must be a 17-20 digit string' });
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
 	it('DELETE は member.roles.clear を action 経由で呼ぶ', async () => {
 		const runAction = mockRunAction();
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' });
@@ -137,6 +163,28 @@ describe('学年ロールの設定 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 2 });
+	});
+
+	it('action が失敗したら 500 で error を返す', async () => {
+		const runAction = vi.fn<RunAction>(async () => ({ ok: false, message: '失敗した。' }));
+		const app = testApp(runAction);
+		const requests = [
+			() => putGrade(app, 3),
+			() => app.request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, { method: 'POST' }),
+			() =>
+				app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+					method: 'PUT',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ roleId: ROLE_ID }),
+				}),
+			() => app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' }),
+		];
+
+		for (const request of requests) {
+			const response = await request();
+			expect(response.status).toBe(500);
+			await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
+		}
 	});
 
 	it('台帳の使わない学年は 400', async () => {

@@ -49,7 +49,7 @@ export const api = new Hono<{
 		'/settings/grade-roles/:grade',
 		// 入力の検証は validator で行う。型が `ApiType` に載るので dashboard 側も body を書ける。
 		validator('json', (value, c) => {
-			const roleId = (value as { roleId?: unknown }).roleId;
+			const roleId = typeof value === 'object' && value !== null ? (value as { roleId?: unknown }).roleId : undefined;
 			if (typeof roleId !== 'string' || !ROLE_ID_PATTERN.test(roleId)) {
 				return c.json({ error: 'roleId must be a 17-20 digit string' }, 400);
 			}
@@ -60,7 +60,8 @@ export const api = new Hono<{
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
 
-			await c.get('runAction')('member.roles.set', { grade, roleId });
+			const { ok, message } = await c.get('runAction')('member.roles.set', { grade, roleId });
+			if (!ok) return c.json({ error: message }, 500);
 			return c.json({ settings: await c.get('ledger').getSettings() });
 		},
 	)
@@ -68,7 +69,8 @@ export const api = new Hono<{
 		const grade = parseGrade(c.req.param('grade'));
 		if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 
-		await c.get('runAction')('member.roles.clear', { grade });
+		const { ok, message } = await c.get('runAction')('member.roles.clear', { grade });
+		if (!ok) return c.json({ error: message }, 500);
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
 	.get('/pending', async (c) => {
@@ -111,7 +113,7 @@ export const api = new Hono<{
 	.put(
 		'/members/:discordId/grade',
 		validator('json', (value, c) => {
-			const grade = (value as { grade?: unknown }).grade;
+			const grade = typeof value === 'object' && value !== null ? (value as { grade?: unknown }).grade : undefined;
 			if (grade === null) return { grade: null };
 			if (typeof grade !== 'number' || !isKnownGrade(grade)) {
 				return c.json({ error: 'grade must be one of 1-6, 10, or null' }, 400);
@@ -123,7 +125,11 @@ export const api = new Hono<{
 			if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 			const { grade } = c.req.valid('json');
 
-			const { message } = await c.get('runAction')('member.grade', { user: discordId, ...(grade === null ? {} : { grade }) });
+			const { ok, message } = await c.get('runAction')('member.grade', {
+				user: discordId,
+				...(grade === null ? {} : { grade }),
+			});
+			if (!ok) return c.json({ error: message }, 500);
 			return c.json({ member: await c.get('ledger').getMember(discordId), message });
 		},
 	)
@@ -131,7 +137,8 @@ export const api = new Hono<{
 		const discordId = c.req.param('discordId');
 		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const { message } = await c.get('runAction')('member.leave', { user: discordId });
+		const { ok, message } = await c.get('runAction')('member.leave', { user: discordId });
+		if (!ok) return c.json({ error: message }, 500);
 		return c.json({ member: await c.get('ledger').getMember(discordId), message });
 	})
 	.post('/sync-roles', async (c) => {
