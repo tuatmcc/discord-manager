@@ -568,6 +568,18 @@ describe('dispatch', () => {
 		expect(result.ok).toBe(true);
 		expect(result.message).toContain(roleId);
 		expect((await ledger.getSettings()).gradeRoleIds[3]).toBe(roleId);
-		expect(await ledger.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.roles.set', target: null }]);
+		expect(await ledger.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.roles.set', target: '3' }]);
+	});
+
+	it('member.grade の監査は action 内と二重にせず、対象を持つ', async () => {
+		const ledger = fakeLedger();
+		const discordId = '111111111111111111';
+		await ledger.upsertMember({ discordId, displayName: 'OKAZU', status: 'active', grade: 3 });
+		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'member.grade', {
+			user: discordId,
+		});
+
+		expect(result.ok).toBe(true);
+		expect(await ledger.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.grade', target: discordId }]);
 	});
 });

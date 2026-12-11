@@ -68,7 +68,6 @@ export const memberLeave = defineAction({
 			console.error('role sync failed after leave', { discordId: input.user, error: String(error) });
 			return reply(`<@${input.user}> を退部にした。学年ロールの同期に失敗したので、ダッシュボードの「全員を再同期」でやり直してくれ。`);
 		}
-		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.leave', target: input.user });
 		return reply(
 			[`<@${input.user}> を退部にした。`, queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '学年ロール: 外すものは無い。'].join(
 				'\n',
@@ -195,12 +194,6 @@ export const memberGrade = defineAction({
 			logError('role sync failed after grade change', error, { discordId: input.user });
 			syncFailure = true;
 		}
-		await ctx.ledger.recordAudit({
-			actorId: ctx.actor.id,
-			action: 'member.grade',
-			target: input.user,
-			detail: { grade: grade ?? null },
-		});
 		const gradeLine = grade === undefined ? '学年を不明に戻した。' : `学年を ${gradeLabel(grade)} にした。`;
 		return reply(
 			[

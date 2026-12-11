@@ -613,6 +613,7 @@ describe('設定・ロール同期 API', () => {
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
 			action: 'member.roles.set',
+			target: '2',
 			detail: { input: { grade: 2, roleId } },
 		});
 	});
@@ -629,7 +630,12 @@ describe('設定・ロール同期 API', () => {
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(clearGradeRole).toHaveBeenCalledWith(2);
 		expect(getSettings).toHaveBeenCalledTimes(1);
-		expect(recordAudit).toHaveBeenCalledWith({ actorId: 'token', action: 'member.roles.clear', detail: { input: { grade: 2 } } });
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'token',
+			action: 'member.roles.clear',
+			target: '2',
+			detail: { input: { grade: 2 } },
+		});
 	});
 
 	it('GET /api/role-queue は件数と jobs を返す', async () => {

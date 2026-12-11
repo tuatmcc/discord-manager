@@ -167,12 +167,19 @@ export async function resolvePendingForApi(
 	return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
 }
 
+function auditTarget(input: Record<string, unknown>): string | undefined {
+	if (typeof input.user === 'string') return input.user;
+	if (typeof input.grade === 'number') return String(input.grade);
+	return undefined;
+}
+
 /** action を実行し、dispatch と同じ監査ログを残す。 */
 async function runActionWithAudit(args: DispatchArgs, actionId: string, input: Record<string, unknown>): Promise<Reply> {
 	const reply = await runActionById(args, actionId, input, null);
 	await args.ledger.recordAudit({
 		actorId: args.actor.id,
 		action: actionId,
+		target: auditTarget(input),
 		detail: { input },
 	});
 	return reply;
@@ -189,8 +196,14 @@ export async function dispatchActionForApi(
 	actionId: string,
 	input: Record<string, unknown>,
 ): Promise<{ ok: boolean; message: string }> {
-	const reply = await runActionWithAudit(args, actionId, input);
-	return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	try {
+		const reply = await runActionWithAudit(args, actionId, input);
+		return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('dispatch failed for api', { actionId, message });
+		return { ok: false, message: `処理に失敗した。\n\`${message}\`` };
+	}
 }
 
 /** interaction を action に解決して実行する。ここが操作層の入口。 */
