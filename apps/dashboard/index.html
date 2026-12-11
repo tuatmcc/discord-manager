@@ -91,6 +91,33 @@
 					</table>
 				</section>
 				<section>
+					<h2>年度</h2>
+					<p class="note">
+						スナップショットは、今の台帳をその年度の履歴に書く（既存の記録は上書き、備考は残る）。進級確認は、対象者への DM
+						は承認待ちで承認したときに送る。
+					</p>
+					<div class="filters">
+						<label
+							>対象年度
+							<select id="fiscal-year"></select
+						></label>
+						<button id="year-snapshot" type="button">スナップショットを記録</button>
+						<button id="year-rollover" type="button" class="primary">進級確認を始める</button>
+					</div>
+					<table id="year-records">
+						<thead>
+							<tr>
+								<th>部員</th>
+								<th>学年</th>
+								<th>状態</th>
+								<th>備考</th>
+								<th>記録</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+				</section>
+				<section>
 					<h2>部員</h2>
 					<div class="filters">
 						<label
@@ -129,6 +156,7 @@
 					<div class="detail-actions">
 						<button id="detail-sync" type="button">ロールを同期</button>
 						<button id="detail-leave" type="button">退部にする</button>
+						<button id="detail-reset" type="button">登録リセットを申請</button>
 						<button id="detail-close" type="button">閉じる</button>
 					</div>
 					<h3>個人情報</h3>
