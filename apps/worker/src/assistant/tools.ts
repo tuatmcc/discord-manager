@@ -15,16 +15,15 @@ export type AssistantActionOutcome = {
 	pendingId: string | null;
 };
 
-export type AssistantToolRun = {
+export type AssistantToolIdentity = {
 	guildId: string;
 	actor: Actor;
-	actions: AssistantActionRecord[];
 };
 
 export type AssistantActionExecutor = (
 	actionId: string,
 	input: Record<string, unknown>,
-	run: Pick<AssistantToolRun, 'guildId' | 'actor'>,
+	identity: AssistantToolIdentity,
 ) => Promise<AssistantActionOutcome>;
 
 export type AssistantToolDefinition = {
@@ -74,7 +73,8 @@ function textResult(text: string, isError = false): { output: { type: 'text'; te
 }
 
 export function createAssistantTools(options: {
-	active: () => AssistantToolRun | null;
+	identity: AssistantToolIdentity;
+	actions: () => AssistantActionRecord[];
 	execute: AssistantActionExecutor;
 }): ToolRegistration[] {
 	return assistantToolDefinitions().map((definition) =>
@@ -83,12 +83,9 @@ export function createAssistantTools(options: {
 			description: definition.description,
 			parameters: definition.parameters,
 			async execute(args) {
-				const run = options.active();
-				if (run === null) return textResult('いま実行中のリクエストが無い。', true);
-
 				const action = getAction(definition.actionId);
 				if (!action) return textResult(`action \`${definition.actionId}\` は登録されていない。`, true);
-				if (action.permission === 'admin' && !run.actor.isAdmin) {
+				if (action.permission === 'admin' && !options.identity.actor.isAdmin) {
 					return textResult('この操作には管理者権限が要る。', true);
 				}
 
@@ -97,20 +94,24 @@ export function createAssistantTools(options: {
 
 				let outcome: AssistantActionOutcome;
 				try {
-					outcome = await options.execute(definition.actionId, input, run);
+					outcome = await options.execute(definition.actionId, input, options.identity);
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
 					return textResult(`処理に失敗した。\n\`${message}\``, true);
 				}
 
-				run.actions.push({ id: definition.actionId, ok: outcome.ok, pendingId: outcome.pendingId });
-				return textResult(outcome.text, !outcome.ok);
+				options.actions().push({ id: definition.actionId, ok: outcome.ok, pendingId: outcome.pendingId });
+				return textResult(outcome.text, !outcome.ok && outcome.pendingId === null);
 			},
 		}),
 	);
 }
 
-export function createAssistantExtension(options: { active: () => AssistantToolRun | null; execute: AssistantActionExecutor }) {
+export function createAssistantExtension(options: {
+	identity: AssistantToolIdentity;
+	actions: () => AssistantActionRecord[];
+	execute: AssistantActionExecutor;
+}) {
 	return {
 		name: 'guild-assistant',
 		sections: [

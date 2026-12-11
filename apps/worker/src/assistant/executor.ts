@@ -21,10 +21,12 @@ export function createActionExecutor(options: { env: Env; rest?: DiscordRest }):
 			actionId,
 			input,
 		);
+		const text = reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components);
+		const pendingId = pending?.id ?? null;
 		return {
-			text: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
-			ok: reply.kind === 'reply',
-			pendingId: pending?.id ?? null,
+			text: pendingId === null ? text : `承認待ちに積んだ。この操作はまだ実行していない。承認されるまで結果は出ない。\n\n${text}`,
+			ok: reply.kind === 'reply' && pendingId === null,
+			pendingId,
 		};
 	};
 }

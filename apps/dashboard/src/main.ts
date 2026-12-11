@@ -1,7 +1,7 @@
-import { guildApi, guildAssistantApi, guildsApi } from './api';
+import { guildApi, guildsApi } from './api';
 import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
 import type { GuildSettings, MemberDetail, MemberView, PendingAction, YearRecord } from '@worker/agent/types';
-import type { AssistantActionRecord } from '@worker/assistant/protocol';
+import { assistantActionStatus, type AssistantActionRecord } from '@worker/assistant/protocol';
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
 
@@ -367,7 +367,7 @@ function renderAssistantActions(actions: AssistantActionRecord[]): void {
 	}
 	for (const action of actions) {
 		const tr = document.createElement('tr');
-		for (const value of [action.id, action.ok ? '成功' : '失敗', action.pendingId ?? '-']) {
+		for (const value of [action.id, assistantActionStatus(action), action.pendingId ?? '-']) {
 			const td = document.createElement('td');
 			td.textContent = value;
 			tr.append(td);
@@ -395,7 +395,7 @@ async function sendAssistantMessage(): Promise<void> {
 	assistantBusy = true;
 	if (button) button.disabled = true;
 	try {
-		const response = await guildAssistantApi(guildId).assistant.$post({ json: { message } });
+		const response = await guildApi(guildId).assistant.$post({ json: { message } });
 		if (response.status === 401 || response.status === 403) {
 			showAuth();
 			return;

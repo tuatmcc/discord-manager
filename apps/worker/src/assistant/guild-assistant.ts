@@ -4,30 +4,28 @@ import { createRegistry, Harness } from '@earendil-works/pi-durable';
 import { PiHarness } from 'agents/harness/pi';
 import { Lifecycle } from 'agents/lifecycle';
 import { createAI } from 'agents/models/pi-ai';
-import type { Actor } from '../actions/types';
 import { truncate } from '../discord/components';
+import { parseAssistantName, type AssistantIdentity } from './client';
 import { createActionExecutor } from './executor';
-import type { AssistantAskResult, AssistantReply } from './protocol';
-import { createAssistantExtension, type AssistantToolRun } from './tools';
-
-const MAX_MESSAGE_LENGTH = 2000;
-
-export type AssistantRequest = {
-	guildId: string;
-	message: string;
-	actor: Actor;
-};
+import {
+	ASSISTANT_MAX_MESSAGE_LENGTH,
+	ASSISTANT_MAX_TURNS,
+	type AssistantActionRecord,
+	type AssistantAskResult,
+	type AssistantReply,
+} from './protocol';
+import { createAssistantExtension } from './tools';
 
 /**
  * 台帳の GuildAgent とは別の DO。Agents SDK の Lifecycle が alarm を使うので、
  * role_queue の alarm を持つ GuildAgent に同居させない。
  */
 export class GuildAssistant extends DurableObject<Env> {
-	private active: AssistantToolRun | null = null;
+	private running = false;
+	private actions: AssistantActionRecord[] = [];
+	private readonly identity: AssistantIdentity;
 
 	private readonly executeAction = createActionExecutor({ env: this.env });
-
-	private readonly activeToolRun = (): AssistantToolRun | null => this.active;
 
 	readonly ai = createAI({ binding: this.env.AI });
 	readonly registry = createRegistry();
@@ -38,31 +36,42 @@ export class GuildAssistant extends DurableObject<Env> {
 			models.setProvider(this.ai.provider);
 			return Harness.open(storage, instrument({ models, registry: this.registry }), context);
 		},
-		defaults: { model: this.ai(this.env.ASSISTANT_MODEL), thinkingLevel: 'low' },
+		defaults: { model: this.ai(this.env.ASSISTANT_MODEL), thinkingLevel: 'low', maxTurns: ASSISTANT_MAX_TURNS },
 	});
 
 	readonly lifecycle = Lifecycle.install(this).use(this.harness);
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
-		this.registry.install(createAssistantExtension({ active: this.activeToolRun, execute: this.executeAction }));
+		const identity = parseAssistantName(ctx.id.name);
+		if (identity === null) throw new Error(`invalid assistant durable object name: ${ctx.id.name}`);
+		this.identity = identity;
+		this.registry.install(
+			createAssistantExtension({
+				identity: this.identity,
+				actions: () => this.actions,
+				execute: this.executeAction,
+			}),
+		);
 	}
 
-	/** 1つの DO で同時に走らせるのは1リクエストだけ。actor の取り違えを防ぐ。 */
-	async ask(request: AssistantRequest): Promise<AssistantAskResult> {
-		if (request.message.length === 0 || request.message.length > MAX_MESSAGE_LENGTH) {
-			throw new Error(`message must be 1-${MAX_MESSAGE_LENGTH} characters`);
+	/** 同じ actor の DO で同時に走らせるのは1リクエストだけ。 */
+	async ask(message: string): Promise<AssistantAskResult> {
+		if (message.length === 0 || message.length > ASSISTANT_MAX_MESSAGE_LENGTH) {
+			throw new Error(`message must be 1-${ASSISTANT_MAX_MESSAGE_LENGTH} characters`);
 		}
-		if (this.active !== null) return { busy: true };
+		if (this.running) return { busy: true };
 
-		const run: AssistantToolRun = { guildId: request.guildId, actor: request.actor, actions: [] };
-		this.active = run;
+		const actions: AssistantActionRecord[] = [];
+		this.actions = actions;
+		this.running = true;
 		try {
-			const answer = await this.harness.prompt(request.message);
+			const answer = await this.harness.prompt(message);
 			const text = answer.status === 'done' ? (answer.text ?? '') : `応答を作れなかった（${answer.reason ?? answer.status}）。`;
-			return { reply: truncate(text), actions: run.actions } satisfies AssistantReply;
+			return { reply: truncate(text), actions } satisfies AssistantReply;
 		} finally {
-			this.active = null;
+			this.running = false;
+			this.actions = [];
 		}
 	}
 }

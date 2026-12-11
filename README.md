@@ -206,14 +206,15 @@ const res = await api.pending.$get(); // パスもレスポンスも型が付く
 ## アシスタント
 
 dashboard の「アシスタント」から自然言語で部員・年度の操作ができる。worker の `GuildAssistant`
-（`assistant:<guildId>`。台帳の `GuildAgent` とは別の DO）が Cloudflare Agents SDK の `PiHarness` +
+（`assistant:<guildId>:<actorId>`。台帳の `GuildAgent` とは別の DO）が Cloudflare Agents SDK の `PiHarness` +
 Pi Durable で動き、モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。
 
 - `POST /api/g/:guildId/assistant` body `{ message: string }`（2000字まで）
-  → `{ reply: string, actions: { id, ok, pendingId }[] }`。同じ DO で実行中なら 409。
+  → `{ reply: string, actions: { id, ok, pendingId }[] }`。同じ actor の DO で実行中なら 409。
 - ツールは操作層の registry から `llm: true` の action だけを生成する（`src/assistant/tools.ts`）。
   実行は dispatcher を通すので、権限・zod・承認フロー・監査はコマンドと同じ。
-- actor は HTTP のセッション（または Bearer）で、監査ログの `actorId` になる。実行は1ギルド1つまで。
+- actor は DO の名前（`assistant:<guildId>:<actorId>`）に含め、HTTP のセッション（または Bearer）から決める。
+  監査ログの `actorId` もこの actor になる。実行は1ギルド・1 actor につき1つまで。
 - 入り口は dashboard だけ（Discord からの自然言語操作はまだ無い）。
 
 ## まだ無いもの

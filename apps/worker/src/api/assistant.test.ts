@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import { ASSISTANT_MAX_MESSAGE_LENGTH, assistantApi } from './router';
-import type { AskAssistant, AssistantReply } from './protocol';
+import type { GuildAgentApi } from '../agent/api';
+import type { DiscordRest } from '../discord/rest';
+import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant, type AssistantReply } from '../assistant/protocol';
+import { api, type RunAction } from './router';
 
 const reply: AssistantReply = {
 	reply: '学部3年の在籍者は2人。',
@@ -9,17 +11,29 @@ const reply: AssistantReply = {
 };
 
 function testApp(askAssistant: AskAssistant) {
-	const app = new Hono<{ Variables: { askAssistant: AskAssistant } }>();
-	app.use('*', async (c, next) => {
+	const app = new Hono<{
+		Variables: {
+			ledger: GuildAgentApi;
+			rest: DiscordRest;
+			guildId: string;
+			runAction: RunAction;
+			askAssistant: AskAssistant;
+		};
+	}>();
+	app.use('/g/:guildId/*', async (c, next) => {
+		c.set('ledger', {} as GuildAgentApi);
+		c.set('rest', {} as DiscordRest);
+		c.set('guildId', '967510601578446941');
+		c.set('runAction', vi.fn<RunAction>() as RunAction);
 		c.set('askAssistant', askAssistant);
 		await next();
 	});
-	app.route('/', assistantApi);
+	app.route('/g/:guildId', api);
 	return app;
 }
 
 function post(app: ReturnType<typeof testApp>, body: unknown) {
-	return app.request('/assistant', {
+	return app.request('/g/967510601578446941/assistant', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body),

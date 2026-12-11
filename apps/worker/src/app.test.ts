@@ -1016,18 +1016,22 @@ describe('設定・ロール同期 API', () => {
 });
 
 describe('アシスタント API', () => {
-	function assistantEnv(ask: (input: { guildId: string; message: string; actor: { id: string } }) => Promise<unknown>) {
+	function assistantEnv(ask: (message: string) => Promise<unknown>) {
 		const call = vi.fn(ask);
+		const names: string[] = [];
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
 			GUILD_ASSISTANT: {
-				idFromName: (name: string) => name,
+				idFromName: (name: string) => {
+					names.push(name);
+					return name;
+				},
 				get: () => ({ ask: call }),
 			},
 		} as unknown as Env;
-		return { env, call };
+		return { env, call, names };
 	}
 
 	function postAssistant(env: Env, body: unknown, headers: Record<string, string> = {}) {
@@ -1050,13 +1054,14 @@ describe('アシスタント API', () => {
 		expect(call).not.toHaveBeenCalled();
 	});
 
-	it('セッションの actor として DO に渡し、reply を返す', async () => {
-		const { env, call } = assistantEnv(async () => ({ reply: 'OK', actions: [{ id: 'member.list', ok: true, pendingId: null }] }));
+	it('actor を含む DO 名で呼び、reply を返す', async () => {
+		const { env, call, names } = assistantEnv(async () => ({ reply: 'OK', actions: [{ id: 'member.list', ok: true, pendingId: null }] }));
 		const response = await postAssistant(env, { message: '一覧して' }, { authorization: 'Bearer secret' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ reply: 'OK', actions: [{ id: 'member.list', ok: true, pendingId: null }] });
-		expect(call).toHaveBeenCalledWith({ guildId: GUILD_ID, message: '一覧して', actor: { id: 'token', name: 'token', isAdmin: true } });
+		expect(names).toEqual([`assistant:${GUILD_ID}:token`]);
+		expect(call).toHaveBeenCalledWith('一覧して');
 	});
 
 	it('実行中なら 409 busy', async () => {

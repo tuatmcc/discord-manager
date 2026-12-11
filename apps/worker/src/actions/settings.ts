@@ -5,6 +5,7 @@ import { logError } from '../errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
+import { knownGradeInput } from './grade-input';
 
 /**
  * 学年 -> ロールの対応づけ。
@@ -32,7 +33,7 @@ export const gradeRoleSet = defineAction({
 	description: '学年にロールを対応づける',
 	permission: 'admin',
 	input: z.object({
-		grade: z.coerce.number().int().refine(isKnownGrade, '学年は 1〜6 か 10 から選ぶ'),
+		grade: knownGradeInput,
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
 	}),
 	async run(ctx, input) {
@@ -215,7 +216,7 @@ export const memberGrade = defineAction({
 	permission: 'admin',
 	input: z.object({
 		user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す'),
-		grade: z.coerce.number().int().min(1).max(10).optional(),
+		grade: knownGradeInput.optional(),
 	}),
 	async run(ctx, input) {
 		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。

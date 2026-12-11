@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { actionErrorStatus, api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
-import { assistantApi } from './assistant/router';
 import { getGuildAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
 import { getGuildAgent, isGuildId } from './agent/client';
@@ -113,13 +112,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 			input,
 		),
 	);
-	await next();
-});
-
-app.use('/api/g/:guildId/assistant', async (c, next) => {
-	const guildId = c.get('guildId');
-	const actor = c.get('actor');
-	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId).ask({ guildId, message, actor }));
+	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId, actor.id).ask(message));
 	await next();
 });
 
@@ -159,7 +152,6 @@ for (const verb of ['approve', 'deny'] as const) {
 	});
 }
 
-app.route('/api/g/:guildId', assistantApi);
 app.route('/api/g/:guildId', api);
 app.route('/api', apiGuilds);
 

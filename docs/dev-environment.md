@@ -57,6 +57,7 @@ gh actions-lock --verify
 
 ## 補足
 
+- アシスタントの `AI` binding は Workers AI のローカル実行が無いため、`cf dev` でも `cf login` 済みのアカウントが要る。
 - `cf dev` は `.dev.vars` を読む。確認時は使い捨ての Ed25519 鍵を生成して `DISCORD_PUBLIC_KEY` に入れ、同じ鍵で署名した PING を投げている。
 - `gh` は nixpkgs のものが devShell に入るが、ログインシェル（`bash -l`）ではホームの `~/.local/bin` が PATH の先に来るためそちらが使われる。どちらでも `gh auth` の設定は共有される。
 - この環境では `~/.local/share/gh/extensions` が home-manager の symlink（nix store、読み取り専用）なので

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { APIGuildMember } from 'discord-api-types/v10';
 import { defineAction } from './registry';
 import { logError } from '../errors';
-import { container, separator, text, truncate } from '../discord/components';
+import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
 import type { MemberView } from '../agent/types';
 import { describeRoleDrift, diffGradeRoles } from '../agent/role-sync';
@@ -101,7 +101,6 @@ function memberReply(body: string): Reply {
 
 export const memberWhoami = defineAction({
 	id: 'member.whoami',
-	llm: true,
 	description: '自分の登録情報を表示する',
 	permission: 'member',
 	input: z.object({}),
@@ -126,7 +125,7 @@ export const memberWhoami = defineAction({
 export const memberList = defineAction({
 	id: 'member.list',
 	llm: true,
-	description: '部員一覧を表示する',
+	description: '部員一覧を表示する（表示上限を超えたら grade / status で絞り込む）',
 	permission: 'admin',
 	input: z.object({
 		grade: z.coerce.number().int().min(1).max(10).optional(),
@@ -139,7 +138,11 @@ export const memberList = defineAction({
 		// 個人情報は出さない。名前は Discord の表示名だけ。
 		const body = members.map(describeMember).join('\n');
 		const header = `**部員 ${members.length} 件**（grade=${input.grade ?? 'all'}, status=${input.status ?? 'all'}）`;
-		return memberReply([header, body].join('\n'));
+		const fullText = [header, body].join('\n');
+		if (fullText.length <= MAX_TEXT_LENGTH) return memberReply(fullText);
+
+		const notice = '（表示上限により一部を省略した。grade / status で絞り込んでくれ。）';
+		return memberReply([truncate(fullText, MAX_TEXT_LENGTH - notice.length - 1), notice].join('\n'));
 	},
 });
 

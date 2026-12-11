@@ -94,15 +94,15 @@ dashboard の部員詳細からも申請できる（`POST /api/g/:guildId/member
 ## アシスタント（dashboard）
 
 dashboard の「アシスタント」から自然言語で部員・年度の操作ができる。worker の `GuildAssistant`
-（`assistant:<guildId>`、台帳の `GuildAgent` とは別の DO）が Agents SDK の `PiHarness` + Pi Durable で動き、
+（`assistant:<guildId>:<actorId>`、台帳の `GuildAgent` とは別の DO）が Agents SDK の `PiHarness` + Pi Durable で動き、
 モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。入り口は dashboard だけ。
 
 - `POST /api/g/:guildId/assistant` body `{ message }`（2000字まで）→ `{ reply, actions }`。
-  同じ DO で実行中なら 409。actor はセッション（または Bearer）で、監査の `actorId` になる。
-- ツールは `llm: true` の action だけ。公開は member.whoami/list/grade/leave/roles.check/roles.set/roles.clear/pending/reset
-  と year.snapshot/rollover。member.apply・promotion._・member.promotion._・`*.execute`・`*.start` は出さない。
+  同じ actor の DO で実行中なら 409。actor は DO の名前から決まり、監査の `actorId` になる。
+- ツールは `llm: true` の action だけ。公開は member.list/grade/leave/roles.check/roles.set/roles.clear/pending/reset
+  と year.snapshot/rollover。member.apply・member.whoami・promotion._・member.promotion._・`*.execute`・`*.start` は出さない。
 - 実行は dispatcher を通すので、管理者権限・zod・承認待ち・監査行はコマンドと同じ。ツールの結果は
-  Discord と同じマスク済みのテキストだけ。
+  Discord と同じマスク済みのテキストだけ。承認待ちの操作は成功ではなく「まだ実行していない」と返す。
 
 ## オーナーの作業が要るもの
 
