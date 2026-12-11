@@ -32,14 +32,12 @@ function parseGrade(value: string): number | null {
 	return isKnownGrade(grade) ? grade : null;
 }
 
-/** 解除は台帳に残った使わない学年も消せるようにする（設定は 1〜6 と 10 だけ）。 */
 function parseRemovableGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
 	return Number.isInteger(grade) && grade >= 1 && grade <= 99 ? grade : null;
 }
 
-/** 保存後の設定で、その roleId を他に使っている学年。 */
 function conflictGradeOf(settings: GuildSettings, grade: number, roleId: string): number | null {
 	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
 		const otherGrade = Number(key);
@@ -90,7 +88,6 @@ export const api = new Hono<{
 			const { ok, message } = await c.get('runAction')('member.roles.set', { grade, roleId });
 			if (!ok) return c.json({ error: message }, 500);
 
-			// action が保存しなかった（＝別の学年が同じロールを使っている）なら衝突として返す。
 			const settings = await c.get('ledger').getSettings();
 			if (conflictGradeOf(settings, grade, roleId) !== null) return c.json({ error: message }, 409);
 			return c.json({ settings });

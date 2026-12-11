@@ -48,13 +48,9 @@ function mockRunAction(message = 'ok', pendingId: string | null = null) {
 
 function gradeRoleApp(
 	options: {
-		/** action 実行前の台帳（既存の重複を仕込む）。 */
 		initial?: Record<number, string>;
-		/** action が返すメッセージ。 */
 		message?: string;
-		/** action が保存するか（既定は保存する）。 */
 		write?: boolean;
-		/** getSettings が返す保存後の設定（並行保存の再現用）。 */
 		post?: Record<number, string>;
 	} = {},
 ) {

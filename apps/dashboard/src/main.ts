@@ -21,7 +21,6 @@ let members: MemberView[] = [];
 let settings: GuildSettings | null = null;
 /** ギルドのロール候補。取れなければ null（30秒ごとには取り直さない）。 */
 let roles: AssignableRole[] | null = null;
-/** 学年ごとの行。ロールが来たときに1回だけ組み立て、以後は選択肢と値を合わせる。 */
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let lastGradeRolesSignature: string | null = null;
 let lastGradeRowGrades = '';
@@ -202,7 +201,6 @@ function gradeRolesSignature(): string {
 		.join(',');
 }
 
-/** 対応表に出す学年。台帳の 1〜6・10 に、残っている未知の学年（7〜9 など）を足す。 */
 function gradeRowGrades(): number[] {
 	const grades = new Set(MAPPABLE_GRADES);
 	for (const [key, roleId] of Object.entries(settings?.gradeRoleIds ?? {})) {
@@ -212,7 +210,6 @@ function gradeRowGrades(): number[] {
 	return [...grades].sort((a, b) => a - b);
 }
 
-/** 学年とロールの対応表の行を組み立てる。選択肢は設定が変わるたびに作り直す。 */
 function buildGradeRows(grades: number[]): void {
 	const body = el<HTMLTableSectionElement>('#grade-roles tbody');
 	if (!body || roles === null) return;
@@ -274,7 +271,6 @@ function rebuildGradeOptions(): void {
 	}
 }
 
-/** 台帳の設定に合わせて行を更新する。ただし操作中の select の値は上書きしない。 */
 function syncGradeRows(options: { rebuildOptions?: boolean } = {}): void {
 	if (settings === null) return;
 	const signature = gradeRolesSignature();

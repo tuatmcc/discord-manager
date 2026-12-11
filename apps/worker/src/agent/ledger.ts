@@ -233,12 +233,7 @@ export function clearSetting(db: SqlDatabase, key: string): void {
 
 export type GradeRoleSetResult = { settings: GuildSettings; conflictGrade: number | null };
 
-/**
- * 学年 -> ロールの対応を書く。`readSettings` が拾うキー名に合わせる。
- *
- * 同じロールを別の学年に割り当てることはできない。衝突したら書かずに相手の学年を返す。
- * 同じ学年の再設定は衝突にしない。
- */
+/** 学年 -> ロールの対応を書く。`readSettings` が拾うキー名に合わせる。 */
 export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now: number = Date.now()): GradeRoleSetResult {
 	const settings = readSettings(db);
 	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {

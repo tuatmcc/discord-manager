@@ -17,7 +17,6 @@ function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
 }
 
-/** 台帳に残った使わない学年（7〜9 など）でも落ちない表示。 */
 function gradeName(grade: number): string {
 	return isKnownGrade(grade) ? gradeLabel(grade) : `学年${grade}`;
 }
