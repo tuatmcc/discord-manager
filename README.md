@@ -1,19 +1,7 @@
 # discord-manager
 
-部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。
-CLI は `cf`（Cloudflare CLI）。プロジェクト設定は `apps/worker/cloudflare.config.ts`。
-
-pnpm workspace で2つに分かれている。
-
-- `apps/worker` — Discord bot 本体（Hono + Durable Objects）。`/api` もここが出す
-- `apps/dashboard` — 管理画面（Vite + TS）。worker の API 型を `hono/client` で共有する
-
-dashboard は Pages ではなく **worker の静的アセットとして同梱**する。`apps/dashboard/dist` を
-`apps/worker/wrangler.config.ts` の `assetsDirectory` で指し、`cloudflare.config.ts` の
-`worker.assets`（`runWorkerFirst: true` / `notFoundHandling: 'single-page-application'`）で
-配る。dev も本番も worker の1オリジンだけ（`http://127.0.0.1:8787`）で済む。
-
-設計と落とし穴は [docs/design.md](docs/design.md)。
+部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。CLI は `cf`。
+設計判断と落とし穴は [docs/design.md](docs/design.md)。
 
 ## セットアップ
 
@@ -24,10 +12,7 @@ cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # 鍵とトークンを
 
 pnpm dev              # dashboard をビルドしてから cf dev（http://127.0.0.1:8787）
                       # → 画面も /api も同じオリジン。dashboard は vite build --watch で再生成される
-pnpm dev:dashboard    # HMR したいとき（vite dev, :5173。/api は worker へプロキシ）
 ```
-
-dashboard は worker と同じ origin の `/api` を叩く。開発中は `vite dev` の proxy が worker へ流す。
 
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
@@ -43,8 +28,7 @@ dashboard は worker と同じ origin の `/api` を叩く。開発中は `vite 
 DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm register:commands
 ```
 
-コマンドの定義は [apps/worker/commands.json](apps/worker/commands.json)。action id はコマンド名 + サブコマンド名
-（`/member whoami` → `member.whoami`）で対応する。この対応は `src/commands.test.ts` が検証する。
+コマンドの定義は [apps/worker/commands.json](apps/worker/commands.json)。
 
 ### secrets
 
@@ -62,32 +46,9 @@ cf workers secrets update DASHBOARD_TOKEN --worker discord-manager --type secret
 `https://<worker>/auth/callback` を登録する。`SESSION_SECRET` はセッション Cookie の HMAC 鍵、
 `DASHBOARD_TOKEN` はスクリプト用の共有トークン。
 
-## スクリプト
-
-| command                  | 内容                                                          |
-| ------------------------ | ------------------------------------------------------------- |
-| `pnpm dev`               | `cf dev`（ローカル起動。`.dev.vars` を読む）                  |
-| `pnpm build`             | `cf build`（Build Output を `.cloudflare/output/v1/` に書く） |
-| `pnpm deploy`            | `cf deploy`                                                   |
-| `pnpm deploy:dry-run`    | ビルドと検証だけしてアップロードしない                        |
-| `pnpm types`             | `cf workers types`（`Env` と runtime 型を生成）               |
-| `pnpm test`              | vitest                                                        |
-| `pnpm typecheck`         | `tsc`（src と cloudflare.config.ts / scripts を別設定で）     |
-| `pnpm fmt` / `pnpm lint` | oxfmt / oxlint                                                |
-| `pnpm register:commands` | スラッシュコマンド登録                                        |
-
-補足:
-
-- lint / fmt は npm の devDependency で固定している（`.oxlintrc.json` / `.oxfmtrc.json`）。
-  devShell にも nixpkgs の `oxlint` / `oxfmt` を入れてあるが、`pnpm install` 済みなら
-  `node_modules/.bin` 側が優先される（バージョン差で整形結果が変わらないように）。
-- `wrangler` は **cf のビルド（バンドラ）としてだけ** devDependency に残している。CLI としては使わない。
-- `Env` 型は `cloudflare.config.ts` の `env` から推論される（`cf workers types`）。手書きの型定義は無い。
-  そのため `pnpm typecheck` の前に型生成が要る（`postinstall` で自動、CI も install 直後に生成される）。
-
 ## CI / デプロイ
 
-- `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と fmt / lint / typecheck / test / build
+- `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と format check / lint / typecheck / test / build
 - デプロイは CI では行わない。手元で `cf auth login` 済ませてから `pnpm deploy` を実行する
 - 認証は `cf auth login` の OAuth セッションだけを使う。`CLOUDFLARE_API_TOKEN` などの API トークンは使わない（CI に Cloudflare の資格情報は置いていない）
 
@@ -106,30 +67,25 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 `actions.lock` を一緒にコミットする。CI の `lockfile` ジョブが `--verify` で
 「lock と workflow のズレ」と「upstream でタグが動いていないか」を確認する。
 
-## データモデル
-
-台帳は Durable Object の SQLite にある。`members`（表示名・状態・学年）と個人情報（`member_profile_fields`、縦持ち）を分け、
-年次スナップショットを `member_year_records`、承認待ちと監査ログを `pending_actions` / `audit_log` に持つ。
-定義は `apps/worker/src/agent/schema.ts`。
-
-学年は台帳の `grade` が正で、入学年度は持たない。値は 1〜4=学部、5〜6=修士、10=OB・OG
-（博士後期は OB/OG に寄せる）。昇級は4月に DM で本人に確認する。詳細は [docs/design.md](docs/design.md)。
-
 ## コマンドと入部フロー
 
-`/member apply|whoami|list|roles`（`roles` は管理者のみ）。`/member apply` は入部申請の Web フォーム
-（`/apply`）の URL を返し、回答はブラウザで行う（Discord OAuth で本人を特定し、ギルド参加者だけが送信できる）。
-送信は承認待ちに積まれ、承認されると台帳に反映する。`/member reset user`（管理者のみ）で登録を消してやり直せる。
-学年ロールの対応づけと全員の再同期、年度スナップショットと4月の進級確認は dashboard から行う。
+`/member apply|whoami` は本人が使え、`/member list|pending|roles check|reset user` は管理者のみ。
+`/member apply` は入部申請の Web フォーム（`/apply`）の URL を返し、回答はブラウザで行う
+（Discord OAuth で本人を特定し、ギルド参加者だけが送信できる）。送信は承認待ちに積まれ、
+承認されると台帳に反映する。`/member reset user` で登録を消してやり直せる。
+学年ロールの対応づけと全員の再同期、年度スナップショットと進級確認は dashboard から行う。
 
 ## API と dashboard
 
-`/api` は worker の `apps/worker/src/api/router.ts` が唯一の定義元。ルートを足すと
-dashboard 側の `hc<ApiType>` が自動で追従する（`apps/dashboard/src/api.ts` が
-`@worker/api/router` から型だけを import している）。
+`/api` の型は `apps/worker/src/api/router.ts` が集約する。ルートを足すと dashboard 側の
+型付きクライアント（`hc<ApiType>` など）が自動で追従する（`apps/dashboard/src/api.ts` が
+`@worker/api/router` から型だけを import している）。入部フォームの `/api/apply` は
+`apps/worker/src/api/apply.ts` にあり、router が型を再 export する。
 
-`/api` の認証は Discord OAuth のセッション Cookie（管理者のみ）か、スクリプト用の
-`DASHBOARD_TOKEN` の Bearer 一致。どちらも無ければ 401 を返す。
+`/api` の認証は Discord OAuth のセッション Cookie か、スクリプト用の `DASHBOARD_TOKEN` の
+Bearer 一致。どちらも無ければ 401。ギルド向け API は、セッションなら管理権限を確認したギルドだけを
+扱う。`/api/apply` だけは未ログインでも状態を返し、送信時にセッション・ギルド参加・CSRF を
+自分で検証する。
 
 ## アシスタント
 

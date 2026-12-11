@@ -14,7 +14,6 @@ export function assistantName(guildId: string, actorId: string): string {
 	return `${ASSISTANT_PREFIX}${guildId}:${actorId}`;
 }
 
-/** assistant:<guildId>:<actorId> 以外は null。 */
 export function parseAssistantName(name: string | undefined): AssistantIdentity | null {
 	if (name === undefined || !name.startsWith(ASSISTANT_PREFIX)) return null;
 	const rest = name.slice(ASSISTANT_PREFIX.length);

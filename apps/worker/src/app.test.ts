@@ -510,7 +510,6 @@ describe('app', () => {
 			DISCORD_BOT_TOKEN: 'bot',
 			DISCORD_GUILD_ID: '1',
 		} as unknown as Env;
-		/** state Cookie は nonce と戻り先の JSON。callback の state は Cookie の nonce と一致する必要がある。 */
 		const nonceA = 'a'.repeat(32);
 		const nonceB = 'b'.repeat(32);
 		const stateCookie = (nonce: string, next = '/') =>

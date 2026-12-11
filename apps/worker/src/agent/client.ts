@@ -8,12 +8,10 @@ export function guildAgentName(guildId: string): string {
 	return `${GUILD_AGENT_PREFIX}${guildId}`;
 }
 
-/** Discord のスノーフレーク（17-20桁のギルド ID）か。 */
 export function isGuildId(value: string): boolean {
 	return GUILD_ID_PATTERN.test(value);
 }
 
-/** guild:<17-20桁> 以外は null。 */
 export function parseGuildAgentName(name: string | undefined): string | null {
 	if (name === undefined || !name.startsWith(GUILD_AGENT_PREFIX)) return null;
 	const guildId = name.slice(GUILD_AGENT_PREFIX.length);

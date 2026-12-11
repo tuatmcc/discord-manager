@@ -82,7 +82,6 @@ export const api = new Hono<GuildApiEnv>()
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
 	.get('/roles', async (c) => {
-		// 学年に割り当てるロールの候補。1リクエストでギルドの全ロールが返る（ページング不要）。
 		try {
 			const roles = await c.get('rest').getGuildRoles(c.get('guildId'));
 			return c.json({ roles: assignableRoles(roles, c.get('guildId')) });

@@ -170,7 +170,6 @@ export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[
 		.map(toJobView);
 }
 
-/** キューが空なら null。 */
 export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
 	const row = db
 		.exec<{ not_before: number }>(`SELECT not_before FROM role_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
@@ -178,10 +177,6 @@ export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number 
 	if (!row) return null;
 	return Math.max(0, row.not_before - now);
 }
-
-/**
- * 1リクエストで人数分の `getMember` を叩くと subrequest と実行時間に当たる。
- */
 
 export type RoleResyncJob = {
 	discordId: string;
@@ -262,7 +257,6 @@ export function resyncCounts(db: SqlDatabase): { queued: number; done: number; f
 	return counts;
 }
 
-/** 積まれていなければ null。 */
 export function nextResyncDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
 	const row = db
 		.exec<{ not_before: number }>(`SELECT not_before FROM role_resync_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
