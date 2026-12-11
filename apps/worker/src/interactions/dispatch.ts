@@ -240,7 +240,7 @@ export async function dispatchActionForApi(
 	try {
 		const { reply, pending } = await runActionWithAudit(args, actionId, input);
 		return {
-			ok: reply.kind !== 'error',
+			ok: reply.kind === 'reply',
 			message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
 			pendingId: pending?.id ?? null,
 			code: reply.kind === 'error' ? reply.code : null,

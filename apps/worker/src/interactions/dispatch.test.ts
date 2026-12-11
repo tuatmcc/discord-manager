@@ -798,12 +798,14 @@ describe('action の成否を監査に残す', () => {
 		]);
 	});
 
-	it('modal を返す成功は ok:true を残す', async () => {
+	it('modal を返す action は API では ok:false、監査は ok:true を残す', async () => {
 		const { ledger, audits } = ledgerWithAudits();
 		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'test.auditModal', {});
 
-		expect(result.ok).toBe(true);
+		expect(result.ok).toBe(false);
 		expect(result.code).toBeNull();
+		expect(result.pendingId).toBeNull();
+		expect(result.message).toContain('モーダル');
 		expect(audits).toEqual([{ actorId: admin.id, action: 'test.auditModal', target: undefined, detail: { input: {}, ok: true } }]);
 	});
 
