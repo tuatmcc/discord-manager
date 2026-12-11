@@ -10,3 +10,4 @@ import './year';
 
 export { getAction, listActions } from './registry';
 export type { ActionContext, ActionResult, Actor, Reply } from './types';
+export type { ActionErrorCode } from './error';

@@ -3,6 +3,9 @@ import type { GuildAgentApi } from '../agent/api';
 import type { PendingField } from '../agent/types';
 import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
+import type { ActionErrorCode } from './error';
+
+export type { ActionErrorCode } from './error';
 
 export type Actor = {
 	id: string;
@@ -32,6 +35,7 @@ export type ActionContext = {
  */
 export type Reply =
 	| { kind: 'reply'; components: APIMessageTopLevelComponent[] }
+	| { kind: 'error'; code: ActionErrorCode; components: APIMessageTopLevelComponent[] }
 	| { kind: 'modal'; modal: APIModalInteractionResponseCallbackData };
 
 /**

@@ -35,6 +35,11 @@ function errorComponents(error: unknown): Component[] {
 	return [container([text(`処理に失敗した。\n\`${describeError(error)}\``)])];
 }
 
+export function componentsFor(reply: Reply): Component[] {
+	if (reply.kind === 'modal') return [container([text('モーダルはこの経路では開けない。')])];
+	return reply.components;
+}
+
 async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
 	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
@@ -58,7 +63,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 
 		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, ledger, rest });
 		// modal は defer 後に返せないので、ここに来たら素のテキストに落とす。
-		components = reply.kind === 'reply' ? reply.components : [container([text('モーダルはこの経路では開けない。')])];
+		components = componentsFor(reply);
 		stage('action-ok', { actionId });
 	} catch (error) {
 		logError('interaction failed', error, { interactionId: interaction.id, actionId });
@@ -129,7 +134,7 @@ async function answerWithModal(
 		// モーダルの代わりに説明を返す（例: すでに登録済み）。
 		return {
 			type: InteractionResponseType.ChannelMessageWithSource,
-			data: v2Message(reply.components, { ephemeral: interaction.guild_id !== undefined }),
+			data: v2Message(componentsFor(reply), { ephemeral: interaction.guild_id !== undefined }),
 		};
 	} catch (error) {
 		console.error('modal answer failed', { interactionId: interaction.id, error: String(error) });
