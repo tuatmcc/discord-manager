@@ -213,7 +213,10 @@ export class GuildAgent extends DurableObject<Env> {
 		for (const member of queries.listMembers(db)) {
 			if (enqueueResyncJob(db, member.discordId)) enqueued += 1;
 		}
-		if (enqueued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		// 積み直せなくても、alarm が失われて止まっているキューをここで起こし直す。
+		if (enqueued > 0 || nextDueDelay(db) !== null || nextResyncDueDelay(db) !== null) {
+			await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		}
 		return { enqueued };
 	}
 

@@ -276,6 +276,13 @@ export type RoleQueueTickResult = {
 	nextDelayMs: number | null;
 };
 
+/** Discord がロール変更を拒否したときに、管理者が直すべき設定。 */
+const PERMISSION_HINT = 'Bot のロールを対象のロールより上に置き、「ロールの管理」権限を付けてから再同期してくれ。';
+
+function failureDetail(status: number | undefined, message: string): string {
+	return status === 403 ? `${message}（${PERMISSION_HINT}）` : message;
+}
+
 /**
  * 429 は `DiscordRest` 側が retry_after を見て待つ。
  */
@@ -303,12 +310,13 @@ export async function runRoleQueueOnce(params: {
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		const status = (error as { status?: number }).status;
-		if (status === 404) {
-			markFailed(params.db, job.id, message, now);
+		const detail = failureDetail(status, message);
+		if (status === 403 || status === 404) {
+			markFailed(params.db, job.id, detail, now);
 		} else {
-			markRetry(params.db, job.id, message, now);
+			markRetry(params.db, job.id, detail, now);
 		}
-		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: false, error: message });
+		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: false, error: detail });
 	}
 
 	const delay = nextDueDelay(params.db, now);
