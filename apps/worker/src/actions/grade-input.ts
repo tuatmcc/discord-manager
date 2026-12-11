@@ -1,0 +1,6 @@
+import { z } from 'zod';
+import { GRADE_OPTIONS } from '../agent/grade';
+
+const KNOWN_GRADE_VALUES = GRADE_OPTIONS.map((option) => Number(option.value));
+
+export const knownGradeInput = z.preprocess((value) => (typeof value === 'string' ? Number(value) : value), z.literal(KNOWN_GRADE_VALUES));

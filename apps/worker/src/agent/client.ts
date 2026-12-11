@@ -23,6 +23,7 @@ export function parseGuildAgentName(name: string | undefined): string | null {
 
 /** ギルド ID から台帳の stub を引く。1ギルド1インスタンス。 */
 export function getGuildAgent(env: Env, guildId: string): GuildAgentApi {
-	const stub: DurableObjectStub<GuildAgent> = env.GUILD_AGENT.get(env.GUILD_AGENT.idFromName(guildAgentName(guildId)));
+	const namespace = env.GUILD_AGENT as unknown as DurableObjectNamespace<GuildAgent>;
+	const stub: DurableObjectStub<GuildAgent> = namespace.get(namespace.idFromName(guildAgentName(guildId)));
 	return stub as unknown as GuildAgentApi;
 }

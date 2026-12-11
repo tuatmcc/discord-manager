@@ -60,6 +60,8 @@ export type ActionDefinition<S extends z.ZodTypeAny> = {
 	id: string;
 	description: string;
 	permission: 'member' | 'admin';
+	/** LLM のツールとして公開するか。既定では公開しない。 */
+	llm?: true;
 	/**
 	 * `modal` のときは defer せず、最初の応答としてモーダルを返す。
 	 * この action は I/O を持たない（3秒以内に応答する必要がある）。

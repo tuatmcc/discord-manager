@@ -91,6 +91,19 @@ dashboard の部員詳細からも申請できる（`POST /api/g/:guildId/member
 - 個人情報（本名・学籍番号など）はマスクした値だけを dashboard の部員詳細に返す（生の値は API から返さない）。
   `GET /api/summary` は消費者が消えたので削除した
 
+## アシスタント（dashboard）
+
+dashboard の「アシスタント」から自然言語で部員・年度の操作ができる。worker の `GuildAssistant`
+（`assistant:<guildId>:<actorId>`、台帳の `GuildAgent` とは別の DO）が Agents SDK の `PiHarness` + Pi Durable で動き、
+モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。入り口は dashboard だけ。
+
+- `POST /api/g/:guildId/assistant` body `{ message }`（2000字まで）→ `{ reply, actions }`。
+  同じ actor の DO で実行中なら 409。actor は DO の名前から決まり、監査の `actorId` になる。
+- ツールは `llm: true` の action だけ。公開は member.list/grade/leave/roles.check/roles.set/roles.clear/pending/reset
+  と year.snapshot/rollover。member.apply・member.whoami・promotion._・member.promotion._・`*.execute`・`*.start` は出さない。
+- 実行は dispatcher を通すので、管理者権限・zod・承認待ち・監査行はコマンドと同じ。ツールの結果は
+  Discord と同じマスク済みのテキストだけ。承認待ちの操作は成功ではなく「まだ実行していない」と返す。
+
 ## オーナーの作業が要るもの
 
 1. `DISCORD_CLIENT_SECRET`（Developer Portal → OAuth2）。未設定の間 `/auth/login` は 503

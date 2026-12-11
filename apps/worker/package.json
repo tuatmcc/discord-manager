@@ -16,6 +16,11 @@
 		"register:commands": "node scripts/register-commands.ts"
 	},
 	"dependencies": {
+		"@earendil-works/chord": "~1.8.0",
+		"@earendil-works/pi-ai": "~1.8.0",
+		"@earendil-works/pi-durable": "~1.8.0",
+		"@earendil-works/pi-schema": "~1.8.0",
+		"agents": "^0.35.1",
 		"hono": "^4.10.6",
 		"zod": "^4.1.12"
 	},

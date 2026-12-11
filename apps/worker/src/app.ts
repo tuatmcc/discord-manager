@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { actionErrorStatus, api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
+import { getGuildAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
 import { getGuildAgent, isGuildId } from './agent/client';
 import { interactions } from './routes/interactions';
@@ -11,6 +12,7 @@ import { DiscordRest } from './discord/rest';
 import { resolvePendingForApi, dispatchActionForApi } from './interactions/dispatch';
 import { logError } from './errors';
 import type { RunAction } from './api/router';
+import type { AskAssistant } from './assistant/protocol';
 import type { GuildAgentApi } from './agent/api';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
@@ -25,6 +27,7 @@ export const app = new Hono<{
 		rest: DiscordRest;
 		guildId: string;
 		runAction: RunAction;
+		askAssistant: AskAssistant;
 	};
 }>();
 
@@ -109,6 +112,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 			input,
 		),
 	);
+	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId, actor.id).ask(message));
 	await next();
 });
 

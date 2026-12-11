@@ -2,7 +2,9 @@ packages:
   - apps/*
 
 allowBuilds:
+  core-js-pure: false
   esbuild: true
+  protobufjs: false
   workerd: true
 
 minimumReleaseAgeExclude:

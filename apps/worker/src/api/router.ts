@@ -8,6 +8,7 @@ import { assignableRoles } from '../discord/roles';
 import { logError } from '../errors';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
+import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/protocol';
 
 /**
  * ダッシュボード向けの JSON API。
@@ -60,7 +61,7 @@ function parseFiscalYear(value: string): number | null {
 }
 
 export const api = new Hono<{
-	Variables: { ledger: GuildAgentApi; rest: DiscordRest; guildId: string; runAction: RunAction };
+	Variables: { ledger: GuildAgentApi; rest: DiscordRest; guildId: string; runAction: RunAction; askAssistant: AskAssistant };
 }>()
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
@@ -110,6 +111,23 @@ export const api = new Hono<{
 		const pending = await c.get('ledger').listPending('open');
 		return c.json({ pending });
 	})
+	.post(
+		'/assistant',
+		validator('json', (value, c) => {
+			const message = typeof value === 'object' && value !== null ? (value as { message?: unknown }).message : undefined;
+			if (typeof message !== 'string') return c.json({ error: 'message must be a string' }, 400);
+			if (message.trim().length === 0) return c.json({ error: 'message must not be empty' }, 400);
+			if (message.length > ASSISTANT_MAX_MESSAGE_LENGTH) {
+				return c.json({ error: `message must be at most ${ASSISTANT_MAX_MESSAGE_LENGTH} characters` }, 400);
+			}
+			return { message };
+		}),
+		async (c) => {
+			const result = await c.get('askAssistant')(c.req.valid('json').message);
+			if ('busy' in result) return c.json({ error: 'busy' }, 409);
+			return c.json(result);
+		},
+	)
 	.get('/role-queue', async (c) => {
 		const ledger = c.get('ledger');
 		const [queue, failed, recent] = await Promise.all([

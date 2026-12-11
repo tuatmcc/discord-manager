@@ -5,6 +5,7 @@ import { logError } from '../errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
+import { knownGradeInput } from './grade-input';
 
 /**
  * 学年 -> ロールの対応づけ。
@@ -28,10 +29,11 @@ function gradeName(grade: number): string {
 
 export const gradeRoleSet = defineAction({
 	id: 'member.roles.set',
+	llm: true,
 	description: '学年にロールを対応づける',
 	permission: 'admin',
 	input: z.object({
-		grade: z.coerce.number().int().refine(isKnownGrade, '学年は 1〜6 か 10 から選ぶ'),
+		grade: knownGradeInput,
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
 	}),
 	async run(ctx, input) {
@@ -65,6 +67,7 @@ export const gradeRoleSet = defineAction({
 
 export const gradeRoleClear = defineAction({
 	id: 'member.roles.clear',
+	llm: true,
 	description: '学年とロールの対応を消す',
 	permission: 'admin',
 	input: z.object({
@@ -84,6 +87,7 @@ export const gradeRoleClear = defineAction({
 
 export const memberLeave = defineAction({
 	id: 'member.leave',
+	llm: true,
 	description: '退部として台帳に記録する',
 	permission: 'admin',
 	input: z.object({ user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す') }),
@@ -118,6 +122,7 @@ const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID 
  */
 export const memberReset = defineAction({
 	id: 'member.reset',
+	llm: true,
 	description: '登録を消して入部フローをやり直せるようにする',
 	permission: 'admin',
 	input: z.object({ user: snowflakeId }),
@@ -206,11 +211,12 @@ export const memberResetExecute = defineAction({
 
 export const memberGrade = defineAction({
 	id: 'member.grade',
+	llm: true,
 	description: '学年を設定する（省略で学年不明に戻す）',
 	permission: 'admin',
 	input: z.object({
 		user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す'),
-		grade: z.coerce.number().int().min(1).max(10).optional(),
+		grade: knownGradeInput.optional(),
 	}),
 	async run(ctx, input) {
 		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。

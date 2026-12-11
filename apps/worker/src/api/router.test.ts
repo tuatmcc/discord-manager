@@ -4,6 +4,7 @@ import type { GuildAgentApi } from '../agent/api';
 import type { MemberView } from '../agent/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
+import type { AskAssistant } from '../assistant/protocol';
 import { api, type RunAction } from './router';
 
 const GUILD_ID = '967510601578446941';
@@ -26,7 +27,13 @@ const member: MemberView = {
 
 function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
 	const app = new Hono<{
-		Variables: { ledger: GuildAgentApi; rest: DiscordRest; guildId: string; runAction: RunAction };
+		Variables: {
+			ledger: GuildAgentApi;
+			rest: DiscordRest;
+			guildId: string;
+			runAction: RunAction;
+			askAssistant: AskAssistant;
+		};
 	}>();
 	app.use('/g/:guildId/*', async (c, next) => {
 		c.set('ledger', {
@@ -37,6 +44,7 @@ function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
 		c.set('rest', {} as DiscordRest);
 		c.set('guildId', GUILD_ID);
 		c.set('runAction', runAction);
+		c.set('askAssistant', async () => ({ reply: '', actions: [] }));
 		await next();
 	});
 	app.route('/g/:guildId', api);
