@@ -6,7 +6,7 @@
 	"scripts": {
 		"dev": "pnpm --filter @discord-manager/dashboard build && pnpm -r --parallel dev",
 		"dev:worker": "pnpm --filter @discord-manager/worker dev",
-		"dev:dashboard": "pnpm --filter @discord-manager/dashboard dev",
+		"dev:dashboard": "pnpm --filter @discord-manager/dashboard dev:standalone",
 		"build": "pnpm --filter @discord-manager/dashboard build && pnpm --filter @discord-manager/worker build",
 		"deploy": "pnpm --filter @discord-manager/dashboard build && pnpm --filter @discord-manager/worker deploy",
 		"deploy:dry-run": "pnpm --filter @discord-manager/dashboard build && pnpm --filter @discord-manager/worker deploy:dry-run",
