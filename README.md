@@ -14,8 +14,6 @@ pnpm dev              # dashboard をビルドしてから cf dev（http://127.0
                       # → 画面も /api も同じオリジン。dashboard は vite build --watch で再生成される
 ```
 
-`pnpm dev` では worker が dashboard を配るので、画面も `/api` も同じオリジンになる。
-
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
 開発環境の注意点は [docs/dev-environment.md](docs/dev-environment.md) にある。
@@ -30,8 +28,7 @@ pnpm dev              # dashboard をビルドしてから cf dev（http://127.0
 DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm register:commands
 ```
 
-コマンドの定義は [apps/worker/commands.json](apps/worker/commands.json)。action id はコマンド名 + サブコマンド名
-（`/member whoami` → `member.whoami`）で対応する。この対応は `src/commands.test.ts` が検証する。
+コマンドの定義は [apps/worker/commands.json](apps/worker/commands.json)。
 
 ### secrets
 
