@@ -53,7 +53,8 @@ export default defineConfig({
 			}),
 			AI: bindings.ai(),
 			// 自然言語操作のモデル。Workers AI のモデル ID を差し替えられるようにしておく。
-			ASSISTANT_MODEL: bindings.text('@cf/deepseek-ai/deepseek-v4.1-flash-1017'),
+			// 既定は Free プランでも使えるモデル。Paid 専用のモデルを既定にしない。
+			ASSISTANT_MODEL: bindings.text('@cf/zai-org/glm-4.7-flash'),
 			ASSETS: bindings.assets(),
 		},
 	},
