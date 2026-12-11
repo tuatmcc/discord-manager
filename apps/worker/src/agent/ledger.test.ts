@@ -222,6 +222,25 @@ describe('setGradeRole', () => {
 	});
 });
 
+describe('clearGradeRole', () => {
+	it('正規化されていないキー（grade.role.02）も同じ学年として消す', () => {
+		writeSetting(db, 'grade.role.02', 'r2');
+		writeSetting(db, 'grade.role.3', 'r3');
+
+		clearGradeRole(db, 2);
+
+		expect(readSettings(db).gradeRoleIds).toEqual({ 3: 'r3' });
+	});
+
+	it('台帳に残った使わない学年（7）も消せる', () => {
+		writeSetting(db, 'grade.role.7', 'r7');
+
+		clearGradeRole(db, 7);
+
+		expect(readSettings(db)).toEqual(defaultSettings());
+	});
+});
+
 describe('年度ごとの履歴', () => {
 	const record = (overrides: Partial<Parameters<typeof upsertYearRecord>[1]> = {}) => ({
 		discordId: 'u1',

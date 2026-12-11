@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildAgentApi } from '../agent/api';
+import type { GuildSettings } from '../agent/types';
 import type { RoleJobView } from '../agent/role-queue';
 import { isKnownGrade } from '../agent/grade';
 import { maskProfile } from '../agent/privacy';
@@ -29,6 +30,22 @@ function parseGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
 	return isKnownGrade(grade) ? grade : null;
+}
+
+/** 解除は台帳に残った使わない学年も消せるようにする（設定は 1〜6 と 10 だけ）。 */
+function parseRemovableGrade(value: string): number | null {
+	if (!/^\d+$/.test(value)) return null;
+	const grade = Number(value);
+	return Number.isInteger(grade) && grade >= 1 && grade <= 99 ? grade : null;
+}
+
+/** 保存後の設定で、その roleId を他に使っている学年。 */
+function conflictGradeOf(settings: GuildSettings, grade: number, roleId: string): number | null {
+	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
+		const otherGrade = Number(key);
+		if (otherGrade !== grade && value === roleId) return otherGrade;
+	}
+	return null;
 }
 
 function parseFiscalYear(value: string): number | null {
@@ -75,13 +92,13 @@ export const api = new Hono<{
 
 			// action が保存しなかった（＝別の学年が同じロールを使っている）なら衝突として返す。
 			const settings = await c.get('ledger').getSettings();
-			if (settings.gradeRoleIds[grade] !== roleId) return c.json({ error: message }, 409);
+			if (conflictGradeOf(settings, grade, roleId) !== null) return c.json({ error: message }, 409);
 			return c.json({ settings });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
-		const grade = parseGrade(c.req.param('grade'));
-		if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
+		const grade = parseRemovableGrade(c.req.param('grade'));
+		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
 		const { ok, message } = await c.get('runAction')('member.roles.clear', { grade });
 		if (!ok) return c.json({ error: message }, 500);

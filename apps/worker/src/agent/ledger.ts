@@ -251,7 +251,12 @@ export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now
 }
 
 export function clearGradeRole(db: SqlDatabase, grade: number): void {
-	clearSetting(db, `${SETTINGS_KEYS.gradeRolePrefix}${grade}`);
+	const rows = db.exec<{ key: string }>('SELECT key FROM guild_settings').toArray();
+	for (const { key } of rows) {
+		if (!key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) continue;
+		if (Number(key.slice(SETTINGS_KEYS.gradeRolePrefix.length)) !== grade) continue;
+		clearSetting(db, key);
+	}
 }
 
 // --- 年度ごとの履歴 ---

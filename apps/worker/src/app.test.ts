@@ -676,7 +676,7 @@ describe('設定・ロール同期 API', () => {
 	});
 
 	it('学年とロール ID が不正なら 400', async () => {
-		const invalidGrades = ['0', '11', '2.5', 'abc', '1e1', '0x1'];
+		const invalidGrades = ['0', '7', '9', '11', '2.5', 'abc', '1e1', '0x1'];
 		for (const grade of invalidGrades) {
 			const response = await tokenRequest(`/api/settings/grade-roles/${grade}`, {
 				method: 'PUT',
@@ -702,8 +702,10 @@ describe('設定・ロール同期 API', () => {
 		});
 		expect(missingBody.status).toBe(400);
 
-		const invalidDelete = await tokenRequest('/api/settings/grade-roles/11', { method: 'DELETE' });
-		expect(invalidDelete.status).toBe(400);
+		for (const grade of ['0', '100', 'abc']) {
+			const invalidDelete = await tokenRequest(`/api/settings/grade-roles/${grade}`, { method: 'DELETE' });
+			expect(invalidDelete.status, grade).toBe(400);
+		}
 	});
 
 	it('PUT /api/settings/grade-roles/:grade は action 経由で設定し、監査ログを残す', async () => {

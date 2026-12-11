@@ -17,6 +17,11 @@ function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
 }
 
+/** 台帳に残った使わない学年（7〜9 など）でも落ちない表示。 */
+function gradeName(grade: number): string {
+	return isKnownGrade(grade) ? gradeLabel(grade) : `学年${grade}`;
+}
+
 export const gradeRoleSet = defineAction({
 	id: 'member.roles.set',
 	description: '学年にロールを対応づける',
@@ -28,7 +33,7 @@ export const gradeRoleSet = defineAction({
 	async run(ctx, input) {
 		const { conflictGrade } = await ctx.ledger.setGradeRole(input.grade, input.roleId);
 		if (conflictGrade !== null) {
-			return reply(`${gradeLabel(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
+			return reply(`${gradeName(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
 		}
 		return reply(`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定した。`);
 	},
@@ -39,11 +44,11 @@ export const gradeRoleClear = defineAction({
 	description: '学年とロールの対応を消す',
 	permission: 'admin',
 	input: z.object({
-		grade: z.coerce.number().int().refine(isKnownGrade, '学年は 1〜6 か 10 から選ぶ'),
+		grade: z.coerce.number().int().min(1).max(99),
 	}),
 	async run(ctx, input) {
 		await ctx.ledger.clearGradeRole(input.grade);
-		return reply(`**${gradeLabel(input.grade)}** の対応を消した。`);
+		return reply(`**${gradeName(input.grade)}** の対応を消した。`);
 	},
 });
 

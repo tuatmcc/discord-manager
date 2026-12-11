@@ -5,7 +5,7 @@ import { migrate, type SqlDatabase } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import { gradeRoleSet } from './settings';
+import { gradeRoleClear, gradeRoleSet } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
 const ROLE_A = '123456789012345678';
@@ -25,11 +25,15 @@ function replyText(result: ActionResult): string {
 
 function context(): ActionContext {
 	const setGradeRole = async (grade: number, roleId: string) => ledger.setGradeRole(db, grade, roleId);
+	const clearGradeRole = async (grade: number) => {
+		ledger.clearGradeRole(db, grade);
+		return ledger.readSettings(db);
+	};
 	return {
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		ledger: { setGradeRole } as unknown as GuildAgentApi,
+		ledger: { setGradeRole, clearGradeRole } as unknown as GuildAgentApi,
 		rest: {} as DiscordRest,
 		approval: null,
 	};
@@ -53,5 +57,26 @@ describe('member.roles.set', () => {
 
 		expect(replyText(reply)).toContain('学部3年');
 		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
+	});
+
+	it('台帳に残った使わない学年が相手でも、落ちずに学年7として返す', async () => {
+		ledger.writeSetting(db, 'grade.role.7', ROLE_A);
+
+		const reply = await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
+
+		expect(replyText(reply)).toContain('学年7');
+		expect(replyText(reply)).toContain('先にそちらを外してくれ');
+		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
+	});
+});
+
+describe('member.roles.clear', () => {
+	it('台帳に残った使わない学年の対応も消せる', async () => {
+		ledger.writeSetting(db, 'grade.role.7', ROLE_A);
+
+		const reply = await gradeRoleClear.run(context(), { grade: 7 });
+
+		expect(replyText(reply)).toContain('学年7');
+		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
 	});
 });
