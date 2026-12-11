@@ -90,6 +90,28 @@ describe('ロールキュー', () => {
 		expect(queueCounts(db)).toEqual({ queued: 0, done: 0, failed: 1 });
 	});
 
+	it('403 は積み直さず、権限とロール位置の確認を促して失敗にする', async () => {
+		const db = setup();
+		enqueueRoleOp(db, { discordId: 'u1', roleId: 'r3', op: 'add' });
+		const result = await runRoleQueueOnce({
+			db,
+			guildId: 'g',
+			rest: {
+				async addMemberRole() {
+					throw Object.assign(new Error('discord api 403 Missing Permissions'), { status: 403 });
+				},
+				async removeMemberRole() {},
+			},
+		});
+
+		expect(result.processed[0]?.ok).toBe(false);
+		expect(result.processed[0]?.error).toContain('ロールの管理');
+		expect(queueCounts(db)).toEqual({ queued: 0, done: 0, failed: 1 });
+		const row = db.exec<{ last_error: string }>('SELECT last_error FROM role_jobs').toArray()[0];
+		expect(row?.last_error).toContain('403');
+		expect(row?.last_error).toContain('ロールの管理');
+	});
+
 	it('一時的な失敗はバックオフして再試行し、上限で失敗にする', async () => {
 		const db = setup();
 		enqueueRoleOp(db, { discordId: 'u1', roleId: 'r3', op: 'add' }, 0);
