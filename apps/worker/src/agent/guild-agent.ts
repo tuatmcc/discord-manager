@@ -43,7 +43,6 @@ import type {
 import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** キューの最初の一歩までの待ち（interaction の応答を待たせないための小休止）。 */
 const ROLE_START_DELAY_MS = 500;
 
 type PendingViewRow = {
@@ -82,7 +81,6 @@ function toPending(row: PendingRow): PendingAction {
 	return { ...toPendingView(row), input: JSON.parse(row.input_json) as Record<string, unknown> };
 }
 
-/** 承認待ちの表示用項目。壊れていたら空にして summary にフォールバックする。 */
 function parsePendingFields(json: string | null): PendingField[] {
 	if (!json) return [];
 	try {
@@ -96,17 +94,10 @@ function parsePendingFields(json: string | null): PendingField[] {
 				typeof (field as PendingField).value === 'string',
 		);
 	} catch (error) {
-		// 壊れた fields_json を「項目なし」で隠さない。表示できないなら失敗として返す。
 		throw new Error(`pending の表示項目が壊れている: ${error instanceof Error ? error.message : String(error)}`);
 	}
 }
 
-/**
- * ギルド単位の台帳。
- *
- * ここは決定論的な処理だけを置く。LLM を挟む処理（自然言語の解釈など）はこのオブジェクトに入れない。
- * 1ギルド = 1オブジェクトなので、ロール付与のような直列化したい書き込みはここを通す。
- */
 export class GuildAgent extends DurableObject<Env> {
 	private readonly guildId: string;
 	private readonly db: SqlDatabase;
@@ -125,12 +116,9 @@ export class GuildAgent extends DurableObject<Env> {
 		};
 		void ctx.blockConcurrencyWhile(async () => {
 			migrate(this.db);
-			// デプロイで isolate が落ちても、未処理のロールジョブ・再同期は拾い直す。
 			if (nextDueDelay(this.db) !== null || nextResyncDueDelay(this.db) !== null) await this.scheduleAlarm(1_000);
 		});
 	}
-
-	// --- 台帳 ---
 
 	listMembers(filter: { status?: string; grade?: number } = {}): Member[] {
 		return ledger.listMembers(this.db, filter);
@@ -163,8 +151,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.setMemberGrade(this.db, discordId, grade);
 	}
 
-	// --- 設定 ---
-
 	getSettings(): GuildSettings {
 		return ledger.readSettings(this.db);
 	}
@@ -185,20 +171,13 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.readSettings(db);
 	}
 
-	// --- ロール付与キュー ---
-
 	private async scheduleAlarm(delayMs: number): Promise<void> {
 		const at = Date.now() + Math.max(0, delayMs);
 		const current = await this.ctx.storage.getAlarm();
-		// すでに近い時刻の alarm があれば、それを後ろにずらさない。
 		if (current !== null && current <= at) return;
 		await this.ctx.storage.setAlarm(at);
 	}
 
-	/**
-	 * 台帳の学年と実際のロールを突き合わせ、差分をキューに積む。
-	 * 実送信は alarm が 1件ずつ行う（ギルド単位で直列・レート制限つき）。
-	 */
 	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {
 		const member = this.getMember(discordId);
 		if (!member) return { queued: 0 };
@@ -210,12 +189,10 @@ export class GuildAgent extends DurableObject<Env> {
 			const discordMember = await rest.getMember(this.guildId, discordId);
 			actualRoleIds = discordMember.roles;
 		} catch (error) {
-			// まだギルドに居ない / 退出済みならロールの話はできない。
 			if ((error as { status?: number }).status === 404) return { queued: 0 };
 			throw error;
 		}
 
-		// 在籍（active）だけが学年ロールを持つ。承認待ちの間は付与しない。
 		const expectedGrade = member.status === 'active' ? member.grade : null;
 		const drift = diffGradeRoles({ grade: expectedGrade, settings, actualRoleIds });
 		const queued = queueRoleDiff(this.db, { discordId, missing: drift.missing, unexpected: drift.unexpected });
@@ -223,10 +200,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return { queued };
 	}
 
-	/**
-	 * 全員のロール再同期をキューに積む（対応表の変更を既存部員へ遡及させる入口）。
-	 * 実際の突き合わせは alarm が1人ずつ行うので、ここでは積むだけ。
-	 */
 	async enqueueRoleResync(): Promise<{ enqueued: number }> {
 		const db = this.db;
 		let enqueued = 0;
@@ -246,8 +219,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return listRoleJobs(this.db, { states: input.states, limit: input.limit ?? 20 });
 	}
 
-	// --- 登録のリセット ---
-
 	resetStats(discordId: string) {
 		return ledger.resetStats(this.db, discordId);
 	}
@@ -262,10 +233,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return { queued };
 	}
 
-	/**
-	 * 再同期を1人分進める。1人ごとに間隔を空け、Discord のレート制限に当てない。
-	 * 突き合わせで積まれたロール操作は、次の alarm が1件ずつ適用する。
-	 */
 	private async runRoleResyncTick(): Promise<number | null> {
 		const now = Date.now();
 		const job = claimDueResync(this.db, now);
@@ -284,7 +251,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return Math.min(Math.max(delay, ROLE_QUEUE_SPACING_MS), ROLE_QUEUE_MAX_DELAY_MS);
 	}
 
-	/** ロールキューを1件進める。次のジョブがあれば alarm を引き直す。 */
 	async alarm(): Promise<void> {
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
 		const result = await runRoleQueueOnce({
@@ -296,7 +262,6 @@ export class GuildAgent extends DurableObject<Env> {
 			console.log('role queue', job.op, { discordId: job.discordId, roleId: job.roleId, ok: job.ok, error: job.error });
 		}
 
-		// 失敗したら握りつぶさず投げる（alarm は Cloudflare が再試行し、ログにも残る）。
 		const nextResync = await this.runRoleResyncTick();
 		const nextPromotion = await this.promotionTick();
 
@@ -304,14 +269,11 @@ export class GuildAgent extends DurableObject<Env> {
 		if (delays.length > 0) await this.ctx.storage.setAlarm(Date.now() + Math.min(...delays));
 	}
 
-	// --- 進級確認（4月の DM） ---
-
 	private async ensureAlarm(at: number): Promise<void> {
 		const current = await this.ctx.storage.getAlarm();
 		if (current === null || at < current) await this.ctx.storage.setAlarm(at);
 	}
 
-	/** キャンペーンを作り、対象者（学部1〜修士2の在籍者）を並べる。既にあれば作らない。 */
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
@@ -330,7 +292,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.getOpenPromotionCampaign(this.db);
 	}
 
-	/** その他の回答を承認したときに、学年と年度履歴を反映する。 */
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Member | null {
 		const db = this.db;
 		const member = ledger.setMemberGrade(db, discordId, grade);
@@ -354,7 +315,6 @@ export class GuildAgent extends DurableObject<Env> {
 		ledger.markPromotionDm(this.db, fiscalYear, discordId, state, error);
 	}
 
-	/** 回答（進級・据え置き・卒業）を受け付けて学年を更新する。 */
 	answerPromotion(
 		fiscalYear: number,
 		discordId: string,
@@ -393,8 +353,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return { ok: true, gradeFrom, gradeTo: outcome.grade, note: outcome.note };
 	}
 
-	/** その他の回答を受け付ける（学年の決定は管理者の承認待ち）。 */
-	/** 「違う」で選ばれた学年をそのまま反映する（留年・計算どおりの進級だけ）。 */
 	correctPromotion(
 		fiscalYear: number,
 		discordId: string,
@@ -420,7 +378,6 @@ export class GuildAgent extends DurableObject<Env> {
 		}
 
 		const gradeFrom = member.grade;
-		// OB/OG を選んだら卒業扱い（年度レコードの理由も卒業にする）。
 		const note = grade === OB_OG_GRADE ? '卒業' : '本人の申告';
 		ledger.setMemberGrade(db, discordId, grade);
 		ledger.upsertYearRecord(db, {
@@ -444,8 +401,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	/**
-	 * リマインドと締め切り。次の確認までのミリ秒を返す（無ければ null）。
-	 * 期限を過ぎた未回答は据え置きとして閉じる。
+	 * 次の確認までのミリ秒を返す（無ければ null）。
 	 */
 	async promotionTick(): Promise<number | null> {
 		const db = this.db;
@@ -483,8 +439,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return next;
 	}
 
-	// --- 年度ごとの履歴 ---
-
 	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {
 		const db = this.db;
 		const settings = ledger.readSettings(db);
@@ -510,8 +464,6 @@ export class GuildAgent extends DurableObject<Env> {
 	listYearRecords(fiscalYear: number): YearRecord[] {
 		return ledger.listYearRecords(this.db, fiscalYear);
 	}
-
-	// --- 承認待ち ---
 
 	createPending(input: {
 		actionId: string;
@@ -545,7 +497,7 @@ export class GuildAgent extends DurableObject<Env> {
 		return row ? toPending(row) : null;
 	}
 
-	/** その人の入部申請の承認待ち（状態を問わず新しい順）。 */
+	/** 状態を問わず、新しい順。 */
 	listApplyPending(discordId: string): PendingActionView[] {
 		return this.ctx.storage.sql
 			.exec<PendingViewRow>(
@@ -559,10 +511,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	/**
-	 * 入部申請の承認待ちを作る。
-	 *
 	 * 「開いている申請がある」「すでに部員」を同じターンで判定してから作る（DO は直列なので競合しない）。
-	 * Web フォームの二重送信はここで止まる。
 	 */
 	createApplyPending(input: {
 		user: string;
@@ -607,8 +556,6 @@ export class GuildAgent extends DurableObject<Env> {
 			.toArray();
 		return updated.length === 1;
 	}
-
-	// --- 監査ログ ---
 
 	recordAudit(entry: AuditEntry): void {
 		this.ctx.storage.sql.exec(

@@ -84,7 +84,6 @@ describe('member.reset.execute', () => {
 		const result = await memberResetExecute.run(ctx, { user: TARGET });
 
 		expect(resetMember).toHaveBeenCalledWith(TARGET);
-		// r9 は学年ロールではないので触らない
 		expect(queueRoleRemovals).toHaveBeenCalledWith(TARGET, ['r3']);
 		expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'member.reset', target: TARGET }));
 

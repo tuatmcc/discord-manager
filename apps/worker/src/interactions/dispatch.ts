@@ -3,10 +3,6 @@ import type { Reply } from '../actions/types';
 import { container, text, truncate } from '../discord/components';
 import type { ResolvedInteraction } from './resolve';
 
-/**
- * ダッシュボードに移した操作。コマンドの再登録より先に deploy されても案内できるようにする。
- * 結果を返さない（設定やキューを変えるだけの）操作はコマンドに置かない方針。
- */
 const DASHBOARD_ONLY_ACTIONS = new Map([
 	['member.roles.set', '学年ロールの対応づけはダッシュボードの「学年ロール」で変える。'],
 	['member.roles.clear', '学年ロールの対応づけはダッシュボードの「学年ロール」で変える。'],

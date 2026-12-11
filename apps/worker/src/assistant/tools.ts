@@ -33,14 +33,12 @@ export type AssistantToolDefinition = {
 	parameters: Record<string, unknown>;
 };
 
-/** `action.input` の JSON Schema。zod が唯一の検証の源なので、ここでは形だけ写す。 */
 export function actionParameters(input: z.ZodTypeAny): Record<string, unknown> {
 	const schema = z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
 	delete schema.$schema;
 	return schema;
 }
 
-/** LLM に公開する action は `llm: true` を付けたものだけ。名前は一意でなければならない。 */
 export function assistantToolDefinitions(): AssistantToolDefinition[] {
 	const definitions = listActions()
 		.filter((action) => action.llm)

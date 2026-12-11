@@ -30,12 +30,6 @@ export const yearSnapshot = defineAction({
 	},
 });
 
-/**
- * 4月の進級確認を始める。
- *
- * 入学年度は持たないので、学年は本人の回答で上げる（運用ではなく仕組み）。
- * DM を送る前に、対象者と期限を承認待ちで見せてから実行する。
- */
 export const yearRollover = defineAction({
 	id: 'year.rollover',
 	llm: true,

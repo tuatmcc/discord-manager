@@ -26,7 +26,6 @@ describe('diffGradeRoles', () => {
 	it('学年不明は同期と言い切らない', () => {
 		const drift = diffGradeRoles({ grade: null, settings, actualRoleIds: ['r3'] });
 		expect(drift).toMatchObject({ expectedRoleId: null, evaluable: false, blocker: 'unknown-grade', inSync: false });
-		// 学年は分からないが、学年ロールが付いている事実は拾う
 		expect(drift.unexpected).toEqual(['r3']);
 	});
 

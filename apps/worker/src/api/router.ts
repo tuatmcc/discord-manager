@@ -12,15 +12,6 @@ import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/pr
 
 export type { ApplyApiType } from './apply';
 
-/**
- * ダッシュボード向けの JSON API。
- *
- * 台帳と Discord REST は `ledger` / `rest` 変数で受け取る（app.ts のミドルウェアが入れる）。
- * こうしておくとこのファイルが Cloudflare 固有の型に依存せず、dashboard 側が `hc<ApiType>` で
- * 型だけを import できる。
- *
- * 個人情報はここでは返さない（`/members/:id` はマスク済みの値だけ）。
- */
 const ROLE_ID_PATTERN = /^\d{17,20}$/;
 const DISCORD_ID_PATTERN = /^\d{17,20}$/;
 
@@ -96,14 +87,12 @@ export const api = new Hono<GuildApiEnv>()
 			const roles = await c.get('rest').getGuildRoles(c.get('guildId'));
 			return c.json({ roles: assignableRoles(roles, c.get('guildId')) });
 		} catch (error) {
-			// 候補が取れないだけで画面全体を壊さない。dashboard はこのセクションだけエラーにする。
 			logError('api: failed to fetch guild roles', error, { guildId: c.get('guildId') });
 			return c.json({ error: 'failed to fetch guild roles' }, 502);
 		}
 	})
 	.put(
 		'/settings/grade-roles/:grade',
-		// 入力の検証は validator で行う。型が `ApiType` に載るので dashboard 側も body を書ける。
 		validator('json', (value, c) => {
 			const roleId = typeof value === 'object' && value !== null ? (value as { roleId?: unknown }).roleId : undefined;
 			if (typeof roleId !== 'string' || !ROLE_ID_PATTERN.test(roleId)) {
@@ -237,7 +226,6 @@ export const api = new Hono<GuildApiEnv>()
 		return c.json({ message, pendingId });
 	})
 	.post('/sync-roles', async (c) => {
-		// 人数分の getMember をこのリクエストで叩かない。積んで alarm に流す。
 		const ledger = c.get('ledger');
 		const { enqueued } = await ledger.enqueueRoleResync();
 		return c.json({ enqueued, status: await ledger.roleQueueStatus() });
@@ -247,7 +235,6 @@ export const api = new Hono<GuildApiEnv>()
 		if (!detail) return c.json({ error: 'not found' }, 404);
 		return c.json({
 			member: detail.member,
-			// 値はマスクする。項目名と有無だけ返す。
 			profile: maskProfile(detail.profile),
 			history: detail.history,
 		});

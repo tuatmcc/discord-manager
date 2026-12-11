@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 /**
- * commands.json をギルドスコープで登録する。
- *
- *   DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm register:commands
- *
  * ギルドスコープにすると即時反映される（グローバルは反映に時間がかかる）。
  */
 import { readFile } from 'node:fs/promises';

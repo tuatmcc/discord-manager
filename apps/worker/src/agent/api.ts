@@ -25,12 +25,6 @@ export type ResetCounts = {
 	queuedRoles: number;
 };
 
-/**
- * 台帳（Durable Object）の呼び出し面。
- *
- * 操作層はこの型だけに依存する。RPC の型づけを GuildAgent クラスから直接引くと
- * DurableObjectStub の都合に引きずられるので、境界をここで切っておく。
- */
 export type GuildAgentApi = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
 	getMember(discordId: string): Promise<Member | null>;
@@ -41,30 +35,20 @@ export type GuildAgentApi = {
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;
-	/** 学年 -> ロールの対応を設定する。別の学年が同じロールを使っていれば書かずに conflictGrade を返す。 */
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
-	/** 学年 -> ロールの対応を消す。 */
 	clearGradeRole(grade: number): Promise<GuildSettings>;
 
-	/** 台帳と実際のロールを突き合わせ、差分をロールキューに積む。積んだ件数を返す。 */
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
-	/** 全員のロール再同期をキューに積む（突き合わせは alarm が1人ずつ行う）。 */
 	enqueueRoleResync(): Promise<{ enqueued: number }>;
-	/** キューの状態（管理者向けの可視化用）。`resyncing` / `resyncFailed` は再同期キューの人数。 */
+	/** `resyncing` / `resyncFailed` は再同期キューの人数。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number; resyncing: number; resyncFailed: number }>;
-	/** キューのジョブ（管理者向け。新しい順）。 */
+	/** 新しい順。 */
 	listRoleJobs(input?: { states?: RoleQueueState[]; limit?: number }): Promise<RoleJobView[]>;
 
-	/** モーダル送信の使い捨てトークンを受け付ける。2回目以降は false。 */
-
-	/** 登録のリセットで消えるものの件数（実行前の確認用）。 */
 	resetStats(discordId: string): Promise<ResetCounts>;
-	/** 台帳から登録を丸ごと消す（入部フローのやり直し用）。 */
 	resetMember(discordId: string): Promise<ResetCounts>;
-	/** 指定したロールを外すジョブを積む（リセット時の学年ロール外し）。 */
 	queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }>;
 
-	/** 4月の進級確認（DM）。 */
 	getPromotionCampaign(fiscalYear: number): Promise<PromotionCampaign | null>;
 	getOpenPromotionCampaign(): Promise<PromotionCampaign | null>;
 	startPromotionCampaign(
@@ -105,7 +89,7 @@ export type GuildAgentApi = {
 	}): Promise<PendingAction>;
 	getPending(id: string): Promise<PendingAction | null>;
 	listPending(state?: string): Promise<PendingActionView[]>;
-	/** その人の入部申請の承認待ち（新しい順、状態を問わず）。 */
+	/** 状態を問わず、新しい順。 */
 	listApplyPending(discordId: string): Promise<PendingActionView[]>;
 	/** 入部申請の承認待ちを原子的に作る（開いている申請や既存部員があれば作らない）。 */
 	createApplyPending(input: {

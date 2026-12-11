@@ -6,14 +6,6 @@ import { actionRow, container, separator, text, textButton } from '../discord/co
 import { encodeComponentId } from '../discord/component-id';
 import type { Reply } from './types';
 
-/**
- * 入部申請の導線。
- *
- * フォームは dashboard の Web フォーム（Discord OAuth で本人を特定）に移した。
- * Discord 側は、その URL を ephemeral で返すだけ。
- * 送信内容は承認待ちに積まれ、承認されると `member.register.execute` が台帳に反映する。
- */
-
 /** Web フォームのパス。dashboard の `/apply` が受ける。 */
 export const APPLY_PATH = '/apply';
 

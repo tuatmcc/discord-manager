@@ -44,7 +44,6 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const ledger = getGuildAgent(env, guildId);
-	// どこで止まったかを本番ログで追えるようにする
 	const stage = (name: string, extra: Record<string, unknown> = {}) =>
 		console.log('stage', name, { interactionId: interaction.id, ...extra });
 
@@ -54,7 +53,6 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 	let actionId = 'unknown';
 	try {
 		let resolved = resolveInteraction(interaction);
-		// モーダル送信は `data.components` に値が入っているので、action の入力に開いて足す。
 		if (resolved.kind === 'action' && interaction.type === InteractionType.ModalSubmit) {
 			resolved = { ...resolved, input: { ...modalValues(interaction), ...resolved.input } };
 		}
@@ -69,20 +67,16 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 		components = errorComponents(error);
 	}
 
-	// defer 応答は ephemeral で返しているので、edit 側にも ephemeral を付ける（DM は除く）。
 	const ephemeral = interaction.guild_id !== undefined;
 	try {
 		stage('edit-start', { components: components.length });
 		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral }));
 		stage('edit-ok');
 	} catch (error) {
-		// ここで失敗したら Discord 側に返せる手段がもう無い（defer 済みで応答は編集しかない）。
-		// 別の形で送り直さず、ログに残して終わる。
 		logError('interaction edit failed (no response possible)', error, { interactionId: interaction.id, actionId });
 	}
 }
 
-/** DM でも答えてよい interaction（4月の進級確認）か。 */
 function isPromotionInteraction(interaction: SupportedInteraction): boolean {
 	try {
 		const resolved = resolveInteraction(interaction);
@@ -92,7 +86,6 @@ function isPromotionInteraction(interaction: SupportedInteraction): boolean {
 	}
 }
 
-/** コマンド / ボタンの action がモーダル応答を宣言していたら、その actionId を返す。 */
 function peekModalAction(interaction: SupportedInteraction): string | null {
 	// モーダル送信の応答でもう1枚のモーダルは開けない（Discord の制約）ので、コマンドとボタンだけ。
 	if (interaction.type !== InteractionType.ApplicationCommand && interaction.type !== InteractionType.MessageComponent) return null;
@@ -126,7 +119,6 @@ async function answerWithModal(
 		if (reply.kind === 'modal') {
 			return { type: InteractionResponseType.Modal, data: reply.modal };
 		}
-		// モーダルの代わりに説明を返す（例: すでに登録済み）。
 		return {
 			type: InteractionResponseType.ChannelMessageWithSource,
 			data: v2Message(componentsFor(reply), { ephemeral: interaction.guild_id !== undefined }),
@@ -162,7 +154,6 @@ interactions.post('/', async (c) => {
 		return c.text('invalid JSON', 400);
 	}
 
-	// PING は interaction の形を通す前で返す（署名検証だけで十分）。
 	if (isPing(payload)) {
 		return c.json(PONG);
 	}
@@ -172,7 +163,6 @@ interactions.post('/', async (c) => {
 		return c.text('invalid interaction payload', 400);
 	}
 
-	// DM ではギルドの台帳もロールも扱えない。ただし進級確認は DM で答えるので通す。
 	if (!interaction.guild_id && !isPromotionInteraction(interaction)) {
 		return c.json({
 			type: InteractionResponseType.ChannelMessageWithSource,

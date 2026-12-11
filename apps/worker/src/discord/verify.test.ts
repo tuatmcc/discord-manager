@@ -22,11 +22,9 @@ describe('verifyDiscordSignature', () => {
 
 	it('生のバイト列で検証する（整形し直すと落ちる）', async () => {
 		const { publicKeyHex, timestamp, sign } = await keyMaterial();
-		// Discord が送ってくる形を想定した、キー順も空白も素直じゃないボディ
 		const rawBody = '{ "type": 1,\n  "id": "1" }';
 		await expect(verifyDiscordSignature(rawBody, { signature: await sign(rawBody), timestamp }, publicKeyHex)).resolves.toBe(true);
 
-		// parse して stringify し直したものは別のバイト列なので通らない
 		const reserialized = JSON.stringify(JSON.parse(rawBody));
 		await expect(verifyDiscordSignature(reserialized, { signature: await sign(rawBody), timestamp }, publicKeyHex)).resolves.toBe(false);
 	});

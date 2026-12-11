@@ -45,14 +45,8 @@ app.route('/discord/interactions', interactions);
 app.route('/auth', auth);
 
 /**
- * /api は dashboard 用。
- *
- * 認証は2通り:
- * - Discord OAuth のセッション Cookie（人が使う）
- * - 共有トークン Bearer（スクリプト・CI 用。DASHBOARD_TOKEN が未設定なら不可）
- *
- * どちらも無ければ 401。素通しはしない。ギルドを指定する API は `/api/g/:guildId` の下にあり、
- * そのギルドを管理できるかを別のミドルウェアで見る。
+ * 認証は Discord OAuth のセッション Cookie か、共有トークン Bearer（`DASHBOARD_TOKEN` が未設定なら不可）。
+ * どちらも無ければ 401。ギルドを指定する API は `/api/g/:guildId` の下にある。
  */
 app.use('/api/*', async (c, next) => {
 	const secret = (c.env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET;
@@ -70,7 +64,6 @@ app.use('/api/*', async (c, next) => {
 	c.set('origin', new URL(c.req.url).origin);
 	c.set('rest', new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }));
 	if (isApply) {
-		// 入部フォームはギルドを選ばない経路なので、従来どおり既定のギルドの台帳を使う。
 		c.set('sessionSecret', secret);
 		c.set('guildId', c.env.DISCORD_GUILD_ID);
 		c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
@@ -79,9 +72,7 @@ app.use('/api/*', async (c, next) => {
 });
 
 /**
- * ギルドを指定する API。URL の guildId がそのまま台帳のキーになる。
- *
- * 共有トークンはどのギルドにも届く。セッションはログイン時に管理権限を確認したギルドだけ。
+ * ギルドを指定する API。共有トークンはどのギルドにも届く。セッションはログイン時に管理権限を確認したギルドだけ。
  */
 app.use('/api/g/:guildId/*', async (c, next) => {
 	const guildId = c.req.param('guildId');
@@ -147,9 +138,7 @@ app.route('/api/apply', applyApi);
 app.route('/api/g/:guildId', api);
 app.route('/api', apiGuilds);
 
-// 未定義の /api は SPA フォールバックに落とさず JSON で 404 を返す
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 
-// それ以外は dashboard の静的アセットへ。runWorkerFirst + notFoundHandling:
-// single-page-application なので、ファイルが無ければ index.html が返る。
+// runWorkerFirst + notFoundHandling: single-page-application なので、ファイルが無ければ index.html が返る。
 app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));

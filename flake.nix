@@ -20,13 +20,10 @@
             pnpm
             nodejs-slim_24
             gh
-            # pnpm install 前でも lint / fmt を叩けるように入れておく。
-            # 実際に使うのは package.json で固定した node_modules/.bin 側（下の shellHook）。
             oxlint
             oxfmt
           ];
           shellHook = ''
-            # pnpm で入れたバージョンを優先する（nixpkgs 版とは minor がずれることがある）
             if [ -x node_modules/.bin/oxlint ]; then
               export PATH="$PWD/node_modules/.bin:$PATH"
               printf 'oxlint %s / oxfmt %s (project)\n' \

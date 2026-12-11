@@ -2,7 +2,6 @@ import { resolvePendingAction, runActionWithAudit, type ActionExecutionContext }
 import type { ActionErrorCode } from '../actions/types';
 import { plainText } from '../discord/components';
 
-/** dashboard から承認・却下しても、ギルドには通知しない。 */
 export async function resolvePendingForApi(
 	args: ActionExecutionContext,
 	verb: 'approve' | 'deny',

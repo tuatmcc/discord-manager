@@ -25,7 +25,6 @@ export type Member = {
 	updatedAt: number;
 };
 
-/** 個人情報の1項目。値は文字列で持つ（数値や日付も文字列）。 */
 export type ProfileField = {
 	key: string;
 	value: string | null;
@@ -34,21 +33,17 @@ export type ProfileField = {
 
 export type ProfileFields = Record<string, string | null>;
 
-/** 台帳 + 個人情報 + 履歴。個人情報を含むので、返す先は限定する。 */
 export type MemberDetail = {
 	member: Member;
 	profile: ProfileFields;
 	history: YearRecord[];
 };
 
-/** ギルドの設定。`guild_settings` に key/value で保存する。 */
 export type GuildSettings = {
 	fiscalStartMonth: number;
-	/** 学年 -> Discord ロール ID */
 	gradeRoleIds: Record<number, string>;
 };
 
-/** 年度ごとのスナップショット。 */
 export type YearRecord = {
 	discordId: string;
 	fiscalYear: number;
@@ -67,7 +62,6 @@ export type NewMember = {
 	joinedAt?: number | null;
 	consentAt?: number | null;
 	source?: string | null;
-	/** 個人情報はここには入れず、profile に項目名 + 値で渡す。 */
 	profile?: ProfileFields;
 };
 
@@ -84,7 +78,6 @@ export type PendingState = (typeof PendingState)[keyof typeof PendingState];
 export type PendingField = {
 	label: string;
 	value: string;
-	/** 目立たせたい項目（学年の上書きなど）。 */
 	emphasis?: boolean;
 };
 
@@ -106,7 +99,6 @@ export type PendingAction = PendingActionView & {
 	input: Record<string, unknown>;
 };
 
-/** 進級確認の回答。 */
 export const PromotionChoice = {
 	Confirm: 'confirm',
 	Stay: 'stay',

@@ -3,14 +3,6 @@ import { assertKnownGrade, GRADE_OPTIONS, gradeLabel } from '../domain/grade';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import type { PendingField } from '../domain/types';
 
-/**
- * 入部フォームの質問と、承認待ちの組み立て。
- *
- * Google フォーム（2025年度 MCC入部フォーム）と同じ項目を Web フォームで集める。
- * Discord からも Web からも同じ形の承認待ちを積むので、組み立てはここに集約する。
- */
-
-/** 学科（Google フォームの選択肢に合わせる）。値は項目名をそのまま持つ。 */
 export const DEPARTMENT_OPTIONS = [
 	{ label: '知能情報システム工学科(A科)', value: '知能情報システム工学科(A科)' },
 	{ label: '生体医用システム工学科(B科)', value: '生体医用システム工学科(B科)' },
@@ -42,7 +34,6 @@ const INSURANCES = INSURANCE_OPTIONS.map((option) => option.value);
 const GRADES = GRADE_OPTIONS.map((option) => option.value);
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** 数字・ハイフン・括弧・プラス・空白だけ。ハイフン無しの11桁も通す。 */
 const PHONE_PATTERN = /^[0-9+\-() ]{8,20}$/;
 
 function oneOf(values: readonly string[], message: string) {
@@ -79,7 +70,6 @@ export const applyFormSchema = z.object({
 
 export type ApplyForm = z.infer<typeof applyFormSchema>;
 
-/** 承認待ちの表示に出す個人情報の項目名（値は出さない）。 */
 const PROFILE_LABELS: Record<string, string> = {
 	full_name: '本名',
 	furigana: 'ふりがな',
@@ -125,17 +115,11 @@ export function profileKeys(profile: Record<string, string>): string[] {
 
 export const DISPLAY_NAME_MAX = 100;
 
-/**
- * 承認待ちを組み立てる。承認されると `member.register.execute` が台帳に反映する。
- *
- * 個人情報は input にだけ入れ、summary / fields には項目名しか出さない。
- */
 export function buildApplyPending(params: {
 	user: string;
 	displayName: string;
 	grade: number;
 	profile: Record<string, string>;
-	/** すでに部員なら「更新申請」として積む。 */
 	updating: boolean;
 }): {
 	actionId: string;

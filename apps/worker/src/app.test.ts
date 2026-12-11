@@ -152,7 +152,6 @@ describe('app', () => {
 			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
 		} as unknown as Env;
 
-		// 入部フォーム用に発行したセッション（管理できるギルドが無い）。
 		const member = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
@@ -164,7 +163,6 @@ describe('app', () => {
 		expect(forbidden.status).toBe(403);
 		await expect(forbidden.json()).resolves.toEqual({ error: 'guild not managed' });
 
-		// 古いセッション（managedGuildIds が載っていない）も通さない。
 		const legacy = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 });
 		const legacyResponse = await app.request(
 			`/api/g/${GUILD_ID}/members`,
@@ -175,7 +173,6 @@ describe('app', () => {
 		expect(legacyResponse.status).toBe(403);
 		await expect(legacyResponse.json()).resolves.toEqual({ error: 'guild not managed' });
 
-		// 入部フォームだけは管理権限が無くても開ける。
 		const applyEnv = {
 			...env,
 			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({ getMember: async () => null, listApplyPending: async () => [] }) },
@@ -555,7 +552,6 @@ describe('app', () => {
 			expect(response.headers.get('location')).toBe('/?login=error&reason=code');
 		});
 
-		/** bot なしで callback が完結する fetch スタブ。guilds 一覧だけで管理権限が決まる。 */
 		const guildsStub = (guilds: unknown[], scope = 'identify guilds') =>
 			vi.fn(async (input: RequestInfo | URL) => {
 				const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -572,7 +568,6 @@ describe('app', () => {
 			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/');
 			expect(response.headers.get('set-cookie')).toContain('dm_session=');
-			// state Cookie は消す（使い捨て）
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
 		});
 
@@ -595,7 +590,6 @@ describe('app', () => {
 			vi.stubGlobal('fetch', guildsStub([{ id: '1', name: 'MCC', owner: false, permissions: '1024' }]));
 			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/?login=forbidden');
-			// session cookie は発行しない（承認待ちを覗ける入部フォーム用のセッションを渡さない）
 			expect(response.headers.get('set-cookie') ?? '').not.toContain('dm_session=');
 		});
 
@@ -606,7 +600,6 @@ describe('app', () => {
 			expect(response.headers.get('set-cookie') ?? '').not.toContain('dm_session=');
 		});
 
-		/** `set-cookie` からセッションを読む（inGuild の判定を確かめる）。 */
 		async function sessionFrom(response: Response) {
 			const { verifySession } = await import('./auth/session');
 			const cookie = response.headers.get('set-cookie') ?? '';
@@ -637,7 +630,6 @@ describe('app', () => {
 						return new Response(JSON.stringify({ access_token: 'at', scope: 'identify guilds' }), { status: 200 });
 					if (url.endsWith('/users/@me'))
 						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: null }), { status: 200 });
-					// 一覧には出てこない（ページング取りこぼし・キャッシュ等）
 					if (url.includes('/users/@me/guilds')) return new Response(JSON.stringify([]), { status: 200 });
 					if (url.endsWith('/guilds/1/members/u1')) return new Response(JSON.stringify({ roles: [] }), { status: 200 });
 					return new Response('nope', { status: 500 });
@@ -1008,7 +1000,6 @@ describe('設定・ロール同期 API', () => {
 		);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ enqueued: 2, status: queue });
-		// 1リクエストで人数分の Discord API を叩かない（突き合わせは alarm が行う）。
 		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
 		expect(syncMemberRoles).not.toHaveBeenCalled();
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);

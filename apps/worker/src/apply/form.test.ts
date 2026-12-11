@@ -69,7 +69,6 @@ describe('承認待ちの組み立て', () => {
 		});
 		const profile = pending.input.profile as Record<string, string>;
 		expect(profile.email).toBe('okazu@st.go.tuat.ac.jp');
-		// 表示（summary / fields）に個人情報の値は出さない
 		expect(pending.summary).not.toContain('岡図');
 		expect(pending.summary).not.toContain('1234567');
 		expect(pending.summary).not.toContain('okazu@');

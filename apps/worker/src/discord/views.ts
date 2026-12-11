@@ -26,12 +26,6 @@ export type DetailViewParams = {
 	buttons?: APIComponentInMessageActionRow[];
 };
 
-/**
- * 承認待ち・実行結果の共通レイアウト。
- *
- * Container の中に「見出し → 区切り → 項目（Section）→ 区切り → 補足 → ボタン」を並べる。
- * 内部の action id は出さない（利用者には意味が無い）。
- */
 export function detailView(params: DetailViewParams): Component[] {
 	const children: ContainerChild[] = [text(`**${params.title}**`), separator()];
 	if (params.description) children.push(text(params.description));

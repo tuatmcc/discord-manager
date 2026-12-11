@@ -1,14 +1,3 @@
-/**
- * Durable Object の SQLite スキーマ（バージョン付き）。
- *
- * 台帳の真実の源はここ。D1 は必要になったら読み取り専用ミラーとして足す。
- *
- * 設計:
- * - `members` は Discord に紐づく台帳だけ。個人情報は持たない
- * - `member_profile_fields` が個人情報。項目名 + 値の縦持ちにして、項目の追加にスキーマ変更を要さない
- * - `member_year_records` は年度ごとのスナップショット
- * - `guild_settings` はギルド設定（年度開始月、学年上限、学年ロール）
- */
 export type Migration = {
 	version: number;
 	statements: string[];
@@ -18,7 +7,6 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 1,
 		statements: [
-			// v0 の members は個人情報を直接持っていた。未リリースなので作り直す。
 			'DROP TABLE IF EXISTS members',
 			`CREATE TABLE members (
 				discord_id     TEXT PRIMARY KEY,
@@ -86,7 +74,6 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 2,
 		statements: [
-			// ロール付与はレート制限があるので、ギルド単位で直列に流すキューを持つ。
 			`CREATE TABLE IF NOT EXISTS role_jobs (
 				id         TEXT PRIMARY KEY,
 				discord_id TEXT NOT NULL,
@@ -106,7 +93,6 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 3,
 		statements: [
-			// モーダル送信の二重処理を防ぐ。custom_id に載せた使い捨てトークンを1回だけ受け付ける。
 			`CREATE TABLE IF NOT EXISTS modal_claims (
 				token      TEXT PRIMARY KEY,
 				expires_at INTEGER NOT NULL
@@ -117,7 +103,6 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 4,
 		statements: [
-			// 入部申請はモーダル3枚に分かれるので、途中までの入力を一時的に持つ。
 			`CREATE TABLE IF NOT EXISTS apply_drafts (
 				id         TEXT PRIMARY KEY,
 				discord_id TEXT NOT NULL,
@@ -132,16 +117,13 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 5,
 		statements: [
-			// 下書きの状態（送信済み・無効・キャンセル）を持たせて、二重送信や古いボタンに答えられるようにする。
 			"ALTER TABLE apply_drafts ADD COLUMN status TEXT NOT NULL DEFAULT 'open'",
-			// 承認待ちは表示用の項目を構造化して持つ（action id を見せないため）。
 			'ALTER TABLE pending_actions ADD COLUMN fields_json TEXT',
 		],
 	},
 	{
 		version: 6,
 		statements: [
-			// 学年が正になる。入学年度しか無い人は、その時点の年度から学年を埋めてから列を落とす。
 			`UPDATE members SET grade_override = MIN(MAX(
 				(CAST(strftime('%Y', 'now', '+9 hours') AS INTEGER)
 					- (CASE WHEN CAST(strftime('%m', 'now', '+9 hours') AS INTEGER) < 4 THEN 1 ELSE 0 END))
@@ -150,7 +132,6 @@ export const MIGRATIONS: Migration[] = [
 			'DROP INDEX IF EXISTS idx_members_enrolled_year',
 			'ALTER TABLE members DROP COLUMN enrolled_year',
 			'ALTER TABLE members RENAME COLUMN grade_override TO grade',
-			// 4月の進級確認（DM）のキャンペーンと対象者。
 			`CREATE TABLE IF NOT EXISTS promotion_campaigns (
 				fiscal_year INTEGER PRIMARY KEY,
 				started_at  INTEGER NOT NULL,
@@ -176,7 +157,6 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 7,
 		statements: [
-			// 入部申請は Web フォーム（Discord OAuth）に移した。モーダル3枚の下書きと使い捨てトークンは不要。
 			'DROP INDEX IF EXISTS idx_apply_drafts_expiry',
 			'DROP TABLE IF EXISTS apply_drafts',
 			'DROP INDEX IF EXISTS idx_modal_claims_expiry',
@@ -186,8 +166,6 @@ export const MIGRATIONS: Migration[] = [
 	{
 		version: 8,
 		statements: [
-			// 全員のロール再同期（対応表の変更を既存部員へ遡及させる）を少しずつ流すキュー。
-			// 1リクエストで人数分の Discord API を叩かず、alarm が1人ずつ突き合わせる。
 			`CREATE TABLE IF NOT EXISTS role_resync_jobs (
 				discord_id TEXT PRIMARY KEY,
 				state      TEXT NOT NULL DEFAULT 'queued',

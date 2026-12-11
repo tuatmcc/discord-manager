@@ -1,10 +1,3 @@
-/**
- * ダッシュボードのセッション。
- *
- * Cookie には HMAC 署名つきの JSON をそのまま入れる（サーバ側に保存しない）。
- * 秘密鍵は `SESSION_SECRET`。期限は署名対象に含めるので、延長はできない。
- */
-
 export type SessionPayload = {
 	userId: string;
 	name: string;
@@ -78,7 +71,6 @@ export async function csrfToken(secret: string, session: SessionPayload): Promis
 	return base64urlEncode(new Uint8Array(signature));
 }
 
-/** `name=value; Path=/; HttpOnly` 形式の Set-Cookie を作る。 */
 export function sessionCookie(name: string, value: string, options: { maxAge?: number; secure?: boolean } = {}): string {
 	const parts = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
 	if (options.maxAge !== undefined) parts.push(`Max-Age=${options.maxAge}`);

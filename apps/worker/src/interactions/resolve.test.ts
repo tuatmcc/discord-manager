@@ -51,7 +51,6 @@ function modal(customId: string): APIModalSubmitInteraction {
 
 describe('resolveInteraction', () => {
 	it('サブコマンドの options（1段深い）から値を読む', () => {
-		// /member apply user:@x
 		const resolved = resolveInteraction(
 			command('member', [
 				{

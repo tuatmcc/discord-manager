@@ -2,7 +2,6 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-	// dashboard（index.html）と入部フォーム（apply.html）の2ページを出す。
 	build: {
 		rollupOptions: {
 			input: {

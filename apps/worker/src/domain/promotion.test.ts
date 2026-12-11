@@ -65,7 +65,6 @@ describe('DM のボタン', () => {
 	it('どの学年にも leave は存在しない（型にも値にも）', () => {
 		const grades = [1, 2, 3, 4, 5, 6, 0, 10];
 		for (const grade of grades) {
-			// 型に無いので、実行時に紛れ込んでも選択肢として出ない
 			expect((promotionOptions(grade) as { choice: string }[]).some((option) => option.choice === 'leave')).toBe(false);
 			expect((promotionOptions(grade) as { label: string }[]).some((option) => option.label.includes('退部'))).toBe(false);
 		}
@@ -119,7 +118,6 @@ describe('提示どおりの回答', () => {
 
 	it('退部（leave）は全学年で受け付けない', () => {
 		for (const grade of [1, 2, 3, 4, 5, 6, 10]) {
-			// 型から消えているが、古い custom_id（leave）が届いても台帳は動かさない
 			expect(promotionOutcome(grade, 'leave' as never)).toBeNull();
 		}
 	});

@@ -15,7 +15,6 @@ type ManifestCommand = {
 	options?: ManifestOption[];
 };
 
-/** サブコマンド（グループがあれば group.sub）を平坦に並べる。 */
 function subcommands(command: ManifestCommand): { id: string; option: ManifestOption }[] {
 	const result: { id: string; option: ManifestOption }[] = [];
 	for (const option of command.options ?? []) {
@@ -31,8 +30,6 @@ function subcommands(command: ManifestCommand): { id: string; option: ManifestOp
 	return result;
 }
 
-/** コマンド定義と操作層のズレを検出する。manifest が options を宣言し忘れると
- *  実行時に「expected string, received undefined」になるので、ここで固定する。 */
 function shapeKeys(schema: unknown): string[] {
 	const maybe = schema as { shape?: Record<string, unknown> };
 	return maybe.shape ? Object.keys(maybe.shape) : [];
@@ -66,7 +63,6 @@ describe('commands.json と操作層の対応', () => {
 		const member = commands.find((command) => command.name === 'member');
 		const apply = member?.options?.find((option) => option.name === 'apply');
 		expect(apply?.options ?? []).toEqual([]);
-		// 表示名・学年・個人情報は Web フォーム側で受ける
 		expect(shapeKeys(getAction('member.apply')?.input).sort()).toEqual([]);
 	});
 

@@ -19,8 +19,7 @@ import {
 import { createAssistantExtension } from './tools';
 
 /**
- * 台帳の GuildAgent とは別の DO。Agents SDK の Lifecycle が alarm を使うので、
- * role_queue の alarm を持つ GuildAgent に同居させない。
+ * Agents SDK の Lifecycle が alarm を使うので、role_queue の alarm を持つ GuildAgent に同居させない。
  */
 export class GuildAssistant extends DurableObject<Env> {
 	private running = false;

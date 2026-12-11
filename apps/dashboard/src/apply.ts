@@ -1,10 +1,3 @@
-/**
- * 入部フォーム（/apply）。
- *
- * Discord でログインしたセッションで本人を特定し、そのまま回答してもらう。
- * 送信は POST /api/apply。承認待ちの重複・二重送信・期限はサーバ側でも止める。
- */
-
 import type { InferResponseType } from 'hono/client';
 import { applyApi } from './api';
 import { formatJst, gradeText } from './format';
@@ -98,7 +91,6 @@ async function submit(state: ApplyState, event: SubmitEvent): Promise<void> {
 	const form = event.currentTarget as HTMLFormElement;
 	const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
 	const data = new FormData(form);
-	/** 入力欄の値は文字列（未入力なら空文字）。 */
 	const field = (name: string): string => {
 		const value = data.get(name);
 		return typeof value === 'string' ? value : '';
@@ -168,7 +160,6 @@ async function load(): Promise<void> {
 		show('login');
 		return;
 	}
-	// 参加を判定できていない（古いセッション・guilds スコープ不足）なら連携し直してもらう。
 	if (state.inGuild === null || state.needsReauth) {
 		show('reauth');
 		return;

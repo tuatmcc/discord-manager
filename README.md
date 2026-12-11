@@ -15,36 +15,6 @@ dashboard は Pages ではなく **worker の静的アセットとして同梱**
 
 設計と落とし穴は [docs/design.md](docs/design.md)。
 
-## 構成
-
-```
-apps/worker/
-├── cloudflare.config.ts      # Worker / bindings / exports（Env 型はここから推論される）
-├── wrangler.config.ts        # バンドラ設定（dashboard の dist を assetsDirectory で指す）
-├── commands.json             # スラッシュコマンド定義（action id と対応）
-├── src/
-│   ├── index.ts              # entry（Hono app + GuildAgent の export）
-│   ├── app.ts                # ルーティングと /api の認証
-│   ├── api/router.ts         #   dashboard 向け JSON API（ApiType の定義元）
-│   ├── assistant/            #   自然言語操作（GuildAssistant DO + LLM ツール）
-│   ├── routes/interactions.ts#   署名検証 → defer → 編集
-│   ├── actions/              #   操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
-│   ├── domain/               #   台帳のデータ型と学年・進級・ロール判定
-│   ├── agent/                #   台帳 Durable Object（1ギルド1インスタンス）
-│   │   ├── schema.ts         #     バージョン付きマイグレーション
-│   │   └── ledger.ts         #     台帳・個人情報・設定・年度履歴のクエリ
-│   ├── discord/              #   署名検証・Components v2・REST（型は discord-api-types）
-│   └── interactions/         #   interaction の解釈と操作層の呼び出し
-└── scripts/register-commands.ts
-
-apps/dashboard/
-├── index.html
-├── vite.config.ts            # dev:dashboard 用の /api プロキシ（通常は worker が配る）
-└── src/
-    ├── api.ts                # hc<ApiType>。worker の型を import している
-    └── main.ts               # サマリ・部員一覧・部員詳細・承認待ち・ロール同期キュー・年度の表示
-```
-
 ## セットアップ
 
 ```sh
@@ -61,8 +31,7 @@ dashboard は worker と同じ origin の `/api` を叩く。開発中は `vite 
 
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
-devShell の中で fmt / lint / typecheck / test / build / `cf dev` まで通した記録は
-[docs/dev-environment.md](docs/dev-environment.md) にある。
+開発環境の注意点は [docs/dev-environment.md](docs/dev-environment.md) にある。
 
 ### Discord 側
 
@@ -74,7 +43,7 @@ devShell の中で fmt / lint / typecheck / test / build / `cf dev` まで通し
 DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm register:commands
 ```
 
-コマンドの定義は [commands.json](commands.json)。action id はコマンド名 + サブコマンド名
+コマンドの定義は [apps/worker/commands.json](apps/worker/commands.json)。action id はコマンド名 + サブコマンド名
 （`/member whoami` → `member.whoami`）で対応する。この対応は `src/commands.test.ts` が検証する。
 
 ### secrets
@@ -84,7 +53,14 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 ```sh
 cf workers secrets update DISCORD_PUBLIC_KEY --worker discord-manager --type secret_text
 cf workers secrets update DISCORD_BOT_TOKEN --worker discord-manager --type secret_text
+cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text
+cf workers secrets update SESSION_SECRET --worker discord-manager --type secret_text
+cf workers secrets update DASHBOARD_TOKEN --worker discord-manager --type secret_text
 ```
+
+`DISCORD_CLIENT_SECRET` は Developer Portal の OAuth2 から取る。OAuth2 の Redirects に
+`https://<worker>/auth/callback` を登録する。`SESSION_SECRET` はセッション Cookie の HMAC 鍵、
+`DASHBOARD_TOKEN` はスクリプト用の共有トークン。
 
 ## スクリプト
 
@@ -109,36 +85,11 @@ cf workers secrets update DISCORD_BOT_TOKEN --worker discord-manager --type secr
 - `Env` 型は `cloudflare.config.ts` の `env` から推論される（`cf workers types`）。手書きの型定義は無い。
   そのため `pnpm typecheck` の前に型生成が要る（`postinstall` で自動、CI も install 直後に生成される）。
 
-## 操作を足す
-
-```ts
-// src/actions/member.ts
-export const memberNote = defineAction({
-	id: 'member.note',
-	description: '部員のメモを更新する',
-	permission: 'admin',
-	input: z.object({ user: z.string(), note: z.string() }),
-	async run(_ctx, input) {
-		return { kind: 'reply', components: [container([text(`メモを更新した: ${input.user}`)])] };
-	},
-});
-```
-
-即時実行せず人間の承認を挟みたいときは `{ kind: 'pending', summary }` を返す。
-台帳に申請が積まれ、承認/却下ボタンつきのメッセージが返る。
-
 ## CI / デプロイ
 
 - `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と fmt / lint / typecheck / test / build
 - デプロイは CI では行わない。手元で `cf auth login` 済ませてから `pnpm deploy` を実行する
 - 認証は `cf auth login` の OAuth セッションだけを使う。`CLOUDFLARE_API_TOKEN` などの API トークンは使わない（CI に Cloudflare の資格情報は置いていない）
-
-### アセットの配り方
-
-- `runWorkerFirst: true` なので全リクエストが Hono に届く。`/health`, `/discord/*`, `/api/*` を
-  ルーティングしたあと、最後の `app.get('*')` が `env.ASSETS.fetch(request)` に流す
-- `notFoundHandling: 'single-page-application'` なので、ファイルが無いパスは `index.html` が返る
-- `pnpm build` / `pnpm deploy` は dashboard を先にビルドする（`dist` が無いと assets が空になる）
 
 ### Actions の固定
 
@@ -157,47 +108,25 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 
 ## データモデル
 
-- `members` — Discord に紐づく台帳（表示名・状態・学年）。個人情報は持たない
-- `member_profile_fields` — 個人情報。`(discord_id, field_key, value)` の縦持ち
-- `member_year_records` — 年度ごとのスナップショット（`year.snapshot` で記録）
-- `promotion_campaigns` / `promotion_targets` — 4月の進級確認（対象者・DM 送信・回答）
-- `guild_settings` — `fiscal.start_month` / `grade.role.<n>`
+台帳は Durable Object の SQLite にある。`members`（表示名・状態・学年）と個人情報（`member_profile_fields`、縦持ち）を分け、
+年次スナップショットを `member_year_records`、承認待ちと監査ログを `pending_actions` / `audit_log` に持つ。
+定義は `apps/worker/src/agent/schema.ts`。
 
-学年は台帳の `grade` が正（入学年度は持たない）。昇級は 4月に DM で本人に確認する。
-詳細は [docs/design.md](docs/design.md) の「データモデル」。
+学年は台帳の `grade` が正で、入学年度は持たない。値は 1〜4=学部、5〜6=修士、10=OB・OG
+（博士後期は OB/OG に寄せる）。昇級は4月に DM で本人に確認する。詳細は [docs/design.md](docs/design.md)。
 
-コマンドは `/member apply|whoami|list|roles`（管理者のみ）。
-学年ロールの対応づけ（登録・解除）と全員の再同期は dashboard から行う（結果を返さない設定・キュー操作はコマンドに置かない）。
-年度のスナップショットと4月の進級確認は dashboard の「年度」から行う
-（対象者と期限を見せて承認 → 承認後に DM を裏で送る。期限14日、未回答は据え置き）。
-DM は来年度の学年を計算して提示し、合ってるか（違えば学年を選び直す）を聞く。
-学部4は「合ってる / 学部4年のまま（留年）/ 卒業してOB・OG / 違う」、修士2は「修士2年のまま（留年）/ 卒業してOB・OG / 違う」。
-退部は DM では聞かない（ギルド退出の同期に任せる）。
-やり直し用に `/member reset user`（管理者のみ）があり、台帳・承認待ち・下書きを消して入部フローを再実行できる。
-`/member apply` は入部申請の Web フォーム（`/apply`）の URL を返す。回答はブラウザで行い、
-Discord OAuth（`identify` + `guilds`）で本人を特定する。ギルドに参加している人だけが送信でき、
-未参加なら参加を促す。項目は 氏名・ふりがな・性別・学科・学年・学籍番号・大学メール・緊急連絡先・
-保険加入・その他・同意。学年は 学部1〜4年 / 修士1〜2年 / OB・OG を選ばせ、数値で保存する
-（1〜4=学部、5〜6=修士、10=OB・OG。博士後期課程は OB/OG に寄せる）。
-表示名は Discord のアカウント（サーバーニックネーム優先）から取るので、フォームでは聞かない。
-送信は `POST /api/apply`（CSRF トークン + Origin 検査）。二重送信と承認待ちの重複はサーバ側で 409 にする。
-入部は `apply` → Web フォーム → 承認待ち → 承認の一本道。代理申請は廃止した（本人が OAuth で入る）。
+## コマンドと入部フロー
+
+`/member apply|whoami|list|roles`（`roles` は管理者のみ）。`/member apply` は入部申請の Web フォーム
+（`/apply`）の URL を返し、回答はブラウザで行う（Discord OAuth で本人を特定し、ギルド参加者だけが送信できる）。
+送信は承認待ちに積まれ、承認されると台帳に反映する。`/member reset user`（管理者のみ）で登録を消してやり直せる。
+学年ロールの対応づけと全員の再同期、年度スナップショットと4月の進級確認は dashboard から行う。
 
 ## API と dashboard
 
 `/api` は worker の `apps/worker/src/api/router.ts` が唯一の定義元。ルートを足すと
 dashboard 側の `hc<ApiType>` が自動で追従する（`apps/dashboard/src/api.ts` が
 `@worker/api/router` から型だけを import している）。
-
-```ts
-// apps/worker/src/api/router.ts
-.get('/pending', async (c) => c.json({ pending: await c.get('ledger').listPending('open') }))
-```
-
-```ts
-// apps/dashboard/src/main.ts
-const res = await api.pending.$get(); // パスもレスポンスも型が付く
-```
 
 `/api` の認証は Discord OAuth のセッション Cookie（管理者のみ）か、スクリプト用の
 `DASHBOARD_TOKEN` の Bearer 一致。どちらも無ければ 401 を返す。
@@ -216,12 +145,3 @@ Pi Durable で動き、モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL
 - actor は DO の名前（`assistant:<guildId>:<actorId>`）に含め、HTTP のセッション（または Bearer）から決める。
   監査ログの `actorId` もこの actor になる。実行は1ギルド・1 actor につき1つまで。
 - 入り口は dashboard だけ（Discord からの自然言語操作はまだ無い）。
-
-## まだ無いもの
-
-- 入部申請の承認依頼チャンネルへの通知
-- dashboard の学年ロール編集 UI、部員詳細、通知
-- MCP サーバ（`createMcpHandler`）
-- アシスタントのストリーミングと Discord からの入り口
-
-順序は [docs/design.md](docs/design.md) の「次にやる」を参照。
