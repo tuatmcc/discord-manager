@@ -62,7 +62,6 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 		stage('resolved', { actionId });
 
 		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, ledger, rest });
-		// modal は defer 後に返せないので、ここに来たら素のテキストに落とす。
 		components = componentsFor(reply);
 		stage('action-ok', { actionId });
 	} catch (error) {
@@ -107,10 +106,6 @@ function peekModalAction(interaction: SupportedInteraction): string | null {
 	}
 }
 
-/**
- * モーダルを返す。モーダルを返せない結果（権限不足・入力不正など）なら null を返し、
- * 呼び出し側が通常の defer 経路に流す。
- */
 async function answerWithModal(
 	env: Env,
 	interaction: SupportedInteraction,
