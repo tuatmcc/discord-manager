@@ -35,7 +35,12 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 	const resetMember = vi.fn(async () => options.counts ?? COUNTS);
 	const queueRoleRemovals = vi.fn(async (_discordId: string, roleIds: readonly string[]) => ({ queued: roleIds.length }));
 	const recordAudit = vi.fn(async () => {});
-	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, maxGrade: 4, gradeRoleIds: { 3: 'r3', 4: 'r4' } }));
+	const getSettings = vi.fn(async () => ({
+		fiscalStartMonth: 4,
+		maxGrade: 4,
+		gradeRoleIds: { 3: 'r3', 4: 'r4' },
+		applyApprovalChannelId: null,
+	}));
 	const guildStore = { getMember, resetStats, resetMember, queueRoleRemovals, recordAudit, getSettings } as unknown as GuildStoreApi;
 	const restGetMember = vi.fn(async () => {
 		if (options.restStatus !== undefined) throw Object.assign(new Error('discord api error'), { status: options.restStatus });

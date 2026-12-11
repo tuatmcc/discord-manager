@@ -4,6 +4,7 @@ import { readJson } from './error';
 import type {
 	AssignableRole,
 	AuthMe,
+	GuildChannel,
 	GuildSettings,
 	GuildSummary,
 	MemberDetail,
@@ -35,6 +36,7 @@ export const guildsQuery = queryOptions({
 });
 
 export const rolesQueryKey = (guildId: string) => ['guild-roles', guildId] as const;
+export const channelsQueryKey = (guildId: string) => ['guild-channels', guildId] as const;
 
 export const guildQueryKeys = {
 	all: (guildId: string) => ['guild', guildId] as const,
@@ -52,6 +54,18 @@ export function rolesQuery(guildId: string) {
 		queryFn: async (): Promise<AssignableRole[]> => {
 			const body = await readJson<{ roles: AssignableRole[] }>(await guildApi(guildId).roles.$get(), 'ロール一覧を取れなかった');
 			return body.roles;
+		},
+		staleTime: Number.POSITIVE_INFINITY,
+		refetchInterval: (query) => (query.state.status === 'error' ? REFRESH_INTERVAL_MS : false),
+	});
+}
+
+export function channelsQuery(guildId: string) {
+	return queryOptions({
+		queryKey: channelsQueryKey(guildId),
+		queryFn: async (): Promise<GuildChannel[]> => {
+			const body = await readJson<{ channels: GuildChannel[] }>(await guildApi(guildId).channels.$get(), 'チャンネル一覧を取れなかった');
+			return body.channels;
 		},
 		staleTime: Number.POSITIVE_INFINITY,
 		refetchInterval: (query) => (query.state.status === 'error' ? REFRESH_INTERVAL_MS : false),

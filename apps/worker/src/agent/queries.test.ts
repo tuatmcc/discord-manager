@@ -207,7 +207,20 @@ describe('guild_settings', () => {
 		expect(readSettings(db)).toEqual({
 			fiscalStartMonth: 4,
 			gradeRoleIds: { 1: 'r1', 2: 'r2' },
+			applyApprovalChannelId: null,
 		});
+	});
+
+	it('入部申請の通知先を読み出せる', () => {
+		writeSetting(db, 'apply.approval_channel', '123456789012345678');
+
+		expect(readSettings(db).applyApprovalChannelId).toBe('123456789012345678');
+	});
+
+	it('不正な入部申請の通知先は既定値に戻す', () => {
+		writeSetting(db, 'apply.approval_channel', 'not-a-channel');
+
+		expect(readSettings(db).applyApprovalChannelId).toBeNull();
 	});
 
 	it('不正な値は既定値に戻す', () => {

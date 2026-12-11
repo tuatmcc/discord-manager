@@ -7,6 +7,7 @@ import type { DiscordRest } from '../discord/rest';
 import { logError } from '../discord/errors';
 import type { GuildStoreApi } from '../guild-store/contract';
 import type { PendingActionView } from '../domain/types';
+import { notifyApplyPending } from './apply-notification';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 
@@ -181,6 +182,15 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		target: session.userId,
 		detail: { pendingId: created.pending.id, updating },
 	});
+
+	try {
+		await notifyApplyPending({ guildStore, rest, pending: created.pending });
+	} catch (error) {
+		logError('apply: failed to notify approval channel', error, {
+			guildId: c.get('guildId'),
+			pendingId: created.pending.id,
+		});
+	}
 
 	return c.json({ ok: true, status: 'pending' as const, pending: summaryOf(created.pending) }, 200);
 }

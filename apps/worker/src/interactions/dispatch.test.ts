@@ -104,6 +104,10 @@ function fakeGuildStore(): GuildStoreApi {
 			delete settings.gradeRoleIds[grade];
 			return settings;
 		},
+		async setApplyApprovalChannel(channelId) {
+			settings.applyApprovalChannelId = channelId;
+			return settings;
+		},
 		async syncMemberRoles() {
 			return { queued: 0 };
 		},

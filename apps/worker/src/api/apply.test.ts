@@ -36,7 +36,7 @@ function member(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-function env(overrides: { member?: unknown; pending?: unknown[]; created?: unknown } = {}) {
+function env(overrides: { member?: unknown; pending?: unknown[]; created?: unknown; applyApprovalChannelId?: string | null } = {}) {
 	const created = overrides.created ?? {
 		created: true,
 		pending: {
@@ -57,6 +57,11 @@ function env(overrides: { member?: unknown; pending?: unknown[]; created?: unkno
 		getMember: async () => overrides.member ?? null,
 		listApplyPending: async () => overrides.pending ?? [],
 		createApplyPending: async () => created,
+		getSettings: async () => ({
+			fiscalStartMonth: 4,
+			gradeRoleIds: {},
+			applyApprovalChannelId: overrides.applyApprovalChannelId ?? null,
+		}),
 		recordAudit: async () => {},
 	};
 	return {
@@ -274,6 +279,40 @@ describe('POST /api/apply', () => {
 		expect(body.ok).toBe(true);
 		expect(body.status).toBe('pending');
 		expect(body.pending.id).toBe('pa_new');
+	});
+
+	it('通知先が設定されていれば承認依頼をチャンネルへ送る', async () => {
+		const cookie = await sessionCookie();
+		const token = await csrf(cookie);
+		const channelId = '123456789012345678';
+		const sent: { url: string; body: string }[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+				if (url.endsWith(`/channels/${channelId}/messages`)) {
+					sent.push({ url, body: typeof init?.body === 'string' ? init.body : '' });
+					return new Response(JSON.stringify({ id: 'msg' }), { status: 200 });
+				}
+				return new Response(JSON.stringify({ nick: 'OKAZU', user: { username: 'okazu', global_name: 'OKAZU' } }), { status: 200 });
+			}),
+		);
+
+		const response = await app.request(
+			'https://example.com/api/apply',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': token, origin: 'https://example.com' },
+				body: JSON.stringify(form),
+			},
+			env({ applyApprovalChannelId: channelId }),
+			executionCtx,
+		);
+
+		expect(response.status).toBe(200);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.body).toContain('pending.approve:pa_new');
+		expect(sent[0]?.body).toContain('pending.deny:pa_new');
 	});
 
 	it('すでに承認待ちなら 409', async () => {

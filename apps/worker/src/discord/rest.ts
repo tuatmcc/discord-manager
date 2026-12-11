@@ -3,6 +3,7 @@ import type {
 	APIGuildMember,
 	APIRole,
 	RESTAPIPartialCurrentUserGuild,
+	RESTGetAPIGuildChannelsResult,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageResult,
 } from 'discord-api-types/v10';
@@ -108,6 +109,11 @@ export class DiscordRest {
 	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */
 	getGuildRoles(guildId: string): Promise<APIRole[]> {
 		return this.request('GET', Routes.guildRoles(guildId));
+	}
+
+	/** ギルドのチャンネル一覧。ページングは無く、1リクエストで全部返る。 */
+	getGuildChannels(guildId: string): Promise<RESTGetAPIGuildChannelsResult> {
+		return this.request('GET', Routes.guildChannels(guildId));
 	}
 
 	/** bot が見えているギルド。200件ずつ `after` でページングする。 */
