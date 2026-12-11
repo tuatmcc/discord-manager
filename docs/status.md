@@ -48,14 +48,14 @@
     戻り先（`next`）は同一オリジンのパスだけ許可する。
 - 入部フォームのセッションはギルド参加者にも発行するので、dashboard の `/api` は `isAdmin` を要求する
   （`/api/apply` だけは参加者なら誰でも使える）。共有トークン（Bearer）は管理者として扱う。
-- 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の `POST /api/pending/:id/approve|deny`
-  はセッションの管理者として dispatch を通す
+- 承認は Discord（`/member pending`）と dashboard の両方から。dashboard の
+  `POST /api/g/:guildId/pending/:id/approve|deny` はセッションの管理者として dispatch を通す
 - 承認待ちは `pending_actions.fields_json` の項目（Container + Section + Separator）で表示する。
   action の内部名は出さない。管理者でない人には承認・却下ボタンを出さない。
   却下結果も同じレイアウトで項目を出す
 - ロール付与は `role_jobs` キュー + DO alarm（1ティック1件・1.2秒間隔、404 は即失敗、他はバックオフ再試行）
 - 全員の再同期は `role_resync_jobs` に積む（1ティック1人・1.2秒間隔で突き合わせ、失敗はバックオフして4回で failed）。
-  dashboard の「全員を再同期」が `POST /api/sync-roles` を叩く。1リクエストで人数分の Discord API は叩かない
+  dashboard の「全員を再同期」が `POST /api/g/:guildId/sync-roles` を叩く。1リクエストで人数分の Discord API は叩かない
 - 4月の進級確認: `/year rollover` が対象者（学部1〜修士2の在籍者）と期限を見せて承認 → `year.rollover.start` が DM を送る。
   DM は来年度の学年をこちらで計算して提示し、合っているかだけを聞く（「来年度は 学部3年 になる。合ってるか？」＋期限）。
   - 学部1〜3・修士1: 合ってる / 違う
@@ -73,14 +73,15 @@
     手動の一括昇級（旧 `/year rollover` の適用）は廃止し、個別の修正は dashboard の部員詳細で学年を直す
 - dashboard 認証は Discord OAuth（identify + ギルド管理者判定）＋ HMAC 署名セッション Cookie
 - `/` は Discord OAuth（管理者のみ）でログインし、サマリ（在籍・承認待ち（申請）・退部・在籍者の学年別内訳）、
-  部員一覧（状態/学年で絞り込み）、承認待ち（期限つきで承認/却下）、ロール同期キューの件数と直近20件（失敗を先頭）、
-  「全員を再同期」ボタン（`POST /api/sync-roles` で `role_resync_jobs` に積む）を出す。
+  部員一覧（状態/学年で絞り込み）、部員詳細（学年変更・退部・個別のロール同期）、承認待ち（期限つきで承認/却下）、
+  ロール同期キューの件数と直近20件（失敗を先頭）、
+  「全員を再同期」ボタン（`POST /api/g/:guildId/sync-roles` で `role_resync_jobs` に積む）を出す。
   30秒ごとに自動更新する
 - `/api/role-queue` は `{ queue, jobs }` を返す（`queue.resyncing` は再同期待ちの人数、`jobs` は `listRoleJobs` で `role_jobs` と `members` の LEFT JOIN）
 - 旧 dashboard は `hc<ApiType>('')` で API を `/api` 抜きで叩いていたため、SPA フォールバックの HTML を
   JSON として読んで例外になり、一度もデータを出せていなかった。基点を `/api` に直し、JSON でない応答はエラーにした
-- 個人情報（本名・学籍番号など）は dashboard に出さない（表示名・学年・状態だけ）。`GET /api/summary` は
-  消費者が消えたので削除した
+- 個人情報（本名・学籍番号など）はマスクした値だけを dashboard の部員詳細に返す（生の値は API から返さない）。
+  `GET /api/summary` は消費者が消えたので削除した
 
 ## オーナーの作業が要るもの
 
