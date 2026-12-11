@@ -3,13 +3,17 @@ import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, separator, text } from '../discord/components';
 import type { PendingField } from '../agent/types';
-import type { Reply } from './types';
+import type { ActionErrorCode, Reply } from './types';
 import { promotionFiscalYearOf } from '../agent/grade';
 import { formatJst, isPromotionTarget, PROMOTION_DEADLINE_MS } from '../agent/promotion';
 import { promotionDmMessage } from '../discord/promotion';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(body)]), separator()] };
+}
+
+function errorReply(code: ActionErrorCode, body: string): Reply {
+	return { kind: 'error', code, components: [container([text(body)]), separator()] };
 }
 
 const fiscalYearInput = z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100).optional() });
@@ -42,20 +46,22 @@ export const yearRollover = defineAction({
 
 		const open = await ctx.ledger.getOpenPromotionCampaign();
 		if (open) {
-			return reply(
+			return errorReply(
+				'conflict',
 				`**${open.fiscalYear}年度の進級確認が実行中**（回答期限 ${formatJst(open.deadlineAt)}）。\n終わるまで新しく始められない。`,
 			);
 		}
 		const existing = await ctx.ledger.getPromotionCampaign(fiscalYear);
 		if (existing) {
-			return reply(
+			return errorReply(
+				'conflict',
 				`**${fiscalYear}年度の進級確認は実行済み**（${existing.closedAt === null ? '実行中' : `終了 ${formatJst(existing.closedAt)}`}）。\n二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
 			);
 		}
 
 		const targets = (await ctx.ledger.listMembers({ status: 'active' })).filter((member) => isPromotionTarget(member.grade));
 		if (targets.length === 0) {
-			return reply('対象者が居ない（学部1〜修士2の在籍者が対象。OB/OG と学年不明は対象外）。');
+			return errorReply('invalid', '対象者が居ない（学部1〜修士2の在籍者が対象。OB/OG と学年不明は対象外）。');
 		}
 
 		const deadlineAt = Date.now() + PROMOTION_DEADLINE_MS;
@@ -95,11 +101,13 @@ export const yearRolloverStart = defineAction({
 		const { created, campaign, targets } = await ctx.ledger.startPromotionCampaign(input.fiscal_year, deadlineAt);
 		if (!created) {
 			if (campaign.fiscalYear !== input.fiscal_year) {
-				return reply(
+				return errorReply(
+					'conflict',
 					`**${campaign.fiscalYear}年度の進級確認が実行中**（回答期限 ${formatJst(campaign.deadlineAt)}）。終わるまで新しく始められない。`,
 				);
 			}
-			return reply(
+			return errorReply(
+				'conflict',
 				`**${campaign.fiscalYear}年度の進級確認は実行済み**。二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
 			);
 		}

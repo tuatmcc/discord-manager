@@ -35,6 +35,10 @@ export const gradeRoleSet = defineAction({
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
 	}),
 	async run(ctx, input) {
+		if (input.roleId === ctx.guildId) {
+			return errorReply('invalid', '@everyone は学年ロールに割り当てられない。');
+		}
+
 		let roles: APIRole[];
 		try {
 			roles = await ctx.rest.getGuildRoles(ctx.guildId);
@@ -45,13 +49,10 @@ export const gradeRoleSet = defineAction({
 
 		const role = roles.find((candidate) => candidate.id === input.roleId);
 		if (!role) {
-			return errorReply('invalid', `ロール \`${input.roleId}\` はこのサーバーに無い（削除済みか、別のサーバーの ID）。`);
-		}
-		if (role.id === ctx.guildId) {
-			return errorReply('invalid', '@everyone は学年ロールに割り当てられない。');
+			return errorReply('invalid', `ロール ${input.roleId} はこのサーバーに無い（削除済みか、別のサーバーの ID）。`);
 		}
 		if (role.managed) {
-			return errorReply('invalid', `ロール <@&${input.roleId}> は連携アプリが管理しているので、学年ロールにはできない。`);
+			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているので、学年ロールにはできない。`);
 		}
 
 		const { conflictGrade } = await ctx.ledger.setGradeRole(input.grade, input.roleId);
@@ -88,7 +89,7 @@ export const memberLeave = defineAction({
 	input: z.object({ user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す') }),
 	async run(ctx, input) {
 		const member = await ctx.ledger.setMemberStatus(input.user, 'left');
-		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
 
 		// 在籍でなくなったので学年ロールは外す（実送信はキューが直列に行う）。
 		let queued = 0;
@@ -124,7 +125,7 @@ export const memberReset = defineAction({
 		const member = await ctx.ledger.getMember(input.user);
 		const counts = await ctx.ledger.resetStats(input.user);
 		if (!member && counts.pending === 0) {
-			return reply(`<@${input.user}> は台帳にも承認待ちにも無い。`);
+			return errorReply('invalid', `<@${input.user}> は台帳にも承認待ちにも無い。`);
 		}
 
 		const fields = [
@@ -215,7 +216,7 @@ export const memberGrade = defineAction({
 		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。
 		const grade = input.grade === undefined ? undefined : assertKnownGrade(input.grade);
 		const member = await ctx.ledger.setMemberGrade(input.user, grade ?? null);
-		if (!member) return reply(`<@${input.user}> は台帳にいない。`);
+		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
 
 		let queued = 0;
 		let syncFailure = false;

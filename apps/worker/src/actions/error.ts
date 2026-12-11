@@ -1,1 +1,1 @@
-export type ActionErrorCode = 'conflict' | 'invalid' | 'unavailable';
+export type ActionErrorCode = 'conflict' | 'forbidden' | 'invalid' | 'unavailable';

@@ -77,14 +77,38 @@ describe('member.roles.set', () => {
 		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
 	});
 
+	it('@everyone は Discord 不達でも invalid（ロール一覧を取りに行かない）', async () => {
+		const reply = await gradeRoleSet.run(context({ guildId: GUILD_ID, restError: new Error('boom') }), {
+			grade: 2,
+			roleId: GUILD_ID,
+		});
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain('@everyone');
+		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+	});
+
 	it('連携アプリの managed ロールは invalid で、台帳を書かない', async () => {
 		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_A, true)] }), { grade: 2, roleId: ROLE_A });
 
 		expect(reply.kind).toBe('error');
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain(`「role-${ROLE_A}」`);
 		expect(replyText(reply)).toContain('連携アプリ');
+		expect(replyText(reply)).not.toContain('<@&');
 		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+	});
+
+	it('存在しないロールは ID をそのまま出し、バッククォートを使わない', async () => {
+		const reply = await gradeRoleSet.run(context({ roles: [] }), { grade: 2, roleId: ROLE_A });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(replyText(reply)).toContain(`ロール ${ROLE_A} はこのサーバーに無い`);
+		expect(replyText(reply)).not.toContain('`');
 	});
 
 	it('REST でロール一覧を取れなければ unavailable で、台帳を書かない', async () => {

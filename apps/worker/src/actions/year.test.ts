@@ -47,7 +47,7 @@ function member(discordId: string, grade: number | null): MemberView {
 }
 
 function replyText(result: ActionResult): string {
-	if (result.kind !== 'reply') throw new Error('reply を期待した');
+	if (result.kind === 'modal' || result.kind === 'pending') throw new Error('reply か error を期待した');
 	return plainText(result.components);
 }
 
@@ -124,17 +124,27 @@ describe('year.rollover（プレビュー）', () => {
 		expect(result.input).toMatchObject({ fiscal_year: 2026 });
 	});
 
-	it('対象者が居なければ積まない', async () => {
+	it('対象者が居なければ invalid で積まない', async () => {
 		const { ctx } = context({ members: [member(TARGET, 10)] });
-		expect(replyText(await yearRollover.run(ctx, { fiscal_year: 2026 }))).toContain('対象者が居ない');
+		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
+		expect(result.kind).toBe('error');
+		if (result.kind !== 'error') return;
+		expect(result.code).toBe('invalid');
+		expect(replyText(result)).toContain('対象者が居ない');
 	});
 
-	it('実行中・実行済みなら始めない', async () => {
-		const running = context({ open: CAMPAIGN });
-		expect(replyText(await yearRollover.run(running.ctx, {}))).toContain('実行中');
+	it('実行中・実行済みなら conflict で始めない', async () => {
+		const running = await yearRollover.run(context({ open: CAMPAIGN }).ctx, {});
+		expect(running.kind).toBe('error');
+		if (running.kind !== 'error') return;
+		expect(running.code).toBe('conflict');
+		expect(replyText(running)).toContain('実行中');
 
-		const done = context({ existing: { ...CAMPAIGN, closedAt: 1 } });
-		expect(replyText(await yearRollover.run(done.ctx, { fiscal_year: 2026 }))).toContain('実行済み');
+		const done = await yearRollover.run(context({ existing: { ...CAMPAIGN, closedAt: 1 } }).ctx, { fiscal_year: 2026 });
+		expect(done.kind).toBe('error');
+		if (done.kind !== 'error') return;
+		expect(done.code).toBe('conflict');
+		expect(replyText(done)).toContain('実行済み');
 	});
 });
 
@@ -166,18 +176,24 @@ describe('year.rollover.start', () => {
 		expect(JSON.stringify(sendMessage.mock.calls[0]?.[1])).toContain(formatJst(deadlineAt));
 	});
 
-	it('実行済みなら何もしない', async () => {
+	it('実行済みなら conflict で何もしない', async () => {
 		const { ctx, startPromotionCampaign, sendMessage } = context({ created: false });
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
 		expect(markDmNever(startPromotionCampaign)).toBe(1);
 		expect(sendMessage).not.toHaveBeenCalled();
+		expect(result.kind).toBe('error');
+		if (result.kind !== 'error') return;
+		expect(result.code).toBe('conflict');
 		expect(replyText(result)).toContain('実行済み');
 	});
 
-	it('別年度の進級確認が実行中なら開始せず、その年度を返す', async () => {
+	it('別年度の進級確認が実行中なら conflict で開始せず、その年度を返す', async () => {
 		const { ctx, sendMessage } = context({ created: false, campaign: CAMPAIGN });
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2027 });
 		expect(sendMessage).not.toHaveBeenCalled();
+		expect(result.kind).toBe('error');
+		if (result.kind !== 'error') return;
+		expect(result.code).toBe('conflict');
 		const body = replyText(result);
 		expect(body).toContain('2026年度の進級確認が実行中');
 		expect(body).toContain(formatJst(CAMPAIGN.deadlineAt));
