@@ -31,7 +31,9 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 
 ## デプロイ
 
-`cf auth login` 済みの手元で `pnpm deploy` を実行する（CI はデプロイしない）。事前に本番の secrets を登録する。
+main への push で GitHub Actions が自動デプロイする。リポジトリの secrets に `CLOUDFLARE_API_TOKEN`、variables に `CLOUDFLARE_ACCOUNT_ID` を登録しておく。
+
+`cf auth login` 済みの手元でデプロイする場合は `pnpm run deploy` を実行する。事前に本番の secrets を登録する。
 
 ```sh
 for name in DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN DISCORD_CLIENT_SECRET SESSION_SECRET DASHBOARD_TOKEN; do
