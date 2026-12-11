@@ -140,7 +140,6 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 	await next();
 });
 
-// 入部フォーム（dashboard の別ページ）。SPA フォールバックだと dashboard が返るので先に受ける。
 app.get('/apply', (c) => c.env.ASSETS.fetch(new Request(new URL('/apply.html', c.req.url), { method: 'GET', headers: c.req.raw.headers })));
 
 app.route('/api/apply', applyApi);

@@ -24,7 +24,6 @@ function notice(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))])] };
 }
 
-/** interaction を action に解決して実行する。Discord 固有の案内を返す。 */
 export async function dispatch(args: InteractionDispatchArgs): Promise<Reply> {
 	const { resolved } = args;
 

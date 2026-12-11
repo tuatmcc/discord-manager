@@ -289,8 +289,6 @@ export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: numbe
 	);
 }
 
-// --- 登録のリセット ---
-
 function countRows(db: SqlDatabase, query: string, ...bindings: unknown[]): number {
 	return Number(db.exec<{ count: number }>(query, ...bindings).toArray()[0]?.count ?? 0);
 }

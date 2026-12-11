@@ -1,4 +1,3 @@
-// action モジュールは defineAction() の副作用で registry に登録される。
 import './index';
 import { getAction } from './registry';
 import type { ActionContext, ActionErrorCode, Reply } from './types';
@@ -11,7 +10,10 @@ import { detailView } from '../discord/views';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** 撤去した入部モーダルの action。古いメッセージのボタンに案内を返すために持つ。 */
+/**
+ * 撤去済み入部モーダルの custom_id。Discord に残った古いボタンは送信時の custom_id をそのまま送るため、案内を返す。
+ * https://discord.com/developers/docs/interactions/receiving-and-responding
+ */
 const LEGACY_APPLY_ACTIONS = new Set([
 	'member.submit',
 	'member.submit.step2',
@@ -31,8 +33,7 @@ function errorNotice(code: ActionErrorCode, body: string): Reply {
 
 type ReplyView = { kind: 'reply'; components: APIMessageTopLevelComponent[] };
 
-/** 承認待ちの表示項目。古い申請など項目が無いものは summary を1項目として出す。 */
-function pendingFields(pending: PendingAction): PendingField[] {
+function pendingFieldsOrSummary(pending: PendingAction): PendingField[] {
 	return pending.fields.length > 0 ? pending.fields : [{ label: '内容', value: pending.summary }];
 }
 
@@ -47,7 +48,7 @@ function pendingView(args: { pending: PendingAction; canApprove: boolean; title?
 		kind: 'reply',
 		components: detailView({
 			title: args.title ?? '承認待ち',
-			fields: pendingFields(args.pending),
+			fields: pendingFieldsOrSummary(args.pending),
 			footer: args.footer ?? (args.canApprove ? '承認すると実行する。内容を確認してから押してくれ。' : '管理者が承認するまで待ってくれ。'),
 			buttons,
 		}),
@@ -62,7 +63,6 @@ async function runActionById(
 ): Promise<{ reply: Reply; pending: PendingAction | null }> {
 	const action = getAction(actionId);
 	if (!action) {
-		// 撤去した入部モーダルのボタンが古いメッセージに残っていることがある。
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
 			return {
 				reply: errorNotice('invalid', '入部申請は Web フォームに移った。`/member apply` から開き直してくれ。'),
@@ -102,7 +102,6 @@ async function runActionById(
 
 	if (result.kind === 'pending') {
 		const pending = await args.ledger.createPending({
-			// 承認後に別の action を走らせたいことがある（入部申請 -> register.execute など）。
 			actionId: result.actionId ?? action.id,
 			input: result.input ?? rawInput,
 			fields: result.fields,

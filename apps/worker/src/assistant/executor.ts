@@ -4,9 +4,6 @@ import { DiscordRest } from '../discord/rest';
 import { runActionWithAudit } from '../actions/execute';
 import type { AssistantActionExecutor } from './tools';
 
-/**
- * スラッシュコマンドと dashboard と同じ経路で、権限確認、入力検証、承認、監査を行う。
- */
 export function createActionExecutor(options: { env: Env; rest?: DiscordRest }): AssistantActionExecutor {
 	return async (actionId, input, run) => {
 		const { reply, pending } = await runActionWithAudit(

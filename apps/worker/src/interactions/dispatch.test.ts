@@ -209,7 +209,6 @@ describe('API からの承認', () => {
 		defineAction({ id: actionId, description: 'test', permission: 'member', input: z.object({}), run });
 		const pending = await ledger.createPending({ actionId, input: {}, summary: '申請', requestedBy: member.id });
 		const args = { env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest };
-		// getPending は async だが即座に現在行を返すため、両方が状態の更新前に open を読む。
 		const [winner, loser] = await Promise.all([
 			resolvePendingForApi(args, first, pending.id),
 			resolvePendingForApi(args, second, pending.id),

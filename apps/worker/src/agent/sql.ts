@@ -1,9 +1,5 @@
 import { MIGRATIONS } from './schema';
 
-/**
- * Durable Object の SQLite に対するクエリと同期トランザクション。
- * テストでは node:sqlite のアダプタを差し込む。
- */
 export type SqlDatabase = {
 	exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]): { toArray(): T[] };
 	transactionSync<T>(callback: () => T): T;

@@ -17,7 +17,6 @@ import type {
 
 export type GradeRoleSetResult = { settings: GuildSettings; conflictGrade: number | null };
 
-/** リセットで消えるものの件数。実行前の確認に出す。 */
 export type ResetCounts = {
 	profileFields: number;
 	yearRecords: number;

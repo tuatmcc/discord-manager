@@ -19,8 +19,8 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 ## このリポジトリで先に作ったもの
 
 - `apps/worker/cloudflare.config.ts` — Worker / bindings / exports の定義。`Env` 型もここから推論される
-- `apps/worker/src/domain/` — 部員と承認待ちのデータ型、学年・進級・ロールの判定。
-- `apps/worker/src/actions/` — 操作層。`defineAction` で登録し、zod で入力検証、`permission` で権限、実行と監査は `actions/execute.ts` に集約する
+- `apps/worker/src/domain/` — 部員と承認待ちのデータ型、学年・進級・ロールの判定
+- `apps/worker/src/actions/` — 操作層。`defineAction` で登録し、zod で入力検証、`permission` で権限
 - `apps/worker/src/agent/guild-agent.ts` — 台帳 Durable Object。1ギルド1インスタンス（`idFromName('guild:'+guildId)`）
   - 決定論的な処理だけを置く。LLM を挟む処理はここに入れない
 - `apps/worker/src/routes/interactions.ts` — 署名検証（生のボディ）→ 3秒以内の defer → 台帳/操作層 → `@original` の edit
@@ -29,17 +29,9 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 - `apps/dashboard/` — 管理画面。`hc<ApiType>` で API を叩く。ビルド成果物は worker の
   静的アセットとして同梱され、本番も dev も同じオリジンで配信される
 
-## 依存方向
-
-Discord の interaction、管理画面 API、アシスタントは `actions` の共通実行処理を呼ぶ。
-操作は `agent/api.ts` の `GuildAgentApi` を通じて台帳を読み書きする。
-台帳の実装と操作層は、部員や進級のルールを `domain` から参照する。
-dashboard は `src/api.ts` でルーターの型を取り込み、画面のデータ型を各エンドポイントの応答から導出する。
-`pnpm lint` はこれらの層をまたぐ import の向きを検査する。
-
 ## データモデル
 
-台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する。`migrate()` はスキーマ変更とバージョンの記録を同じトランザクションで確定する。
+台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する。
 
 | テーブル                        | 役割                                                                                |
 | ------------------------------- | ----------------------------------------------------------------------------------- |
@@ -48,15 +40,6 @@ dashboard は `src/api.ts` でルーターの型を取り込み、画面のデ�
 | `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                  |
 | `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.role.<n>`）                                |
 | `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                  |
-
-部員とプロフィールの保存、登録リセットはそれぞれ一つのトランザクションで行う。
-承認待ちの一覧は表示項目を読み出す。実行時に必要な入力は `pending_actions.input_json` に保存し、承認した操作の実行時に読み出す。
-共通実行処理が記録する監査ログには、操作名、実行者、対象、成否、失敗時のエラーコードを残す。
-
-### 学年と年度
-
-現在の学年は `members.grade` に保存する。1〜4 は学部、5〜6 は修士、10 は OB・OG を表し、学年が不明な部員には null を保存する。
-進級確認で受理した回答と管理者による訂正を台帳に反映する。年度の境界は日本時間で判定し、既定の開始月は4月とする。
 
 ### 年度ごとの履歴
 
