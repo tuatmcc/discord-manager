@@ -501,6 +501,7 @@ describe('設定・ロール同期 API', () => {
 		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
 		const recordAudit = vi.fn(async () => {});
+		const getSettings = vi.fn(async () => settings);
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_BOT_TOKEN: 'bot',
@@ -510,6 +511,7 @@ describe('設定・ロール同期 API', () => {
 				get: () => ({
 					setGradeRole,
 					clearGradeRole,
+					getSettings,
 					syncMemberRoles,
 					enqueueRoleResync,
 					roleQueueStatus,
@@ -523,6 +525,7 @@ describe('設定・ロール同期 API', () => {
 			env,
 			setGradeRole,
 			clearGradeRole,
+			getSettings,
 			syncMemberRoles,
 			enqueueRoleResync,
 			roleQueueStatus,
@@ -591,8 +594,8 @@ describe('設定・ロール同期 API', () => {
 		expect(invalidDelete.status).toBe(400);
 	});
 
-	it('PUT /api/settings/grade-roles/:grade は設定を更新して監査ログを残す', async () => {
-		const { env, setGradeRole, recordAudit } = tokenEnv();
+	it('PUT /api/settings/grade-roles/:grade は action 経由で設定し、監査ログを残す', async () => {
+		const { env, setGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
 			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
 			{
@@ -606,16 +609,17 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(setGradeRole).toHaveBeenCalledWith(2, roleId);
+		expect(getSettings).toHaveBeenCalledTimes(1);
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
 			action: 'member.roles.set',
 			target: '2',
-			detail: { roleId },
+			detail: { input: { grade: 2, roleId } },
 		});
 	});
 
-	it('DELETE /api/settings/grade-roles/:grade は対応を消す', async () => {
-		const { env, clearGradeRole, recordAudit } = tokenEnv();
+	it('DELETE /api/settings/grade-roles/:grade は action 経由で対応を消す', async () => {
+		const { env, clearGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
 			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
 			{ method: 'DELETE', headers: { authorization: 'Bearer secret' } },
@@ -625,7 +629,13 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(clearGradeRole).toHaveBeenCalledWith(2);
-		expect(recordAudit).toHaveBeenCalledWith({ actorId: 'token', action: 'member.roles.clear', target: '2' });
+		expect(getSettings).toHaveBeenCalledTimes(1);
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'token',
+			action: 'member.roles.clear',
+			target: '2',
+			detail: { input: { grade: 2 } },
+		});
 	});
 
 	it('GET /api/role-queue は件数と jobs を返す', async () => {

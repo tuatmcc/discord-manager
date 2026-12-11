@@ -84,9 +84,8 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 		}
 	}
 	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
-	// 学年が決まらないと /member roles が判定できないので、その場で知らせる。
 	if (member.grade === null) {
-		lines.push('※ 学年が未設定。`/member roles` はずれを判定できないので、`/member grade` で設定してくれ。');
+		lines.push('※ 学年が未設定。`/member roles check` はずれを判定できないので、ダッシュボードの部員詳細で設定してくれ。');
 	}
 	return memberReply(lines.join('\n'));
 }

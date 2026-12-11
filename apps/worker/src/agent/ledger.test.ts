@@ -127,6 +127,17 @@ describe('upsertMember', () => {
 		expect(getMember(db, 'u1')?.leftAt).not.toBeNull();
 	});
 
+	it('left を2回しても left_at は変わらない', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
+		setMemberStatus(db, 'u1', 'left', 1000);
+		setMemberStatus(db, 'u1', 'left', 2000);
+		expect(getMember(db, 'u1')?.leftAt).toBe(1000);
+
+		setMemberStatus(db, 'u1', 'active', 3000);
+		setMemberStatus(db, 'u1', 'left', 4000);
+		expect(getMember(db, 'u1')?.leftAt).toBe(4000);
+	});
+
 	it('一覧は学年の順（不明は最後）', () => {
 		upsertMember(db, { discordId: 'a', displayName: 'A', grade: 3 });
 		upsertMember(db, { discordId: 'b', displayName: 'B', grade: 1 });

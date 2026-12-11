@@ -44,9 +44,7 @@ export const promotionAnswer = defineAction({
 		const fiscalYear = Number(yearRaw);
 
 		if ((choice as string) === 'leave') {
-			return reply(
-				'退部はこの DM からはできない。抜けたいときは MCC の Discord サーバーから退出するか、管理者に `/member leave` を頼んでくれ。',
-			);
+			return reply('退部はこの DM からはできない。抜けたいときは MCC の Discord サーバーから退出するか、管理者に伝えてくれ。');
 		}
 
 		const result = await ctx.ledger.answerPromotion(fiscalYear, ctx.actor.id, choice);

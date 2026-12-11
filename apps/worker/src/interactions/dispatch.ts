@@ -28,8 +28,11 @@ const LEGACY_APPLY_ACTIONS = new Set([
  * 結果を返さない（設定やキューを変えるだけの）操作はコマンドに置かない方針。
  */
 const DASHBOARD_ONLY_ACTIONS = new Map([
-	['member.roles.set', '学年ロールの対応づけはダッシュボードから変える（`/member roles show` で今の対応を確認できる）。'],
-	['member.roles.clear', '学年ロールの対応づけはダッシュボードから変える（`/member roles show` で今の対応を確認できる）。'],
+	['member.roles.set', '学年ロールの対応づけはダッシュボードの「学年ロール」で変える。'],
+	['member.roles.clear', '学年ロールの対応づけはダッシュボードの「学年ロール」で変える。'],
+	['member.roles.show', '学年ロールの対応はダッシュボードの「学年ロール」で確認できる。'],
+	['member.grade', '学年の変更はダッシュボードの部員詳細から行う。'],
+	['member.leave', '退部はダッシュボードの部員詳細から行う。'],
 	['member.sync_roles', 'ロールの再同期はダッシュボードのロール同期から「全員を再同期」で積める。'],
 ]);
 
@@ -39,10 +42,11 @@ export type DispatchArgs = {
 	/** リクエストの origin（Web フォームの URL を組み立てる）。 */
 	origin?: string;
 	actor: Actor;
-	resolved: ResolvedInteraction;
 	ledger: GuildAgentApi;
 	rest: DiscordRest;
 };
+
+export type InteractionDispatchArgs = DispatchArgs & { resolved: ResolvedInteraction };
 
 function notice(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))])] };
@@ -83,8 +87,6 @@ async function runActionById(
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
 			return notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。');
 		}
-		const dashboardOnly = DASHBOARD_ONLY_ACTIONS.get(actionId);
-		if (dashboardOnly) return notice(dashboardOnly);
 		return notice(`action \`${actionId}\` は登録されていない。`);
 	}
 
@@ -164,8 +166,40 @@ export async function resolvePendingForApi(
 	return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
 }
 
+function auditTarget(input: Record<string, unknown>): string | undefined {
+	if (typeof input.user === 'string') return input.user;
+	if (typeof input.grade === 'number') return String(input.grade);
+	return undefined;
+}
+
+async function runActionWithAudit(args: DispatchArgs, actionId: string, input: Record<string, unknown>): Promise<Reply> {
+	const reply = await runActionById(args, actionId, input, null);
+	await args.ledger.recordAudit({
+		actorId: args.actor.id,
+		action: actionId,
+		target: auditTarget(input),
+		detail: { input },
+	});
+	return reply;
+}
+
+export async function dispatchActionForApi(
+	args: DispatchArgs,
+	actionId: string,
+	input: Record<string, unknown>,
+): Promise<{ ok: boolean; message: string }> {
+	try {
+		const reply = await runActionWithAudit(args, actionId, input);
+		return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('dispatch failed for api', { actionId, message });
+		return { ok: false, message: `処理に失敗した。\n\`${message}\`` };
+	}
+}
+
 /** interaction を action に解決して実行する。ここが操作層の入口。 */
-export async function dispatch(args: DispatchArgs): Promise<Reply> {
+export async function dispatch(args: InteractionDispatchArgs): Promise<Reply> {
 	const { resolved } = args;
 
 	try {
@@ -173,13 +207,10 @@ export async function dispatch(args: DispatchArgs): Promise<Reply> {
 			return await handlePending(args, resolved.verb, resolved.pendingId);
 		}
 
-		const reply = await runActionById(args, resolved.actionId, resolved.input, null);
-		await args.ledger.recordAudit({
-			actorId: args.actor.id,
-			action: resolved.actionId,
-			detail: { input: resolved.input },
-		});
-		return reply;
+		const dashboardOnly = DASHBOARD_ONLY_ACTIONS.get(resolved.actionId);
+		if (dashboardOnly) return notice(dashboardOnly);
+
+		return await runActionWithAudit(args, resolved.actionId, resolved.input);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('dispatch failed', { actionId: resolved.kind === 'action' ? resolved.actionId : resolved.verb, message });

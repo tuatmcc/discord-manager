@@ -86,7 +86,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 
 	if (drift.blocker === 'unknown-grade') {
 		lines.push('学年が決まっていないので、ずれの有無は判定できない。');
-		lines.push('`/member grade user:@… grade:N` で学年を上書きしてくれ（`/member roles check` で再確認できる）。');
+		lines.push('ダッシュボードの部員詳細で学年を設定してくれ（`/member roles check` で再確認できる）。');
 	} else if (drift.blocker === 'no-mapping') {
 		lines.push(`${drift.grade}年 のロールが guild_settings に未登録なので、ずれの有無は判定できない。`);
 		lines.push('ダッシュボードの「学年ロール」で対応を登録すれば比較できる。');

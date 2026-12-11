@@ -42,7 +42,7 @@ apps/dashboard/
 ├── vite.config.ts            # dev:dashboard 用の /api プロキシ（通常は worker が配る）
 └── src/
     ├── api.ts                # hc<ApiType>。worker の型を import している
-    └── main.ts               # サマリ・部員一覧・承認待ち・ロール同期キューの表示
+    └── main.ts               # サマリ・部員一覧・部員詳細・承認待ち・ロール同期キューの表示
 ```
 
 ## セットアップ

@@ -110,6 +110,37 @@
 								<th>学年</th>
 								<th>状態</th>
 								<th>承認 / 参加</th>
+								<th>操作</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+				</section>
+				<section id="member-detail" hidden>
+					<h2>部員詳細</h2>
+					<p id="detail-error" class="note error" hidden></p>
+					<dl id="detail-fields"></dl>
+					<h3>学年</h3>
+					<p class="note">変えると台帳に反映し、学年ロールをキューに積む。ロールは下の「ロールを同期」でずれを直せる。</p>
+					<div class="detail-actions">
+						<select id="detail-grade" aria-label="学年"></select>
+						<button id="detail-save" type="button">保存</button>
+					</div>
+					<div class="detail-actions">
+						<button id="detail-sync" type="button">ロールを同期</button>
+						<button id="detail-leave" type="button">退部にする</button>
+						<button id="detail-close" type="button">閉じる</button>
+					</div>
+					<h3>個人情報</h3>
+					<p class="note">個人情報はマスクした値だけを出す。生の値は API から返らない。</p>
+					<dl id="detail-profile"></dl>
+					<h3>年度履歴</h3>
+					<table id="detail-history">
+						<thead>
+							<tr>
+								<th>年度</th>
+								<th>学年</th>
+								<th>備考</th>
 							</tr>
 						</thead>
 						<tbody></tbody>

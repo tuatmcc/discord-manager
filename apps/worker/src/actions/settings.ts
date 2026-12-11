@@ -3,13 +3,13 @@ import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { Reply } from './types';
-import { assertKnownGrade, gradeLabel } from '../agent/grade';
+import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
 
 /**
  * 学年 -> ロールの対応づけ。
  *
- * 対応の登録・解除はダッシュボード（`PUT/DELETE /api/settings/grade-roles/:grade`）だけに置く。
- * ここには「表示」と「同期」だけを残す（結果を返さない設定変更をコマンドに増やさない）。
+ * 登録・解除の実体はここ。dashboard から action として呼ぶ。コマンドには出さない
+ * （結果を返さない設定変更をコマンドに増やさない）。
  * 個人情報は扱わない。
  */
 
@@ -17,26 +17,30 @@ function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
 }
 
-function describeSettings(settings: { fiscalStartMonth: number; gradeRoleIds: Record<number, string> }): string {
-	const grades = Object.keys(settings.gradeRoleIds)
-		.map(Number)
-		.sort((a, b) => a - b);
-	const lines = [
-		`年度開始月: ${settings.fiscalStartMonth}月`,
-		grades.length === 0
-			? '学年ロール: 未設定'
-			: `学年ロール:\n${grades.map((grade) => `- ${gradeLabel(grade)} → <@&${settings.gradeRoleIds[grade]}>`).join('\n')}`,
-	];
-	return lines.join('\n');
-}
-
-export const gradeRoleShow = defineAction({
-	id: 'member.roles.show',
-	description: '学年ロールの対応を表示する',
+export const gradeRoleSet = defineAction({
+	id: 'member.roles.set',
+	description: '学年にロールを対応づける',
 	permission: 'admin',
-	input: z.object({}),
-	async run(ctx) {
-		return reply(`**学年ロールの設定**\n${describeSettings(await ctx.ledger.getSettings())}`);
+	input: z.object({
+		grade: z.coerce.number().int().refine(isKnownGrade, '学年は 1〜6 か 10 から選ぶ'),
+		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
+	}),
+	async run(ctx, input) {
+		await ctx.ledger.setGradeRole(input.grade, input.roleId);
+		return reply(`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定した。`);
+	},
+});
+
+export const gradeRoleClear = defineAction({
+	id: 'member.roles.clear',
+	description: '学年とロールの対応を消す',
+	permission: 'admin',
+	input: z.object({
+		grade: z.coerce.number().int().refine(isKnownGrade, '学年は 1〜6 か 10 から選ぶ'),
+	}),
+	async run(ctx, input) {
+		await ctx.ledger.clearGradeRole(input.grade);
+		return reply(`**${gradeLabel(input.grade)}** の対応を消した。`);
 	},
 });
 
@@ -63,7 +67,6 @@ export const memberLeave = defineAction({
 			console.error('role sync failed after leave', { discordId: input.user, error: String(error) });
 			return reply(`<@${input.user}> を退部にした。学年ロールの同期に失敗したので、ダッシュボードの「全員を再同期」でやり直してくれ。`);
 		}
-		await ctx.ledger.recordAudit({ actorId: ctx.actor.id, action: 'member.leave', target: input.user });
 		return reply(
 			[`<@${input.user}> を退部にした。`, queued > 0 ? `学年ロール: ${queued} 件をキューに積んだ。` : '学年ロール: 外すものは無い。'].join(
 				'\n',
@@ -190,12 +193,6 @@ export const memberGrade = defineAction({
 			logError('role sync failed after grade change', error, { discordId: input.user });
 			syncFailure = true;
 		}
-		await ctx.ledger.recordAudit({
-			actorId: ctx.actor.id,
-			action: 'member.grade',
-			target: input.user,
-			detail: { grade: grade ?? null },
-		});
 		const gradeLine = grade === undefined ? '学年を不明に戻した。' : `学年を ${gradeLabel(grade)} にした。`;
 		return reply(
 			[

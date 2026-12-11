@@ -7,7 +7,7 @@ import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { defineAction } from '../actions/registry';
 import type { Actor } from '../actions/types';
-import { dispatch } from './dispatch';
+import { dispatch, dispatchActionForApi } from './dispatch';
 
 const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
 const member: Actor = { id: 'member', name: 'member', isAdmin: false };
@@ -191,7 +191,7 @@ function fakeLedger(): GuildAgentApi {
 			audits.push(entry);
 		},
 		async listAudit() {
-			return [];
+			return audits.map((entry) => ({ at: 0, actorId: entry.actorId, action: entry.action, target: entry.target ?? null }));
 		},
 	};
 }
@@ -535,8 +535,15 @@ describe('dispatch', () => {
 		expect(firstText(reply.components)).toContain('登録されていない');
 	});
 
-	it('ダッシュボードに移した操作は案内を返す（設定の変更・再同期）', async () => {
-		for (const actionId of ['member.roles.set', 'member.roles.clear', 'member.sync_roles']) {
+	it('ダッシュボードに移した操作は案内を返す（古いコマンド登録）', async () => {
+		for (const actionId of [
+			'member.roles.set',
+			'member.roles.clear',
+			'member.roles.show',
+			'member.grade',
+			'member.leave',
+			'member.sync_roles',
+		]) {
 			const reply = await dispatch({
 				env: testEnv,
 				guildId: 'g',
@@ -548,5 +555,31 @@ describe('dispatch', () => {
 			if (reply.kind !== 'reply') throw new Error('reply を期待した');
 			expect(firstText(reply.components), actionId).toContain('ダッシュボード');
 		}
+	});
+
+	it('API 経由なら案内を通さずに action を実行し、監査を残す', async () => {
+		const ledger = fakeLedger();
+		const roleId = '123456789012345678';
+		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'member.roles.set', {
+			grade: 3,
+			roleId,
+		});
+
+		expect(result.ok).toBe(true);
+		expect(result.message).toContain(roleId);
+		expect((await ledger.getSettings()).gradeRoleIds[3]).toBe(roleId);
+		expect(await ledger.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.roles.set', target: '3' }]);
+	});
+
+	it('member.grade の監査は action 内と二重にせず、対象を持つ', async () => {
+		const ledger = fakeLedger();
+		const discordId = '111111111111111111';
+		await ledger.upsertMember({ discordId, displayName: 'OKAZU', status: 'active', grade: 3 });
+		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'member.grade', {
+			user: discordId,
+		});
+
+		expect(result.ok).toBe(true);
+		expect(await ledger.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.grade', target: discordId }]);
 	});
 });
