@@ -27,7 +27,7 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 
 `/member apply` は入部申請の Web フォーム（`/apply`）を返し、`/member whoami` は自分の登録内容を返す。
 管理者は `/member list|pending|roles check|reset user` を使う。承認されると登録情報に反映される。
-学年ロールの対応づけと年度の操作は dashboard から行う。
+学年ロールの対応づけと年度の操作は dashboard から行う。入部申請の承認依頼は dashboard で指定したチャンネルにも送れる。
 
 ## デプロイ
 

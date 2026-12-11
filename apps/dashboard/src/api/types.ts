@@ -6,6 +6,7 @@ type GuildApiClient = ReturnType<typeof guildApi>;
 export type GuildSummary = InferResponseType<typeof guildsApi.guilds.$get, 200>['guilds'][number];
 export type GuildSettings = InferResponseType<GuildApiClient['settings']['$get'], 200>['settings'];
 export type AssignableRole = InferResponseType<GuildApiClient['roles']['$get'], 200>['roles'][number];
+export type GuildChannel = InferResponseType<GuildApiClient['channels']['$get'], 200>['channels'][number];
 export type MemberView = InferResponseType<GuildApiClient['members']['$get'], 200>['members'][number];
 export type MemberDetail = InferResponseType<GuildApiClient['members'][':discordId']['$get'], 200>;
 export type PendingAction = InferResponseType<GuildApiClient['pending']['$get'], 200>['pending'][number];

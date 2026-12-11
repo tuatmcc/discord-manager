@@ -678,7 +678,7 @@ describe('設定・ロール同期 API', () => {
 	});
 
 	const roleId = '123456789012345678';
-	const settings = { fiscalStartMonth: 4, maxGrade: 10, gradeRoleIds: { 2: roleId } };
+	const settings = { fiscalStartMonth: 4, maxGrade: 10, gradeRoleIds: { 2: roleId }, applyApprovalChannelId: null };
 	const queue = { queued: 3, done: 1, failed: 0, resyncing: 2, resyncFailed: 1 };
 	const jobs = [
 		{

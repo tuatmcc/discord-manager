@@ -187,10 +187,11 @@ export function setProfileField(db: SqlDatabase, discordId: string, key: string,
 export const SETTINGS_KEYS = {
 	fiscalStartMonth: 'fiscal.start_month',
 	gradeRolePrefix: 'grade.role.',
+	applyApprovalChannel: 'apply.approval_channel',
 } as const;
 
 export function defaultSettings(): GuildSettings {
-	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {} };
+	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, applyApprovalChannelId: null };
 }
 
 export function readSettings(db: SqlDatabase): GuildSettings {
@@ -201,6 +202,10 @@ export function readSettings(db: SqlDatabase): GuildSettings {
 		if (row.key === SETTINGS_KEYS.fiscalStartMonth) {
 			const month = Number(row.value);
 			if (Number.isInteger(month) && month >= 1 && month <= 12) settings.fiscalStartMonth = month;
+			continue;
+		}
+		if (row.key === SETTINGS_KEYS.applyApprovalChannel) {
+			if (/^\d{17,20}$/.test(row.value)) settings.applyApprovalChannelId = row.value;
 			continue;
 		}
 		if (row.key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) {

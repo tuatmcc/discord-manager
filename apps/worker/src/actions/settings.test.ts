@@ -1,4 +1,5 @@
-import type { APIRole } from 'discord-api-types/v10';
+import type { APIRole, RESTGetAPIGuildChannelsResult } from 'discord-api-types/v10';
+import { ChannelType } from 'discord-api-types/v10';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildStoreApi } from '../guild-store/contract';
 import * as queries from '../agent/queries';
@@ -6,12 +7,14 @@ import { migrate, type SqlDatabase } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import { gradeRoleClear, gradeRoleSet } from './settings';
+import { applyApprovalChannelClear, applyApprovalChannelSet, gradeRoleClear, gradeRoleSet } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
 const GUILD_ID = '967510601578446941';
 const ROLE_A = '123456789012345678';
 const ROLE_B = '987654321098765432';
+const CHANNEL_A = '111111111111111111';
+const CHANNEL_B = '222222222222222222';
 
 let db: SqlDatabase & { close(): void };
 
@@ -24,15 +27,26 @@ function role(id: string, managed = false): APIRole {
 	return { id, name: `role-${id}`, managed } as APIRole;
 }
 
+function channel(id: string, name: string, type: ChannelType = ChannelType.GuildText, position = 0) {
+	return { id, name, type, position } as RESTGetAPIGuildChannelsResult[number];
+}
+
 function replyText(result: ActionResult): string {
 	if (result.kind === 'modal' || result.kind === 'pending') throw new Error('reply か error を期待した');
 	return plainText(result.components);
 }
 
-function context(options: { guildId?: string; roles?: APIRole[]; restError?: Error } = {}): ActionContext {
+function context(
+	options: { guildId?: string; roles?: APIRole[]; channels?: RESTGetAPIGuildChannelsResult; restError?: Error } = {},
+): ActionContext {
 	const setGradeRole = async (grade: number, roleId: string) => queries.setGradeRole(db, grade, roleId);
 	const clearGradeRole = async (grade: number) => {
 		queries.clearGradeRole(db, grade);
+		return queries.readSettings(db);
+	};
+	const setApplyApprovalChannel = async (channelId: string | null) => {
+		if (channelId === null) queries.clearSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel);
+		else queries.writeSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel, channelId);
 		return queries.readSettings(db);
 	};
 	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
@@ -41,12 +55,16 @@ function context(options: { guildId?: string; roles?: APIRole[]; restError?: Err
 			if (options.restError) throw options.restError;
 			return roles;
 		},
+		async getGuildChannels() {
+			if (options.restError) throw options.restError;
+			return options.channels ?? [];
+		},
 	} as unknown as DiscordRest;
 	return {
 		env: {} as Env,
 		guildId: options.guildId ?? 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		guildStore: { setGradeRole, clearGradeRole } as unknown as GuildStoreApi,
+		guildStore: { setGradeRole, clearGradeRole, setApplyApprovalChannel } as unknown as GuildStoreApi,
 		rest,
 		approval: null,
 	};
@@ -160,6 +178,64 @@ describe('member.roles.set', () => {
 		expect(replyText(reply)).toContain('学年7');
 		expect(replyText(reply)).toContain('先にそちらを外してくれ');
 		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
+	});
+});
+
+describe('member.apply.channel.set', () => {
+	it('テキストチャンネルを通知先に保存する', async () => {
+		const reply = await applyApprovalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'general')] }), {
+			channelId: CHANNEL_A,
+		});
+
+		expect(reply.kind).toBe('reply');
+		expect(replyText(reply)).toContain(`<#${CHANNEL_A}>`);
+		expect(queries.readSettings(db).applyApprovalChannelId).toBe(CHANNEL_A);
+	});
+
+	it('アナウンスチャンネルも通知先にできる', async () => {
+		const reply = await applyApprovalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'news', ChannelType.GuildAnnouncement)] }), {
+			channelId: CHANNEL_A,
+		});
+
+		expect(reply.kind).toBe('reply');
+		expect(queries.readSettings(db).applyApprovalChannelId).toBe(CHANNEL_A);
+	});
+
+	it('テキスト以外のチャンネルは invalid で、設定しない', async () => {
+		const reply = await applyApprovalChannelSet.run(
+			context({ channels: [channel(CHANNEL_A, 'vc', ChannelType.GuildVoice), channel(CHANNEL_B, 'general')] }),
+			{ channelId: CHANNEL_A },
+		);
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(queries.readSettings(db).applyApprovalChannelId).toBeNull();
+	});
+
+	it('REST でチャンネル一覧を取れなければ unavailable で、設定しない', async () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const reply = await applyApprovalChannelSet.run(context({ restError: new Error('boom') }), { channelId: CHANNEL_A });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('unavailable');
+			expect(queries.readSettings(db).applyApprovalChannelId).toBeNull();
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
+describe('member.apply.channel.clear', () => {
+	it('通知先を消す', async () => {
+		queries.writeSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel, CHANNEL_A);
+
+		const reply = await applyApprovalChannelClear.run(context(), {});
+
+		expect(reply.kind).toBe('reply');
+		expect(queries.readSettings(db).applyApprovalChannelId).toBeNull();
 	});
 });
 

@@ -171,6 +171,13 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.readSettings(db);
 	}
 
+	setApplyApprovalChannel(channelId: string | null): GuildSettings {
+		const db = this.db;
+		if (channelId === null) queries.clearSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel);
+		else queries.writeSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel, channelId);
+		return queries.readSettings(db);
+	}
+
 	private async scheduleAlarm(delayMs: number): Promise<void> {
 		const at = Date.now() + Math.max(0, delayMs);
 		const current = await this.ctx.storage.getAlarm();

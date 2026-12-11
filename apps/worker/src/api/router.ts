@@ -5,6 +5,7 @@ import type { RoleJobView } from '../domain/role-job';
 import { isKnownGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
 import { assignableRoles } from '../discord/roles';
+import { approvalChannels } from '../discord/channels';
 import { logError } from '../discord/errors';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
@@ -12,8 +13,7 @@ import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/pr
 
 export type { ApplyApiType } from './apply';
 
-const ROLE_ID_PATTERN = /^\d{17,20}$/;
-const DISCORD_ID_PATTERN = /^\d{17,20}$/;
+const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
 
 export type RunAction = (
 	actionId: string,
@@ -90,11 +90,20 @@ export const api = new Hono<GuildApiEnv>()
 			return c.json({ error: 'failed to fetch guild roles' }, 502);
 		}
 	})
+	.get('/channels', async (c) => {
+		try {
+			const channels = await c.get('rest').getGuildChannels(c.get('guildId'));
+			return c.json({ channels: approvalChannels(channels) });
+		} catch (error) {
+			logError('api: failed to fetch guild channels', error, { guildId: c.get('guildId') });
+			return c.json({ error: 'failed to fetch guild channels' }, 502);
+		}
+	})
 	.put(
 		'/settings/grade-roles/:grade',
 		validator('json', (value, c) => {
 			const roleId = typeof value === 'object' && value !== null ? (value as { roleId?: unknown }).roleId : undefined;
-			if (typeof roleId !== 'string' || !ROLE_ID_PATTERN.test(roleId)) {
+			if (typeof roleId !== 'string' || !SNOWFLAKE_PATTERN.test(roleId)) {
 				return c.json({ error: 'roleId must be a 17-20 digit string' }, 400);
 			}
 			return { roleId };
@@ -115,6 +124,27 @@ export const api = new Hono<GuildApiEnv>()
 		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
 		const { ok, message, code } = await c.get('runAction')('member.roles.clear', { grade });
+		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
+		return c.json({ settings: await c.get('guildStore').getSettings() });
+	})
+	.put(
+		'/settings/apply-approval-channel',
+		validator('json', (value, c) => {
+			const channelId = typeof value === 'object' && value !== null ? (value as { channelId?: unknown }).channelId : undefined;
+			if (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId)) {
+				return c.json({ error: 'channelId must be a 17-20 digit string' }, 400);
+			}
+			return { channelId };
+		}),
+		async (c) => {
+			const { channelId } = c.req.valid('json');
+			const { ok, message, code } = await c.get('runAction')('member.apply.channel.set', { channelId });
+			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
+			return c.json({ settings: await c.get('guildStore').getSettings() });
+		},
+	)
+	.delete('/settings/apply-approval-channel', async (c) => {
+		const { ok, message, code } = await c.get('runAction')('member.apply.channel.clear', {});
 		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ settings: await c.get('guildStore').getSettings() });
 	})
@@ -197,7 +227,7 @@ export const api = new Hono<GuildApiEnv>()
 		}),
 		async (c) => {
 			const discordId = c.req.param('discordId');
-			if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+			if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 			const { grade } = c.req.valid('json');
 
 			const { ok, message, code } = await c.get('runAction')('member.grade', {
@@ -210,7 +240,7 @@ export const api = new Hono<GuildApiEnv>()
 	)
 	.post('/members/:discordId/leave', async (c) => {
 		const discordId = c.req.param('discordId');
-		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
 		const { ok, message, code } = await c.get('runAction')('member.leave', { user: discordId });
 		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
@@ -218,7 +248,7 @@ export const api = new Hono<GuildApiEnv>()
 	})
 	.post('/members/:discordId/reset', async (c) => {
 		const discordId = c.req.param('discordId');
-		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
 		const { ok, message, pendingId, code } = await c.get('runAction')('member.reset', { user: discordId });
 		if (!ok) return c.json({ error: message }, actionErrorStatus(code));

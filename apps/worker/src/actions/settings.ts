@@ -6,6 +6,7 @@ import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../domain/grade';
 import { knownGradeInput } from './grade-input';
+import { approvalChannels } from '../discord/channels';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
@@ -68,6 +69,45 @@ export const gradeRoleClear = defineAction({
 	async run(ctx, input) {
 		await ctx.guildStore.clearGradeRole(input.grade);
 		return reply(`**${gradeName(input.grade)}** の対応を消した。`);
+	},
+});
+
+export const applyApprovalChannelSet = defineAction({
+	id: 'member.apply.channel.set',
+	llm: true,
+	description: '入部申請の承認依頼を送るチャンネルを設定する',
+	permission: 'admin',
+	input: z.object({
+		channelId: z.string().regex(/^\d{17,20}$/, 'チャンネル ID を渡す'),
+	}),
+	async run(ctx, input) {
+		let channels;
+		try {
+			channels = approvalChannels(await ctx.rest.getGuildChannels(ctx.guildId));
+		} catch (error) {
+			logError('apply approval channel: failed to fetch guild channels', error, { guildId: ctx.guildId });
+			return errorReply('unavailable', 'Discord からチャンネル一覧を取れなかった。時間をおいてもう一度試してくれ。');
+		}
+
+		const channel = channels.find((candidate) => candidate.id === input.channelId);
+		if (!channel) {
+			return errorReply('invalid', `チャンネル ${input.channelId} はこのサーバーのテキストチャンネルに無い。`);
+		}
+
+		await ctx.guildStore.setApplyApprovalChannel(channel.id);
+		return reply(`入部申請の承認依頼を <#${channel.id}> に送るようにした。`);
+	},
+});
+
+export const applyApprovalChannelClear = defineAction({
+	id: 'member.apply.channel.clear',
+	llm: true,
+	description: '入部申請の承認依頼の送信先を消す',
+	permission: 'admin',
+	input: z.object({}),
+	async run(ctx) {
+		await ctx.guildStore.setApplyApprovalChannel(null);
+		return reply('入部申請の承認依頼をチャンネルに送らないようにした。');
 	},
 });
 

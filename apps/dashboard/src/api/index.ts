@@ -4,6 +4,7 @@ export type {
 	AssistantActionRecord,
 	AuthMe,
 	AssignableRole,
+	GuildChannel,
 	GuildSettings,
 	GuildSummary,
 	MemberDetail,
