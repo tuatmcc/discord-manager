@@ -101,6 +101,12 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('member.sync_roles')).toBeUndefined();
 	});
 
+	it('year コマンドは無い（年度の操作は dashboard から action を呼ぶ）', () => {
+		expect(commands.map((command) => command.name)).not.toContain('year');
+		expect(getAction('year.snapshot')).toBeDefined();
+		expect(getAction('year.rollover')).toBeDefined();
+	});
+
 	it('コマンド名とオプション名は Discord の制約（小文字・32文字以内）を満たす', () => {
 		const check = (name: string) => {
 			expect(name.length).toBeLessThanOrEqual(32);
