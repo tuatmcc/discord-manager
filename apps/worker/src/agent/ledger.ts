@@ -139,7 +139,8 @@ export function setMemberStatus(db: SqlDatabase, discordId: string, status: Memb
 	const approvedAt = status === 'active' ? now : null;
 	const leftAt = status === 'left' ? now : null;
 	db.exec(
-		`UPDATE members SET status = ?, approved_at = COALESCE(?, approved_at), left_at = COALESCE(?, left_at), updated_at = ?
+		`UPDATE members SET status = ?, approved_at = COALESCE(?, approved_at),
+		 left_at = CASE WHEN status = 'left' THEN left_at ELSE COALESCE(?, left_at) END, updated_at = ?
 		 WHERE discord_id = ?`,
 		status,
 		approvedAt,
