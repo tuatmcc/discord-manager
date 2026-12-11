@@ -8,7 +8,7 @@ import { truncate } from '../discord/components';
 import { logError } from '../errors';
 import { parseAssistantName, type AssistantIdentity } from './client';
 import { createActionExecutor } from './executor';
-import { unansweredReply } from './failure';
+import { failureReply, failureText, unansweredReply } from './failure';
 import {
 	ASSISTANT_MAX_MESSAGE_LENGTH,
 	ASSISTANT_MAX_TURNS,
@@ -68,6 +68,15 @@ export class GuildAssistant extends DurableObject<Env> {
 		this.actions = actions;
 		this.running = true;
 		try {
+			try {
+				await this.harness.session().setModel(this.ai(this.env.ASSISTANT_MODEL));
+			} catch (error) {
+				const failure = failureReply('model_error', failureText(error));
+				if (failure.errorMessage !== undefined) {
+					logError('assistant: set model failed', failure.errorMessage, { model: this.env.ASSISTANT_MODEL });
+				}
+				return { reply: truncate(failure.text), actions } satisfies AssistantReply;
+			}
 			const answer = await this.harness.prompt(message);
 			if (answer.status === 'done') return { reply: truncate(answer.text ?? ''), actions } satisfies AssistantReply;
 			const failure = unansweredReply(answer.reason ?? answer.status, answer.messages);

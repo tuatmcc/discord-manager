@@ -8,9 +8,18 @@ export type AssistantFailure = {
 };
 
 export function unansweredReply(reason: string, messages: unknown): AssistantFailure {
-	const errorMessage = providerErrorMessage(messages);
+	return failureReply(reason, providerErrorMessage(messages));
+}
+
+export function failureReply(reason: string, errorMessage: string | undefined): AssistantFailure {
 	const text = `応答を作れなかった（${reason}）。`;
 	return { text: errorMessage === undefined ? text : `${text}\n${errorMessage}`, errorMessage };
+}
+
+export function failureText(error: unknown): string | undefined {
+	if (!(error instanceof Error) && typeof error !== 'string') return undefined;
+	const message = (error instanceof Error ? error.message : error).trim();
+	return message.length > 0 ? truncate(message, MAX_PROVIDER_ERROR_LENGTH) : undefined;
 }
 
 function providerErrorMessage(messages: unknown): string | undefined {

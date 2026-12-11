@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unansweredReply } from './failure';
+import { failureReply, failureText, unansweredReply } from './failure';
 
 describe('unansweredReply', () => {
 	it('失敗した assistant エントリの errorMessage を理由に添える', () => {
@@ -34,5 +34,20 @@ describe('unansweredReply', () => {
 			expect(failure.errorMessage).toBeUndefined();
 			expect(failure.text).toBe('応答を作れなかった（model_error）。');
 		}
+	});
+});
+
+describe('failureReply / failureText', () => {
+	it('例外のメッセージを理由に添える', () => {
+		const failure = failureReply('model_error', failureText(new Error('set model failed')));
+
+		expect(failure.errorMessage).toBe('set model failed');
+		expect(failure.text).toBe('応答を作れなかった（model_error）。\nset model failed');
+	});
+
+	it('例外でない値や空のメッセージは理由だけにする', () => {
+		expect(failureText(undefined)).toBeUndefined();
+		expect(failureText(new Error('   '))).toBeUndefined();
+		expect(failureReply('model_error', undefined).text).toBe('応答を作れなかった（model_error）。');
 	});
 });
