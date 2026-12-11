@@ -68,10 +68,15 @@ export const api = new Hono<{
 			const grade = parseGrade(c.req.param('grade'));
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
+			if (roleId === c.get('guildId')) return c.json({ error: '@everyone は学年ロールに割り当てられない。' }, 400);
 
 			const { ok, message } = await c.get('runAction')('member.roles.set', { grade, roleId });
 			if (!ok) return c.json({ error: message }, 500);
-			return c.json({ settings: await c.get('ledger').getSettings() });
+
+			// action が保存しなかった（＝別の学年が同じロールを使っている）なら衝突として返す。
+			const settings = await c.get('ledger').getSettings();
+			if (settings.gradeRoleIds[grade] !== roleId) return c.json({ error: message }, 409);
+			return c.json({ settings });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {

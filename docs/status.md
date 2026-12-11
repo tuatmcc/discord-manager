@@ -22,6 +22,8 @@
 書き込みは dashboard の API も操作層（actions）を通して実行する。
 対応を変えたあと「全員を再同期」を押すと、`role_resync_jobs` に積まれた順に alarm が1人ずつ
 突き合わせ、差分だけ `role_jobs` に流れる。
+同じロールを複数の学年には割り当てられない（保存は 409）。既存の重複は自動で直さないので、
+画面で重複を確認して片方を外す。
 
 年度のスナップショット記録と4月の進級確認（DM）も dashboard の「年度」から行う
 （`POST /api/g/:guildId/years/:fiscalYear/snapshot|rollover`）。
