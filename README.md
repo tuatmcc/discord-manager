@@ -12,14 +12,9 @@ cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # 鍵とトークンを
 
 pnpm dev              # dashboard をビルドしてから cf dev（http://127.0.0.1:8787）
                       # → 画面も /api も同じオリジン。dashboard は vite build --watch で再生成される
-
-# HMR したいときは worker と dashboard を別々に動かす
-pnpm dev:worker       # cf dev（http://127.0.0.1:8787）
-pnpm dev:dashboard    # vite dev（http://127.0.0.1:5173）。/api は worker へプロキシ
 ```
 
-`pnpm dev` では worker が dashboard を配るので同一オリジン。`dev:dashboard`（vite dev）だけを使うときは
-proxy が `/api` を worker へ流す。
+`pnpm dev` では worker が dashboard を配るので、画面も `/api` も同じオリジンになる。
 
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` / `DISCORD_GUILD_ID` を書き換える。
 
