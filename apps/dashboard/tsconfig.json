@@ -3,9 +3,10 @@
 	"compilerOptions": {
 		"lib": ["es2024", "dom", "dom.iterable"],
 		"types": ["node", "vite/client"],
+		"jsx": "react-jsx",
 		"paths": {
 			"@worker/api/router": ["../worker/src/api/router.ts"]
 		}
 	},
-	"include": ["src/**/*.ts", "vite.config.ts"]
+	"include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]
 }

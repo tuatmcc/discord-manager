@@ -13,3 +13,8 @@ export type YearRecord = InferResponseType<GuildApiClient['years'][':fiscalYear'
 export type AssistantActionRecord = InferResponseType<GuildApiClient['assistant']['$post'], 200>['actions'][number];
 export type RoleQueue = InferResponseType<GuildApiClient['role-queue']['$get'], 200>;
 export type ApplyState = InferResponseType<typeof applyApi.$get, 200>;
+
+export type AuthMe = {
+	authenticated: boolean;
+	user: { id: string; name: string; inGuild: boolean; managedGuildIds: string[] } | null;
+};

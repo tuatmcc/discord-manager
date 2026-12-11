@@ -2,6 +2,7 @@ export { applyApi, guildApi, guildsApi } from './client';
 export type {
 	ApplyState,
 	AssistantActionRecord,
+	AuthMe,
 	AssignableRole,
 	GuildSettings,
 	GuildSummary,
