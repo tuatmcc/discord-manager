@@ -24,8 +24,12 @@
 突き合わせ、差分だけ `role_jobs` に流れる。
 
 年度のスナップショット記録と4月の進級確認（DM）も dashboard の「年度」から行う
-（`POST /api/g/:guildId/years/:fiscalYear/snapshot|rollover`）。進級確認は承認待ちを積み、
-承認後に `year.rollover.start` が対象者へ DM を送る。登録のリセットは `/member reset` に加えて
+（`POST /api/g/:guildId/years/:fiscalYear/snapshot|rollover`）。進級確認は対象年度・対象者・回答期限を
+承認待ちで見せ、承認後に `year.rollover.start` が対象者へ DM を送る。対象年度の既定は
+「進級後の学年が属する年度」（4月前なら翌年度）で、回答期限は申請時に決まり承認が遅れても伸びない。
+open な進級確認は同時に1つだけで、別年度のものが実行中なら新しく始めない。
+DM は承認 API では実行コンテキスト（`waitUntil`）に回して裏で送り、結果は承認待ちと監査ログに残す。
+登録のリセットは `/member reset` に加えて
 dashboard の部員詳細からも申請できる（`POST /api/g/:guildId/members/:discordId/reset`）。
 
 ## 仕組み
@@ -55,6 +59,8 @@ dashboard の部員詳細からも申請できる（`POST /api/g/:guildId/member
 - 全員の再同期は `role_resync_jobs` に積む（1ティック1人・1.2秒間隔で突き合わせ、失敗はバックオフして4回で failed）。
   dashboard の「全員を再同期」が `POST /api/g/:guildId/sync-roles` を叩く。1リクエストで人数分の Discord API は叩かない
 - 4月の進級確認: dashboard の「年度」から開始し、対象者（学部1〜修士2の在籍者）と期限を見せて承認 → `year.rollover.start` が DM を送る。
+  対象年度は進級後の学年が属する年度（4月前なら翌年度）。期限は申請時に決まり、承認時の再計算はしない。
+  承認 API では `waitUntil` に回して裏で DM を送り、1リクエストで人数分の Discord API を待たない。
   DM は来年度の学年をこちらで計算して提示し、合っているかだけを聞く（「来年度は 学部3年 になる。合ってるか？」＋期限）。
   - 学部1〜3・修士1: 合ってる / 違う
   - 学部4: 合ってる（修士1＝大学院に進学）/ 学部4年のまま（留年）/ 卒業してOB・OG / 違う
