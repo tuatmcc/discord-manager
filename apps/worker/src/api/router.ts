@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildAgentApi } from '../agent/api';
-import type { GuildSettings } from '../agent/types';
 import type { RoleJobView } from '../agent/role-queue';
 import { isKnownGrade } from '../agent/grade';
 import { maskProfile } from '../agent/privacy';
 import { assignableRoles } from '../discord/roles';
 import { logError } from '../errors';
 import type { DiscordRest } from '../discord/rest';
+import type { ActionErrorCode } from '../actions/error';
 
 /**
  * ダッシュボード向けの JSON API。
@@ -24,7 +24,20 @@ const DISCORD_ID_PATTERN = /^\d{17,20}$/;
 export type RunAction = (
 	actionId: string,
 	input: Record<string, unknown>,
-) => Promise<{ ok: boolean; message: string; pendingId: string | null }>;
+) => Promise<{ ok: boolean; message: string; pendingId: string | null; code: ActionErrorCode | null }>;
+
+function actionErrorStatus(code: ActionErrorCode | null): 400 | 409 | 500 | 502 {
+	switch (code) {
+		case 'conflict':
+			return 409;
+		case 'invalid':
+			return 400;
+		case 'unavailable':
+			return 502;
+		default:
+			return 500;
+	}
+}
 
 function parseGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
@@ -36,14 +49,6 @@ function parseRemovableGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
 	return Number.isInteger(grade) && grade >= 1 && grade <= 99 ? grade : null;
-}
-
-function conflictGradeOf(settings: GuildSettings, grade: number, roleId: string): number | null {
-	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
-		const otherGrade = Number(key);
-		if (otherGrade !== grade && value === roleId) return otherGrade;
-	}
-	return null;
 }
 
 function parseFiscalYear(value: string): number | null {
@@ -83,22 +88,19 @@ export const api = new Hono<{
 			const grade = parseGrade(c.req.param('grade'));
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
-			if (roleId === c.get('guildId')) return c.json({ error: '@everyone は学年ロールに割り当てられない。' }, 400);
 
-			const { ok, message } = await c.get('runAction')('member.roles.set', { grade, roleId });
-			if (!ok) return c.json({ error: message }, 500);
+			const { ok, message, code } = await c.get('runAction')('member.roles.set', { grade, roleId });
+			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 
-			const settings = await c.get('ledger').getSettings();
-			if (conflictGradeOf(settings, grade, roleId) !== null) return c.json({ error: message }, 409);
-			return c.json({ settings });
+			return c.json({ settings: await c.get('ledger').getSettings() });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
 		const grade = parseRemovableGrade(c.req.param('grade'));
 		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
-		const { ok, message } = await c.get('runAction')('member.roles.clear', { grade });
-		if (!ok) return c.json({ error: message }, 500);
+		const { ok, message, code } = await c.get('runAction')('member.roles.clear', { grade });
+		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
 	.get('/pending', async (c) => {
@@ -153,11 +155,11 @@ export const api = new Hono<{
 			if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 			const { grade } = c.req.valid('json');
 
-			const { ok, message } = await c.get('runAction')('member.grade', {
+			const { ok, message, code } = await c.get('runAction')('member.grade', {
 				user: discordId,
 				...(grade === null ? {} : { grade }),
 			});
-			if (!ok) return c.json({ error: message }, 500);
+			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 			return c.json({ member: await c.get('ledger').getMember(discordId), message });
 		},
 	)
@@ -165,16 +167,16 @@ export const api = new Hono<{
 		const discordId = c.req.param('discordId');
 		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const { ok, message } = await c.get('runAction')('member.leave', { user: discordId });
-		if (!ok) return c.json({ error: message }, 500);
+		const { ok, message, code } = await c.get('runAction')('member.leave', { user: discordId });
+		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ member: await c.get('ledger').getMember(discordId), message });
 	})
 	.post('/members/:discordId/reset', async (c) => {
 		const discordId = c.req.param('discordId');
 		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const { ok, message, pendingId } = await c.get('runAction')('member.reset', { user: discordId });
-		if (!ok) return c.json({ error: message }, 500);
+		const { ok, message, pendingId, code } = await c.get('runAction')('member.reset', { user: discordId });
+		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ message, pendingId });
 	})
 	.post('/sync-roles', async (c) => {
@@ -203,16 +205,16 @@ export const api = new Hono<{
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
 
-		const { ok, message } = await c.get('runAction')('year.snapshot', { fiscal_year: fiscalYear });
-		if (!ok) return c.json({ error: message }, 500);
+		const { ok, message, code } = await c.get('runAction')('year.snapshot', { fiscal_year: fiscalYear });
+		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ message });
 	})
 	.post('/years/:fiscalYear/rollover', async (c) => {
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
 
-		const { ok, message, pendingId } = await c.get('runAction')('year.rollover', { fiscal_year: fiscalYear });
-		if (!ok) return c.json({ error: message }, 500);
+		const { ok, message, pendingId, code } = await c.get('runAction')('year.rollover', { fiscal_year: fiscalYear });
+		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ message, pendingId });
 	});
 

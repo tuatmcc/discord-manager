@@ -2,7 +2,7 @@
 // ここで import しないと本番バンドルに action が入らず、実行時に「登録されていない」になる。
 import '../actions';
 import { getAction } from '../actions/registry';
-import type { Actor, Reply } from '../actions/types';
+import type { ActionErrorCode, Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction, PendingField } from '../agent/types';
 import { ButtonStyle } from 'discord-api-types/v10';
@@ -182,7 +182,7 @@ export async function resolvePendingForApi(
 ): Promise<{ ok: boolean; message: string }> {
 	try {
 		const reply = await handlePending(args, verb, pendingId);
-		return { ok: reply.kind === 'reply', message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。' };
+		return { ok: reply.kind === 'reply', message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components) };
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('pending resolve failed for api', { verb, pendingId, message });
@@ -215,18 +215,19 @@ export async function dispatchActionForApi(
 	args: DispatchArgs,
 	actionId: string,
 	input: Record<string, unknown>,
-): Promise<{ ok: boolean; message: string; pendingId: string | null }> {
+): Promise<{ ok: boolean; message: string; pendingId: string | null; code: ActionErrorCode | null }> {
 	try {
 		const { reply, pending } = await runActionWithAudit(args, actionId, input);
 		return {
 			ok: reply.kind === 'reply',
-			message: reply.kind === 'reply' ? plainText(reply.components) : 'モーダルは返せない。',
+			message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
 			pendingId: pending?.id ?? null,
+			code: reply.kind === 'error' ? reply.code : null,
 		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('dispatch failed for api', { actionId, message });
-		return { ok: false, message: `処理に失敗した。\n\`${message}\``, pendingId: null };
+		return { ok: false, message: `処理に失敗した。\n\`${message}\``, pendingId: null, code: null };
 	}
 }
 
