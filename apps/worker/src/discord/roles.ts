@@ -5,9 +5,6 @@ import type { APIRole } from 'discord-api-types/v10';
  *
  * @everyone（id がギルド ID）と、連携アプリが管理するロール（`managed`）は
  * 付け替えられないので候補から外す。並びは Discord と同じ「強い順」（position の降順）。
- *
- * ここでは bot のロールより上にあるかは見ない。実際に付けられるかは Discord が決めるので、
- * 失敗はロールキューの `last_error` に出る。
  */
 export type AssignableRole = {
 	id: string;

@@ -79,7 +79,6 @@ describe('migrate', () => {
 			for (const statement of migration.statements) fresh.exec(statement);
 		}
 		fresh.exec("INSERT INTO schema_meta (key, value) VALUES ('schema_version', '5')");
-		// 入学年度しか無い人（学年は NULL）と、学年が入っている人
 		fresh.exec(
 			`INSERT INTO members (discord_id, display_name, status, enrolled_year, grade_override, updated_at)
 			 VALUES ('u1', 'OKAZU', 'active', 2024, NULL, 0)`,
@@ -91,13 +90,10 @@ describe('migrate', () => {
 
 		migrate(fresh);
 		expect(currentSchemaVersion(fresh)).toBe(MIGRATIONS.at(-1)?.version);
-		// 入学年度から埋めた学年が入る（2024 入学 → 今の年度から逆算した 1〜10 のどれか）
 		const backfilled = getMember(fresh, 'u1');
 		expect(backfilled?.grade).toBeGreaterThanOrEqual(1);
 		expect(backfilled?.grade).toBeLessThanOrEqual(10);
-		// 既存の学年は変わらない
 		expect(getMember(fresh, 'u2')?.grade).toBe(4);
-		// 入学年度の列は無い
 		expect(() => fresh.exec('SELECT enrolled_year FROM members').toArray()).toThrow();
 		expect(() => fresh.exec('SELECT grade FROM members').toArray()).not.toThrow();
 		fresh.close();
@@ -113,11 +109,9 @@ describe('台帳と個人情報の分離', () => {
 			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 		});
 
-		// 台帳側には個人情報の列が無い
 		expect(Object.keys(member)).not.toContain('realName');
 		expect(Object.keys(member)).not.toContain('fullName');
 
-		// 個人情報は項目名 + 値で別に持つ
 		expect(getProfile(db, 'u1')).toEqual({ full_name: '岡図 太郎', student_id: '1234567' });
 	});
 
@@ -320,7 +314,6 @@ describe('resetStats / resetMember', () => {
 			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 		});
 		upsertYearRecord(db, { discordId, fiscalYear: 2026, grade: 3, status: 'active', note: null, recordedAt: 1 });
-		// 対象ユーザーの承認待ち（本人申請）と、input.user が対象の代理申請
 		db.exec(
 			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
 			 VALUES (?, 'member.register.execute', ?, 's', ?, 0, ?, 'open')`,
@@ -367,7 +360,6 @@ describe('resetStats / resetMember', () => {
 		expect(db.exec("SELECT * FROM promotion_targets WHERE discord_id = 'u1'").toArray()).toEqual([]);
 		expect(db.exec("SELECT id FROM role_jobs WHERE discord_id = 'u1'").toArray()).toEqual([]);
 
-		// 他の部員は残る
 		expect(getMember(db, 'u2')).not.toBeNull();
 	});
 

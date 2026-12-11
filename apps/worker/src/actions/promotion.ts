@@ -8,15 +8,6 @@ import { encodeComponentId } from '../discord/component-id';
 import type { PendingField, PromotionChoice } from '../domain/types';
 import type { Reply } from './types';
 
-/**
- * 4月の進級確認の回答。
- *
- * DM では来年度の学年をこちらで計算して提示し、正しいかを確認する。
- * 「合ってる」「留年」「卒業」はその場で反映し、
- * 「違う」はモーダルで学年（＋理由）を受け、留年・計算どおりの進級・OB/OG は反映、
- * それ以外や自由記述付きは管理者の承認待ちに積む。
- */
-
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
 const GRADE_VALUES = GRADE_OPTIONS.map((option) => option.value);
 
@@ -37,7 +28,6 @@ export const promotionAnswer = defineAction({
 	id: 'promotion.answer',
 	description: '進級確認に回答する（合ってる・留年・卒業）',
 	permission: 'member',
-	// 古い DM に残っている `leave` も受けて、台帳を触らずに断る（退部は DM からはできない）。
 	input: z.object({ id: z.string().regex(/^\d{4}:(confirm|stay|graduate|leave)$/, '回答の形式が不正') }),
 	async run(ctx, input) {
 		const [yearRaw, choice] = input.id.split(':') as [string, PromotionChoice];
@@ -87,7 +77,6 @@ export const promotionAnswer = defineAction({
 	},
 });
 
-/** 「違う」の入力モーダル。学年を選び、必要なら理由を書いてもらう。 */
 export function promotionCorrectModal(fiscalYear: number): ReturnType<typeof modal> {
 	return modal(encodeComponentId('promotion.correct.submit', String(fiscalYear)), '来年度の学年を教えてくれ', [
 		modalLabel('来年度の学年', modalStringSelect({ customId: 'grade', options: GRADE_OPTIONS, placeholder: '選ぶ', required: true })),
@@ -130,7 +119,6 @@ export const promotionCorrectSubmit = defineAction({
 		if (!member || member.grade === null) return reply(REASON_MESSAGES['unknown-grade']);
 		if (!isPromotionTarget(member.grade)) return reply(REASON_MESSAGES['not-target']);
 
-		// 留年か、計算どおりの進級で、理由も無いなら本人の申告でそのまま反映する。
 		if (input.note === undefined && isPlausibleCorrection(member.grade, grade)) {
 			const result = await ctx.ledger.correctPromotion(fiscalYear, ctx.actor.id, grade);
 			if (!result.ok) return reply(REASON_MESSAGES[result.reason]);

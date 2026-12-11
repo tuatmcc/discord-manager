@@ -4,30 +4,9 @@
 
 ## 全体
 
-```
-Discord ──interactions──▶ Worker (entry) ──RPC──▶ GuildAgent (DO / 台帳・pending・監査)
-Browser  ──session─────▶ Worker /api ────RPC──▶   ↑
-MCP client ──OAuth─────▶ Worker /mcp ─────RPC──▶   │
-AssistantAgent (DO / PiHarness) ──tool call───────┘   ← 後から足す
-Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord のボタン）
-```
-
 **操作層（action layer）が中心**。`member.whoami` のような型付き関数を1回書き、
 スラッシュコマンド / Components v2 のボタン / MCP ツール / dashboard API / LLM のツールは
 全部その薄いアダプタにする。ここを分けないとロジックが5箇所に生える。
-
-## このリポジトリで先に作ったもの
-
-- `apps/worker/cloudflare.config.ts` — Worker / bindings / exports の定義。`Env` 型もここから推論される
-- `apps/worker/src/domain/` — 部員と承認待ちのデータ型、学年・進級・ロールの判定
-- `apps/worker/src/actions/` — 操作層。`defineAction` で登録し、zod で入力検証、`permission` で権限
-- `apps/worker/src/agent/guild-agent.ts` — 台帳 Durable Object。1ギルド1インスタンス（`idFromName('guild:'+guildId)`）
-  - 決定論的な処理だけを置く。LLM を挟む処理はここに入れない
-- `apps/worker/src/routes/interactions.ts` — 署名検証（生のボディ）→ 3秒以内の defer → 台帳/操作層 → `@original` の edit
-- `apps/worker/src/api/router.ts` — dashboard 向け JSON API。`ApiType` を `hono/client` で共有する
-- `apps/worker/src/discord/` — REST クライアント、Components v2 ビルダー、interaction の読み取り（型は discord-api-types）
-- `apps/dashboard/` — 管理画面。`hc<ApiType>` で API を叩く。ビルド成果物は worker の
-  静的アセットとして同梱され、本番も dev も同じオリジンで配信される
 
 ## データモデル
 
@@ -40,18 +19,6 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 | `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                  |
 | `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.role.<n>`）                                |
 | `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                  |
-
-### 年度ごとの履歴
-
-`year.snapshot`（管理者）が在籍中の部員の学年を `member_year_records` に upsert する。
-同じ年度の再実行は上書き、`note` は渡さなければ維持。年度を跨いだ比較は
-`/api/g/:guildId/years/:fiscalYear` と `/api/members/:id` の `history` で見る。
-
-### ロールと台帳のずれ検出
-
-`diffGradeRoles()` が純粋関数。`guild_settings` の `grade.role.<n>` を期待値として、
-実際の Discord ロール（REST で取得）と比較して `missing` / `unexpected` を返す。
-学年ロール以外（運営・OB など）は対象外。`member.roles`（管理者）から単体で確認できる。
 
 ### 個人情報の扱い
 
@@ -118,12 +85,3 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
    `custom_id` は action への参照だけにして、パラメータは台帳側に保存する。
 9. **`IS_COMPONENTS_V2` は後から外せない。** 既存メッセージを編集して v2 化すると content が消える。
 10. **Pi のバージョン固定。** deploy 後にロールバックすると会話が壊れる（roll forward のみ）。
-
-## 次にやる
-
-1. 入部フロー（モーダル → pending → 承認ボタン → ロール付与）
-2. ロール付与の直列キュー（429 の retry_after を見ながら1ギルド1本）
-3. 学年更新の Workflow（4/1 の cron で起動、dry-run と承認つき）
-4. dashboard（Discord OAuth + PKCE、読み取り専用から）
-5. MCP（`createMcpHandler` で read ツール3本）
-6. Pi + Workers AI（自然言語 → 操作層のツール呼び出し）

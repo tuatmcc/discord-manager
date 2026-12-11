@@ -9,7 +9,6 @@ import type {
 	APIModalSubmitInteraction,
 } from 'discord-api-types/v10';
 
-/** この bot が扱う interaction。それ以外（autocomplete など）は受け付けない。 */
 export type SupportedInteraction = APIApplicationCommandInteraction | APIMessageComponentInteraction | APIModalSubmitInteraction;
 
 export const PONG: APIInteractionResponsePong = { type: InteractionResponseType.Pong };
@@ -57,6 +56,5 @@ export function deferredResponseFor(
 	if (interaction.guild_id === undefined) {
 		return { type: InteractionResponseType.DeferredChannelMessageWithSource };
 	}
-	// スラッシュコマンド / モーダル送信は ephemeral で受ける。
 	return { type: InteractionResponseType.DeferredChannelMessageWithSource, data: { flags: MessageFlags.Ephemeral } };
 }

@@ -1,5 +1,3 @@
-/** dashboard と入部フォームで共有する表示用の変換。 */
-
 const GRADE_LABELS: Record<number, string> = {
 	1: '学部1年',
 	2: '学部2年',

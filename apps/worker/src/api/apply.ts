@@ -8,16 +8,6 @@ import { logError } from '../errors';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingActionView } from '../domain/types';
 
-/**
- * 入部フォームの API（dashboard の /apply）。
- *
- * 認証は Discord OAuth のセッション。ギルドに参加している人だけが送信できる。
- * 送信は承認待ちとして積み、`member.register.execute` の承認 → 台帳の経路は Discord と同じ。
- *
- * 二重送信は、開いている申請があるか・すでに部員かを DO の同じターンで見て止める。
- * CSRF はセッションに紐づくトークン（`x-csrf-token`）と Origin の一致で防ぐ。
- */
-
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 
 export type ApplyState = {
@@ -25,9 +15,7 @@ export type ApplyState = {
 	user: { id: string; name: string } | null;
 	/** ギルドに参加しているか（ログイン時の guilds スコープで確認した結果）。判定できなければ null。 */
 	inGuild: boolean | null;
-	/** 参加を判定できていない（古いセッション・スコープ不足）。連携し直しが必要。 */
 	needsReauth: boolean;
-	/** すでに部員ならその内容（表示名と学年だけ）。 */
 	member: { displayName: string; grade: number | null; status: string } | null;
 	status: ApplyStatus;
 	pending: { id: string; summary: string; expiresAt: number; requestedAt: number } | null;
@@ -55,7 +43,6 @@ type ApplySubmission = {
 	in: { json: Omit<input<typeof applyFormSchema>, 'consent'> & { consent: boolean }; header: { 'x-csrf-token': string } };
 };
 
-/** その人の申請状況。開いている承認待ち → 直近の結果、の順に見る。 */
 function stateOf(pending: PendingActionView[], now: number): { status: ApplyStatus; latest: PendingActionView | null } {
 	const open = pending.find((item) => item.state === 'open' && item.expiresAt > now);
 	if (open) return { status: 'pending', latest: open };
@@ -88,7 +75,6 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 		authenticated: session !== null,
 		user: session ? { id: session.userId, name: session.name } : null,
 		inGuild,
-		// 古いセッション（guilds スコープを付ける前）や判定失敗は「連携し直し」に回す。
 		needsReauth: session !== null && inGuild === null,
 		member: null,
 		status: 'none',
@@ -114,7 +100,6 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 	});
 }
 
-/** 送信元が同じオリジンか。独自ヘッダと併用して CSRF を防ぐ。 */
 function sameOrigin(c: { req: { header: (name: string) => string | undefined }; get: (key: 'origin') => string }): boolean {
 	const origin = c.req.header('origin');
 	if (origin === undefined) return false;
@@ -125,7 +110,6 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	const session = c.get('session');
 	if (!session) return c.json({ error: 'login required', login: '/auth/login?next=/apply' }, 401);
 	if (session.inGuild === null || session.inGuild === undefined) {
-		// 参加を判定できていない。再認可（同意画面つき）へ回す。
 		return c.json({ error: 'reauth required', login: '/auth/login?next=/apply&reauth=1' }, 403);
 	}
 	if (session.inGuild !== true) return c.json({ error: 'not in guild' }, 403);
@@ -133,7 +117,6 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	const secret = c.get('sessionSecret');
 	if (!secret) return c.json({ error: 'session secret is not configured' }, 503);
 
-	// CSRF: 独自ヘッダ + Origin の一致。
 	if (!sameOrigin(c)) return c.json({ error: 'origin mismatch' }, 403);
 	const expected = await csrfToken(secret, session);
 	if (c.req.header('x-csrf-token') !== expected) return c.json({ error: 'csrf token mismatch' }, 403);
@@ -155,11 +138,8 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	if (status === 'pending') return c.json({ error: 'already pending', pending: summaryOf(latest) }, 409);
 
 	const member = await ledger.getMember(session.userId);
-	// 部員は情報の更新申請として通す（入部のやり直しは /member reset）。
 	const updating = member?.status === 'active';
 
-	// 表示名は Discord から引く（ニックネーム → グローバル表示名 → ユーザー名）。
-	// 引けないときにセッションの名前で黙って埋めない。
 	let discordMember: { nick?: string | null; user: { global_name?: string | null; username: string } };
 	try {
 		discordMember = await rest.getMember(c.get('guildId'), session.userId);

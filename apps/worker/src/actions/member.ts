@@ -11,7 +11,6 @@ import { gradeLabel } from '../domain/grade';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
 
-/** 個人情報の項目名。台帳には英語キーで入っているので、表示だけ日本語にする。 */
 const PROFILE_LABELS: Record<string, string> = {
 	full_name: '本名',
 	furigana: 'ふりがな',
@@ -38,7 +37,6 @@ const registrationFields = {
 	grade: optionalGrade,
 	full_name: optionalText(100),
 	student_id: optionalText(50),
-	// 入部フォームで集める残りの個人情報（ふりがな・性別・学科・連絡先など）。
 	profile: z.record(z.string().min(1).max(50), z.string().max(500)).optional(),
 };
 
@@ -72,7 +70,6 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	});
 
 	const lines = ['登録した。', describeMember(member)];
-	// ロール付与は失敗しても登録自体は成立させる（キューに積めなければ後でダッシュボードから再同期する）。
 	if (member.status === 'active') {
 		try {
 			const sync = await ctx.ledger.syncMemberRoles(member.discordId);
@@ -108,7 +105,6 @@ export const memberWhoami = defineAction({
 		if (!detail) {
 			return memberReply('まだ台帳に登録されていない。入部申請を送るか、管理者に確認してくれ。');
 		}
-		// 個人情報は本人にだけ返す（この応答は ephemeral）
 		const profile = Object.entries(detail.profile)
 			.map(([key, value]) => `- ${PROFILE_LABELS[key] ?? key}: ${value ?? '(未設定)'}`)
 			.join('\n');
@@ -134,7 +130,6 @@ export const memberList = defineAction({
 		const members = await ctx.ledger.listMembers({ grade: input.grade, status: input.status });
 		if (members.length === 0) return memberReply('該当する部員がいない。');
 
-		// 個人情報は出さない。名前は Discord の表示名だけ。
 		const body = members.map(describeMember).join('\n');
 		const header = `**部員 ${members.length} 件**（grade=${input.grade ?? 'all'}, status=${input.status ?? 'all'}）`;
 		const fullText = [header, body].join('\n');
@@ -145,7 +140,6 @@ export const memberList = defineAction({
 	},
 });
 
-/** 入部申請の承認後に走る登録 action（モーダルを経由しない）。 */
 export const memberRegisterExecute = defineAction({
 	id: REGISTER_EXECUTE_ACTION_ID,
 	description: '承認済みの入部申請から部員を登録する',

@@ -39,7 +39,6 @@ describe('detailView', () => {
 		walk(view as Node[], (node) => {
 			if (node.type === ComponentType.Section) expect(node.accessory).toBeDefined();
 		});
-		// 項目は TextDisplay で積む（Section を使わない）
 		walk(view as Node[], (node) => expect(node.type).not.toBe(ComponentType.Section));
 	});
 

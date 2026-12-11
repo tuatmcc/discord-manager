@@ -7,14 +7,6 @@ import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../domain/grade';
 import { knownGradeInput } from './grade-input';
 
-/**
- * 学年 -> ロールの対応づけ。
- *
- * 登録・解除の実体はここ。dashboard から action として呼ぶ。コマンドには出さない
- * （結果を返さない設定変更をコマンドに増やさない）。
- * 個人情報は扱わない。
- */
-
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
 }
@@ -79,12 +71,6 @@ export const gradeRoleClear = defineAction({
 	},
 });
 
-/**
- * 在籍・学年のメンテナンス。
- *
- * どちらも台帳を直したあとにロール同期を積む（学年が変わるとロールも変わるため）。
- */
-
 export const memberLeave = defineAction({
 	id: 'member.leave',
 	llm: true,
@@ -95,7 +81,6 @@ export const memberLeave = defineAction({
 		const member = await ctx.ledger.setMemberStatus(input.user, 'left');
 		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);
 
-		// 在籍でなくなったので学年ロールは外す（実送信はキューが直列に行う）。
 		let queued = 0;
 		try {
 			queued = (await ctx.ledger.syncMemberRoles(input.user)).queued;
@@ -113,13 +98,6 @@ export const memberLeave = defineAction({
 
 const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
 
-/**
- * 登録のリセット（入部フローのやり直し）。
- *
- * オーナーが本番で一度登録すると `/member apply` が「すでに部員」で止まって試せなくなるので、
- * 台帳・個人情報・年度履歴・承認待ち・未処理のロールジョブを消せるようにする。
- * 取り返しがつかないので、実行は承認（管理者のボタン）を挟む。
- */
 export const memberReset = defineAction({
 	id: 'member.reset',
 	llm: true,
@@ -162,7 +140,6 @@ export const memberResetExecute = defineAction({
 	async run(ctx, input) {
 		const settings = await ctx.ledger.getSettings();
 
-		// 学年ロールは消す前に調べる（消した後だと台帳から学年を引けない）。
 		let gradeRoleIds: string[] = [];
 		try {
 			const discordMember = await ctx.rest.getMember(ctx.guildId, input.user);
@@ -170,7 +147,6 @@ export const memberResetExecute = defineAction({
 			gradeRoleIds = discordMember.roles.filter((roleId) => known.has(roleId));
 		} catch (error) {
 			// 404（もうサーバーに居ない）は外すロールも無いので続けてよい。
-			// それ以外はロールを読めていないので、消さずに失敗として返す。
 			if ((error as { status?: number }).status !== 404) {
 				logError('reset: failed to read guild member', error, { discordId: input.user });
 				return reply('Discord からロールを読めなかったので、リセットは実行していない。時間をおいてもう一度試してくれ。');
@@ -179,7 +155,6 @@ export const memberResetExecute = defineAction({
 
 		const counts = await ctx.ledger.resetMember(input.user);
 
-		// ロールの付け外しは reset の後（reset は未処理のロールジョブも消すため）。
 		let roleJobs = 0;
 		let roleFailure: string | null = null;
 		if (gradeRoleIds.length > 0) {
@@ -219,7 +194,6 @@ export const memberGrade = defineAction({
 		grade: knownGradeInput.optional(),
 	}),
 	async run(ctx, input) {
-		// 旧・博士後期課程の 7〜9 は OB/OG に寄せる（学年の選択肢を 1〜6 と 10 に確定したため）。
 		const grade = input.grade === undefined ? undefined : assertKnownGrade(input.grade);
 		const member = await ctx.ledger.setMemberGrade(input.user, grade ?? null);
 		if (!member) return errorReply('invalid', `<@${input.user}> は台帳にいない。`);

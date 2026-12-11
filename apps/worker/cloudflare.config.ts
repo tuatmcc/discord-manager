@@ -13,8 +13,6 @@ const worker = defineWorker({
 	observability: {
 		enabled: true,
 	},
-	// dashboard のビルド成果物を同じ Worker から配る（ディレクトリは wrangler.config.ts）。
-	// runWorkerFirst: true にして、Hono が全リクエストを受けてから ASSETS に流す。
 	assets: {
 		runWorkerFirst: true,
 		notFoundHandling: 'single-page-application',
@@ -37,7 +35,7 @@ export default defineConfig({
 			DISCORD_GUILD_ID: bindings.text('967510601578446941'),
 			DISCORD_PUBLIC_KEY: bindings.secret(),
 			DISCORD_BOT_TOKEN: bindings.secret(),
-			// dashboard の Discord OAuth（identify だけ）。未設定なら /auth/login が 503 を返す。
+			// dashboard の Discord OAuth（identify + guilds）。未設定なら /auth/login が 503 を返す。
 			DISCORD_CLIENT_SECRET: bindings.secret(),
 			// セッション Cookie の HMAC 鍵。未設定なら OAuth ログインは無効。
 			SESSION_SECRET: bindings.secret(),
@@ -52,7 +50,6 @@ export default defineConfig({
 				exportName: 'GuildAssistant',
 			}),
 			AI: bindings.ai(),
-			// 自然言語操作のモデル。Workers AI のモデル ID を差し替えられるようにしておく。
 			// 既定は Free プランでも使えるモデル。Paid 専用のモデルを既定にしない。
 			ASSISTANT_MODEL: bindings.text('@cf/zai-org/glm-4.7-flash'),
 			ASSETS: bindings.assets(),

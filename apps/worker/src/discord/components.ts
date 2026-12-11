@@ -65,7 +65,6 @@ export function textButton(
 	return { type: ComponentType.Button, style, label, custom_id: customId, disabled };
 }
 
-/** deferred した interaction の応答を編集する payload。 */
 export type V2Message = {
 	flags: number;
 	components: Component[];
@@ -81,10 +80,6 @@ export function v2Message(components: Component[], options: { ephemeral?: boolea
 	};
 }
 
-/**
- * コンポーネントから素のテキストを取り出す。
- * Components v2 を送れない状況（フォールバック）で content として使う。
- */
 type AnyComponent = { type: number; content?: string; components?: AnyComponent[] };
 
 export function plainText(components: readonly AnyComponent[]): string {
@@ -104,7 +99,6 @@ export function plainText(components: readonly AnyComponent[]): string {
 	return truncate(lines.join('\n').trim());
 }
 
-/** 長い一覧を Text Display に収める。 */
 export function truncate(value: string, limit = MAX_TEXT_LENGTH): string {
 	return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;
 }
@@ -129,7 +123,6 @@ function assertWithinLimits(components: (Component | ContainerChild)[]): void {
 	walk(components);
 }
 
-/** モーダルの1行（Action Row に Text Input を1つ入れる）。既存のモーダルとの互換用。 */
 export function modalRow(input: APITextInputComponent): APIActionRowComponent<APITextInputComponent> {
 	return { type: ComponentType.ActionRow, components: [input] };
 }
@@ -158,7 +151,6 @@ export function modalTextInput(params: {
 	};
 }
 
-/** モーダルの Label。Text Input だけでなく String Select も包める。 */
 export function modalLabel(label: string, component: APIComponentInLabel, description?: string): APILabelComponent {
 	if (label.length > MAX_LABEL_LENGTH) {
 		throw new Error(`modal label exceeds ${MAX_LABEL_LENGTH} characters`);

@@ -12,18 +12,6 @@ import {
 import { logError } from '../errors';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
-/**
- * Discord ログイン（dashboard と入部フォームで共用）。
- *
- * - `GET /auth/login?next=/apply` … Discord へリダイレクト。state と nonce を Cookie に置く
- * - `GET /auth/callback`          … code を交換し、セッションを発行する
- * - `GET /auth/me`                … 現在のセッション
- * - `POST /auth/logout`           … セッション破棄
- *
- * state も nonce も使い捨て。Cookie は callback で消し、同じ URL を2回踏んでも通らない。
- * 入部フォーム（next が /apply）はギルド参加だけを条件にし、dashboard は管理者を条件にする。
- */
-
 export const SESSION_COOKIE = 'dm_session';
 export const STATE_COOKIE = 'dm_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -63,7 +51,6 @@ function redirectUriFor(request: Request): string {
 	return `${new URL(request.url).origin}/auth/callback`;
 }
 
-/** そのスコープが実際に付与されたか。付いていなければ guild 一覧は引けない。 */
 function hasGuildsScope(scopes: string[]): boolean {
 	return scopes.includes('guilds');
 }
@@ -75,7 +62,6 @@ export function safeNext(value: string | null): string {
 	return value.slice(0, 200);
 }
 
-/** state Cookie に載せる使い捨ての値。 */
 type StateCookie = { nonce: string; next: string };
 
 function encodeState(cookie: StateCookie): string {
@@ -119,7 +105,6 @@ auth.get('/login', (c) => {
 
 	const params = new URL(c.req.url).searchParams;
 	const next = safeNext(params.get('next'));
-	// reauth=1 は「スコープを付け直したい」ので同意画面を出し直す。
 	const promptConsent = params.get('reauth') === '1';
 	const nonce = randomNonce();
 	const url = authorizeUrl(
@@ -145,13 +130,11 @@ auth.get('/callback', async (c) => {
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
 	const stored = decodeState(readCookie(c.req.header('cookie'), STATE_COOKIE) ?? '');
-	// state は Cookie の nonce と一致し、かつ1回だけ。Cookie はこの応答で消す。
 	const next = stored?.next ?? '/';
 	if (!code || !state || !stored || state !== stored.nonce) {
 		return c.redirect(`${safeNext(next)}?login=state`);
 	}
 
-	// どこで落ちたかを返り値に載せる。原因ごとに文言を変えられるようにするため。
 	const fail = (stage: string, reason: string, error: unknown) => {
 		console.error('oauth callback failed', { stage, reason, error: String(error) });
 		c.header('Set-Cookie', clearState);
@@ -177,14 +160,10 @@ auth.get('/callback', async (c) => {
 		return fail('user', 'user', error);
 	}
 
-	// ギルドの参加・管理権限の確認。
-	// - guilds スコープが付いていなければ一覧は引けない（未参加とは違う）。入部フォームは再認可へ、
-	//   dashboard は管理ギルドを決められないのでセッションを発行しない。
-	// - 一覧取得の失敗は失敗として返す（空配列を未参加扱いにしない）。
-	// - 一覧に無いときは bot トークンで確認する。bot はギルドの真実なので、ここで「居る」なら参加。
 	const isApply = next.startsWith('/apply');
 	let guilds: UserGuild[] = [];
 	let inGuild: boolean | null = null;
+	// guilds スコープが付いていなければ一覧は引けない（未参加とは違う）。
 	if (!hasGuildsScope(scopes)) {
 		logError('oauth: guilds scope was not granted', new Error('scope に guilds が無い'), {
 			userId: user.id,
@@ -227,7 +206,6 @@ auth.get('/callback', async (c) => {
 	});
 
 	if (isApply) {
-		// 入部フォームはギルド参加だけが条件。未参加ならその旨、判定できなければ再認可へ。
 		c.header('Set-Cookie', sessionCookie(SESSION_COOKIE, token, { maxAge: Math.floor(SESSION_TTL_MS / 1000) }));
 		c.header('Set-Cookie', clearState, { append: true });
 		if (inGuild === true) return c.redirect(next);
@@ -235,7 +213,6 @@ auth.get('/callback', async (c) => {
 		return c.redirect('/apply?join=unknown');
 	}
 
-	// 入部フォーム以外（dashboard）は管理権限を持つギルドが1つ以上ある人だけ。
 	if (managedGuildIds.length === 0) {
 		c.header('Set-Cookie', clearState);
 		return c.redirect('/?login=forbidden');

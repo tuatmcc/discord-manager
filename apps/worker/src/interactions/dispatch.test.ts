@@ -13,7 +13,6 @@ import { dispatch } from './dispatch';
 const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
 const member: Actor = { id: 'member', name: 'member', isAdmin: false };
 
-/** 台帳の代わりに使うメモリ実装。Durable Object の RPC 面だけを真似る。 */
 function fakeLedger(): GuildAgentApi {
 	const members = new Map<string, Member>();
 	const profiles = new Map<string, Record<string, string | null>>();
@@ -319,7 +318,6 @@ describe('API からの承認', () => {
 });
 
 const testEnv = {} as Env;
-/** Discord の応答を差し替えられる REST。reset のようにロールを読む action も通せるようにする。 */
 const testRest = {
 	getMember: async () => ({ roles: [] }),
 	getGuildRoles: async () => [{ id: '123456789012345678', name: 'grade', managed: false }],
@@ -507,7 +505,6 @@ describe('dispatch', () => {
 		walk(reply.components as unknown as AnyComponent[]);
 
 		expect(types.has(14)).toBe(true); // Separator
-		// Section は accessory が必須なので使わない（無しだと Discord が 400 にする）
 		expect(types.has(9)).toBe(false);
 		expect(types.has(2)).toBe(true); // Button
 		const body = plainText(reply.components);
@@ -533,7 +530,6 @@ describe('dispatch', () => {
 
 	it('reset の確認は Container の中に承認・却下ボタンを出す', async () => {
 		const ledger = fakeLedger();
-		// 対象が台帳に居る状態を作る（居ないと「消すものが無い」で終わる）
 		await ledger.upsertMember({ discordId: '111111111111111111', displayName: 'OKAZU', status: 'active', grade: 3 });
 		const reply = await dispatch({
 			env: testEnv,
@@ -553,7 +549,6 @@ describe('dispatch', () => {
 		const buttons = rows[0]?.components ?? [];
 		expect(buttons.map((button) => button.label)).toEqual(['承認', '却下']);
 		expect(buttons[0]?.custom_id?.startsWith('act:pending.approve:pa_')).toBe(true);
-		// Section は accessory 無しで出さない（Discord が 400 にする）
 		expect((container.components ?? []).every((child) => child.type !== 9)).toBe(true);
 	});
 
@@ -561,7 +556,6 @@ describe('dispatch', () => {
 		const ledger = fakeLedger();
 		await ledger.upsertMember({ discordId: '111111111111111111', displayName: 'OKAZU', status: 'active', grade: 3 });
 
-		// 1) 確認（pending を作る）
 		const confirm = await dispatch({
 			env: testEnv,
 			guildId: 'g',
@@ -575,7 +569,6 @@ describe('dispatch', () => {
 		expect(pending?.actionId).toBe('member.reset.execute');
 		if (!pending) throw new Error('pending を期待した');
 
-		// 2) 承認（pending の action を実行する）
 		const approved = await dispatch({
 			env: testEnv,
 			guildId: 'g',
@@ -629,7 +622,6 @@ describe('dispatch', () => {
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(plainText(reply.components)).toContain('却下');
-		// 却下結果も項目を出し、action の内部名は出さない
 		expect(plainText(reply.components)).toContain('内容');
 		expect(JSON.stringify(reply.components)).not.toContain('test.needsApproval');
 		expect((await ledger.getPending(created.id))?.state).toBe('denied');

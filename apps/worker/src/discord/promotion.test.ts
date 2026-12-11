@@ -28,7 +28,6 @@ function target(grade: number): PromotionTarget {
 
 type AnyComponent = { type: number; components?: AnyComponent[]; label?: string; style?: number; custom_id?: string };
 
-/** 深さを問わずボタンを集める。 */
 function buttons(components: unknown[]): AnyComponent[] {
 	const found: AnyComponent[] = [];
 	for (const component of components as AnyComponent[]) {

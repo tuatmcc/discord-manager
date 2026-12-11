@@ -1,14 +1,6 @@
 import type { RESTAPIPartialCurrentUserGuild } from 'discord-api-types/v10';
 import { canManageGuild } from '../discord/permissions';
 
-/**
- * Discord OAuth2 と、ギルドの参加判定。
- *
- * トークンは保存しない。code をアクセストークンに交換し、必要な情報を取ったら捨てる。
- * - identify … ユーザー ID
- * - guilds   … 参加しているギルド（入部フォームの参加確認と、管理できるギルドの判定）
- */
-
 export type OAuthConfig = {
 	clientId: string;
 	clientSecret: string;
@@ -88,7 +80,6 @@ export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): 
 
 export type UserGuild = Pick<RESTAPIPartialCurrentUserGuild, 'id' | 'name' | 'permissions' | 'owner'>;
 
-/** その人が管理できるギルド（オーナー or 管理者 / サーバー管理の権限を持つ）。 */
 export function managedGuildIdsOf(guilds: UserGuild[]): string[] {
 	return guilds.filter((guild) => guild.owner || canManageGuild(guild.permissions)).map((guild) => guild.id);
 }
@@ -128,7 +119,6 @@ export async function fetchUserGuilds(accessToken: string, fetcher: Fetcher = fe
 	return guilds;
 }
 
-/** bot トークンでギルドのメンバーか確認する（guilds スコープが無い/取りこぼしたときの保険）。 */
 export async function isGuildMember(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
 	const fetcher = params.fetcher ?? fetch;
 	const response = await fetcher.call(globalThis, `https://discord.com/api/v10/guilds/${params.guildId}/members/${params.userId}`, {

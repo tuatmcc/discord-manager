@@ -4,7 +4,6 @@ import { formatJst, promotionOptions, promotionPrompt } from '../domain/promotio
 import { encodeComponentId } from './component-id';
 import { actionRow, container, text, textButton, v2Message, type Component, type ContainerChild } from './components';
 
-/** 進級確認の DM。回答はボタン、その他はモーダル。 */
 export function promotionDmComponents(
 	campaign: PromotionCampaign,
 	target: PromotionTarget,
@@ -30,7 +29,6 @@ export function promotionDmComponents(
 	return [container([text(body), ...rows])];
 }
 
-/** DM 送信用のメッセージ本体。 */
 export function promotionDmMessage(campaign: PromotionCampaign, target: PromotionTarget, options: { reminder?: boolean } = {}) {
 	return v2Message(promotionDmComponents(campaign, target, options));
 }

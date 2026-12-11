@@ -22,9 +22,8 @@ const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '�
 const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '剥奪' };
 
 let members: MemberView[] = [];
-/** 最後に読んだ設定。ロール一覧が後から来ても描き直せるように持っておく。 */
 let settings: GuildSettings | null = null;
-/** ギルドのロール候補。取れなければ null（30秒ごとには取り直さない）。 */
+/** 取れなければ null。 */
 let roles: AssignableRole[] | null = null;
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let lastGradeRolesSignature: string | null = null;
@@ -38,7 +37,6 @@ let assistantBusy = false;
 let fiscalYearReady = false;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
-/** いま見ているギルド。guildApi の URL に入る。 */
 let currentGuildId: string | null = null;
 let guildSelectReady = false;
 let guildOptionsSignature = '';
@@ -84,7 +82,6 @@ function loginNotice(): void {
 		scope: 'ログイン時にサーバー一覧の権限（guilds スコープ）が許可されなかった。管理できるギルドを確かめられない。',
 		error: 'ログインに失敗した。',
 	};
-	// どこで落ちたかは /auth/callback が reason= で返す。
 	const details: Record<string, string> = {
 		client: 'Client Secret が Discord 側の値と一致していない。Developer Portal で Reset してから入れ直す必要がある。',
 		code: '認可コードが無効か期限切れ。もう一度ログインし直してくれ。',
@@ -272,7 +269,6 @@ function renderSettings(): void {
 	syncGradeRows();
 }
 
-/** 選んだロールを保存する。空なら対応を消す。 */
 async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 	const path = client().settings['grade-roles'][':grade'];
 	const response =
@@ -281,7 +277,6 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 			: await path.$put({ param: { grade: String(grade) }, json: { roleId } });
 
 	if (response.status === 403) {
-		// ログイン後に管理権限を失った。画面ごとログインに戻す。
 		showAuth();
 		return;
 	}
@@ -296,7 +291,6 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 	message(roleId === '' ? `${gradeText(grade)}のロール対応を消した。` : `${gradeText(grade)}に「${roleName(roleId)}」を割り当てた。`);
 }
 
-/** 全員の再同期をキューに積む。突き合わせは worker の alarm が1人ずつ行う。 */
 async function resyncRoles(): Promise<void> {
 	const button = el<HTMLButtonElement>('#resync');
 	if (button) button.disabled = true;
@@ -881,7 +875,6 @@ function showError(error: unknown): void {
 	setNotice(errorText(error), true);
 }
 
-/** 保存された選択を優先し、無ければ（並び順の）先頭にする。 */
 function selectGuildFrom(guilds: GuildSummary[]): string | null {
 	const stored = localStorage.getItem(GUILD_STORAGE_KEY);
 	const saved = stored === null ? undefined : guilds.find((guild) => guild.id === stored);
@@ -961,7 +954,6 @@ async function load(): Promise<void> {
 	renderSession(me.user?.name ?? '');
 
 	const managedGuildIds = (me.user?.managedGuildIds ?? []) as string[];
-	// 入部フォーム用のセッション（管理できるギルドが無い人）では dashboard を出さない。
 	if (managedGuildIds.length === 0) {
 		showAuth();
 		return;
@@ -991,7 +983,6 @@ async function load(): Promise<void> {
 	const errors: string[] = [];
 	let membersLoaded = false;
 
-	// ロール候補は Discord から引くので、開いたときに1回だけ取る（30秒ごとには取り直さない）。
 	if (roles === null) {
 		try {
 			const response = await client().roles.$get();

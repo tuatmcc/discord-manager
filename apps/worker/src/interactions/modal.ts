@@ -1,7 +1,6 @@
 import { ComponentType } from 'discord-api-types/v10';
 import type { APIModalSubmitInteraction } from 'discord-api-types/v10';
 
-/** モーダルの入れ子（Action Row / Label など）を素直に歩くための最小の型。 */
 type ModalNode = {
 	type?: number;
 	custom_id?: string;

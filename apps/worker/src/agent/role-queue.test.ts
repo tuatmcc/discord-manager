@@ -32,7 +32,6 @@ describe('ロールキュー', () => {
 		const db = setup();
 		expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' })).toBe(true);
 		expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' })).toBe(false);
-		// 逆向きの操作は別物
 		expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'remove' })).toBe(true);
 		expect(queueCounts(db).queued).toBe(2);
 	});
@@ -102,7 +101,6 @@ describe('ロールキュー', () => {
 		};
 
 		for (let attempt = 1; attempt <= ROLE_QUEUE_MAX_ATTEMPTS; attempt += 1) {
-			// not_before を過ぎた時刻で回す
 			const at = attempt * (ROLE_QUEUE_BACKOFF_MS + 1);
 			await runRoleQueueOnce({ db, guildId: 'g', rest, now: at });
 		}
@@ -171,7 +169,6 @@ describe('ロールキュー', () => {
 
 		markResyncDone(db, 'u1', 3_000);
 		expect(resyncCounts(db).queued).toBe(0);
-		// 処理済み・失敗は積み直すと最初からやり直す（失敗の回復経路）。
 		expect(enqueueResyncJob(db, 'u1', 4_000)).toBe(true);
 		expect(claimDueResync(db, 4_000)).toEqual({ discordId: 'u1', attempts: 0 });
 	});

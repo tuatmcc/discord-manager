@@ -64,8 +64,6 @@ function toYearRecord(row: YearRow): YearRecord {
 	};
 }
 
-// --- 台帳 ---
-
 export function listMembers(db: SqlDatabase, filter: { status?: string; grade?: number } = {}): Member[] {
 	const clauses: string[] = [];
 	const params: unknown[] = [];
@@ -90,8 +88,6 @@ export function getMember(db: SqlDatabase, discordId: string): Member | null {
 }
 
 /**
- * 台帳を登録・更新する。
- *
  * `grade` は undefined なら既存値を残し、null を渡すと「学年不明」にする。
  */
 export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Date.now()): Member {
@@ -160,8 +156,6 @@ export function setMemberGrade(db: SqlDatabase, discordId: string, grade: number
 	return getMember(db, discordId);
 }
 
-// --- 個人情報 ---
-
 export function getProfileFields(db: SqlDatabase, discordId: string): ProfileField[] {
 	return db
 		.exec<ProfileRow>('SELECT field_key, value, updated_at FROM member_profile_fields WHERE discord_id = ? ORDER BY field_key', discordId)
@@ -189,8 +183,6 @@ export function setProfileField(db: SqlDatabase, discordId: string, key: string,
 		now,
 	);
 }
-
-// --- 設定 ---
 
 export const SETTINGS_KEYS = {
 	fiscalStartMonth: 'fiscal.start_month',
@@ -234,7 +226,6 @@ export function clearSetting(db: SqlDatabase, key: string): void {
 	db.exec('DELETE FROM guild_settings WHERE key = ?', key);
 }
 
-/** 学年 -> ロールの対応を書く。`readSettings` が拾うキー名に合わせる。 */
 export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now: number = Date.now()): GradeRoleSetResult {
 	const settings = readSettings(db);
 	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
@@ -254,8 +245,6 @@ export function clearGradeRole(db: SqlDatabase, grade: number): void {
 		clearSetting(db, key);
 	}
 }
-
-// --- 年度ごとの履歴 ---
 
 export function listYearRecords(db: SqlDatabase, fiscalYear: number): YearRecord[] {
 	return db
@@ -293,7 +282,6 @@ function countRows(db: SqlDatabase, query: string, ...bindings: unknown[]): numb
 	return Number(db.exec<{ count: number }>(query, ...bindings).toArray()[0]?.count ?? 0);
 }
 
-/** そのユーザーに紐づく承認待ちの id。`requested_by` か input の `user` で拾う。 */
 function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 	const rows = db
 		.exec<{ id: string; requested_by: string; input_json: string }>(
@@ -307,7 +295,6 @@ function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 			try {
 				parsed = JSON.parse(row.input_json) as { user?: unknown };
 			} catch (error) {
-				// 壊れた input_json を「対象外」で隠さない（消し残しにつながる）。
 				throw new Error(`承認待ち ${row.id} の入力を読めない: ${error instanceof Error ? error.message : String(error)}`);
 			}
 			return parsed.user === discordId;
@@ -315,7 +302,6 @@ function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 		.map((row) => row.id);
 }
 
-/** 登録を消す前に、何が消えるかを数える。 */
 export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
 	return countResetRows(db, discordId, pendingIdsFor(db, discordId).length);
 }
@@ -330,12 +316,6 @@ function countResetRows(db: SqlDatabase, discordId: string, pending: number): Re
 	};
 }
 
-/**
- * 台帳から登録を丸ごと消す（入部フローのやり直し用）。
- *
- * 消すのは members / 個人情報 / 年度履歴 / 承認待ち / 進級確認の対象 / 未処理のロールジョブ。
- * 監査ログは履歴なので残す。ロールの付け外しは action 側で（消す前に）キューに積む。
- */
 export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
 	return db.transactionSync(() => {
 		const pendingIds = pendingIdsFor(db, discordId);
@@ -351,8 +331,6 @@ export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
 		return counts;
 	});
 }
-
-// --- 進級確認（4月の DM） ---
 
 type PromotionCampaignRow = {
 	fiscal_year: number;
@@ -405,7 +383,7 @@ export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | n
 	return row ? toPromotionCampaign(row) : null;
 }
 
-/** 進級確認を開始する。open なキャンペーンは常に1つだけにする（別年度のものが実行中なら作らない）。 */
+/** open なキャンペーンは常に1つだけ（別年度のものが実行中なら作らない）。 */
 export function startPromotionCampaign(
 	db: SqlDatabase,
 	input: { fiscalYear: number; startedAt: number; deadlineAt: number },
@@ -488,7 +466,7 @@ export function markPromotionDm(
 	);
 }
 
-/** 回答を受け付ける。すでに回答済みなら false（二重回答を防ぐ）。 */
+/** すでに回答済みなら false。 */
 export function markPromotionAnswered(
 	db: SqlDatabase,
 	fiscalYear: number,
@@ -517,7 +495,6 @@ export function bumpPromotionReminder(db: SqlDatabase, fiscalYear: number, disco
 	db.exec('UPDATE promotion_targets SET reminders = reminders + 1 WHERE fiscal_year = ? AND discord_id = ?', fiscalYear, discordId);
 }
 
-/** 期限切れのキャンペーンを閉じる。未回答は据え置きとして記録する。 */
 export function closePromotionCampaign(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): number {
 	const unanswered = db
 		.exec<{ discord_id: string }>('SELECT discord_id FROM promotion_targets WHERE fiscal_year = ? AND answered_at IS NULL', fiscalYear)
