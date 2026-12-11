@@ -25,8 +25,6 @@ export type ActionContext = {
 };
 
 /**
- * 操作の結果。描画は dispatcher が行う。
- *
  * `modal` は「最初の応答としてモーダルを返す」ことを意味する。defer してからでは
  * モーダルを開けないので、dispatcher ではなく interaction ハンドラが直接応答する。
  */
@@ -36,8 +34,6 @@ export type Reply =
 	| { kind: 'modal'; modal: APIModalInteractionResponseCallbackData };
 
 /**
- * 即時実行せず、人間の承認を挟みたいとき。
- *
  * `actionId` / `input` を指定すると、承認時に「別の action」をその入力で実行する。
  */
 export type PendingRequest = {

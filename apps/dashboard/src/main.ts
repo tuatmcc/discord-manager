@@ -23,7 +23,6 @@ const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '剥奪'
 
 let members: MemberView[] = [];
 let settings: GuildSettings | null = null;
-/** 取れなければ null。 */
 let roles: AssignableRole[] | null = null;
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let lastGradeRolesSignature: string | null = null;

@@ -28,7 +28,6 @@ describe('Discord OAuth', () => {
 		expect(url.searchParams.get('scope')).toBe('identify guilds');
 		expect(url.searchParams.get('state')).toBe('state-1');
 		expect(url.searchParams.get('redirect_uri')).toBe(config.redirectUri);
-		// 初回ログインを壊すので prompt は付けない。
 		expect(url.searchParams.has('prompt')).toBe(false);
 	});
 
@@ -54,7 +53,6 @@ describe('Discord OAuth', () => {
 		const call = calls[0];
 		expect(call?.url.startsWith('https://discord.com/api/v10/users/@me/guilds')).toBe(true);
 		expect(call?.url).toContain('limit=200');
-		// with_counts は付けない（権限しか要らない）
 		expect(call?.url).not.toContain('with_counts');
 		expect((call?.init?.headers as Record<string, string> | undefined)?.Authorization).toBe('Bearer at');
 	});

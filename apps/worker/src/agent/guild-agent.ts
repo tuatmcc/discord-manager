@@ -497,7 +497,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return row ? toPending(row) : null;
 	}
 
-	/** 状態を問わず、新しい順。 */
 	listApplyPending(discordId: string): PendingActionView[] {
 		return this.ctx.storage.sql
 			.exec<PendingViewRow>(
@@ -510,9 +509,6 @@ export class GuildAgent extends DurableObject<Env> {
 			.map(toPendingView);
 	}
 
-	/**
-	 * 「開いている申請がある」「すでに部員」を同じターンで判定してから作る（DO は直列なので競合しない）。
-	 */
 	createApplyPending(input: {
 		user: string;
 		actionId: string;

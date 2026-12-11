@@ -22,7 +22,6 @@ const base = {
 	attachment_size_limit: 26214400,
 } as const;
 
-/** 実際に Discord が送ってくる形（data.options[0].options に値が入る）をそのまま再現する。 */
 function command(name: string, options?: unknown[]): APIApplicationCommandInteraction {
 	return {
 		...base,
