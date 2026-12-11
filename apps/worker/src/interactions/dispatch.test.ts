@@ -543,6 +543,8 @@ describe('dispatch', () => {
 			'member.grade',
 			'member.leave',
 			'member.sync_roles',
+			'year.snapshot',
+			'year.rollover',
 		]) {
 			const reply = await dispatch({
 				env: testEnv,
@@ -555,6 +557,30 @@ describe('dispatch', () => {
 			if (reply.kind !== 'reply') throw new Error('reply を期待した');
 			expect(firstText(reply.components), actionId).toContain('ダッシュボード');
 		}
+	});
+
+	it('pending を返す action は API で pendingId、Discord で承認待ちビューになる', async () => {
+		const apiLedger = fakeLedger();
+		const apiResult = await dispatchActionForApi(
+			{ env: testEnv, guildId: 'g', actor: member, ledger: apiLedger, rest: testRest },
+			'test.needsApproval',
+			{ target: 'okazu' },
+		);
+		const pending = await apiLedger.listPending();
+		expect(apiResult.ok).toBe(true);
+		expect(apiResult.pendingId).toBe(pending[0]?.id);
+		expect(apiResult.message).toContain('承認待ち');
+
+		const discordReply = await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: member,
+			resolved: { kind: 'action', actionId: 'test.needsApproval', input: { target: 'okazu' } },
+			ledger: fakeLedger(),
+			rest: testRest,
+		});
+		if (discordReply.kind !== 'reply') throw new Error('reply を期待した');
+		expect(firstText(discordReply.components)).toContain('承認待ち');
 	});
 
 	it('API 経由なら案内を通さずに action を実行し、監査を残す', async () => {

@@ -20,12 +20,21 @@ import type { DiscordRest } from '../discord/rest';
 const ROLE_ID_PATTERN = /^\d{17,20}$/;
 const DISCORD_ID_PATTERN = /^\d{17,20}$/;
 
-export type RunAction = (actionId: string, input: Record<string, unknown>) => Promise<{ ok: boolean; message: string }>;
+export type RunAction = (
+	actionId: string,
+	input: Record<string, unknown>,
+) => Promise<{ ok: boolean; message: string; pendingId: string | null }>;
 
 function parseGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
 	return isKnownGrade(grade) ? grade : null;
+}
+
+function parseFiscalYear(value: string): number | null {
+	if (!/^\d+$/.test(value)) return null;
+	const fiscalYear = Number(value);
+	return Number.isInteger(fiscalYear) && fiscalYear >= 2000 && fiscalYear <= 2100 ? fiscalYear : null;
 }
 
 export const api = new Hono<{
@@ -141,6 +150,14 @@ export const api = new Hono<{
 		if (!ok) return c.json({ error: message }, 500);
 		return c.json({ member: await c.get('ledger').getMember(discordId), message });
 	})
+	.post('/members/:discordId/reset', async (c) => {
+		const discordId = c.req.param('discordId');
+		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+
+		const { ok, message, pendingId } = await c.get('runAction')('member.reset', { user: discordId });
+		if (!ok) return c.json({ error: message }, 500);
+		return c.json({ message, pendingId });
+	})
 	.post('/sync-roles', async (c) => {
 		// 人数分の getMember をこのリクエストで叩かない。積んで alarm に流す。
 		const ledger = c.get('ledger');
@@ -162,6 +179,22 @@ export const api = new Hono<{
 		if (!Number.isInteger(fiscalYear)) return c.json({ error: 'fiscalYear must be an integer' }, 400);
 		const records = await c.get('ledger').listYearRecords(fiscalYear);
 		return c.json({ fiscalYear, records });
+	})
+	.post('/years/:fiscalYear/snapshot', async (c) => {
+		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
+		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
+
+		const { ok, message } = await c.get('runAction')('year.snapshot', { fiscal_year: fiscalYear });
+		if (!ok) return c.json({ error: message }, 500);
+		return c.json({ message });
+	})
+	.post('/years/:fiscalYear/rollover', async (c) => {
+		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
+		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
+
+		const { ok, message, pendingId } = await c.get('runAction')('year.rollover', { fiscal_year: fiscalYear });
+		if (!ok) return c.json({ error: message }, 500);
+		return c.json({ message, pendingId });
 	});
 
 export type ApiType = typeof api;
