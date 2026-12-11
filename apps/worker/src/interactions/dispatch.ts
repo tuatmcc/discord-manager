@@ -5,7 +5,7 @@ import { getAction } from '../actions/registry';
 import type { ActionErrorCode, Actor, Reply } from '../actions/types';
 import type { GuildAgentApi } from '../agent/api';
 import type { PendingAction, PendingField } from '../agent/types';
-import { ButtonStyle } from 'discord-api-types/v10';
+import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
 import { logError } from '../errors';
 import { container, plainText, text, textButton, truncate } from '../discord/components';
 import { detailView } from '../discord/views';
@@ -56,12 +56,18 @@ function notice(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))])] };
 }
 
+function errorNotice(code: ActionErrorCode, body: string): Reply {
+	return { kind: 'error', code, components: [container([text(truncate(body))])] };
+}
+
+type ReplyView = { kind: 'reply'; components: APIMessageTopLevelComponent[] };
+
 /** 承認待ちの表示項目。古い申請など項目が無いものは summary を1項目として出す。 */
 function pendingFields(pending: PendingAction): PendingField[] {
 	return pending.fields.length > 0 ? pending.fields : [{ label: '内容', value: pending.summary }];
 }
 
-function pendingView(args: { pending: PendingAction; canApprove: boolean; title?: string; footer?: string }): Reply {
+function pendingView(args: { pending: PendingAction; canApprove: boolean; title?: string; footer?: string }): ReplyView {
 	const buttons = args.canApprove
 		? [
 				textButton(encodeComponentId('pending.approve', args.pending.id), '承認', ButtonStyle.Success),
@@ -89,19 +95,23 @@ async function runActionById(
 	if (!action) {
 		// 撤去した入部モーダルのボタンが古いメッセージに残っていることがある。
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
-			return { reply: notice('入部申請は Web フォームに移った。`/member apply` から開き直してくれ。'), pending: null };
+			return {
+				reply: errorNotice('invalid', '入部申請は Web フォームに移った。`/member apply` から開き直してくれ。'),
+				pending: null,
+			};
 		}
-		return { reply: notice(`action \`${actionId}\` は登録されていない。`), pending: null };
+		return { reply: errorNotice('invalid', `action \`${actionId}\` は登録されていない。`), pending: null };
 	}
 
 	if (action.permission === 'admin' && !args.actor.isAdmin) {
-		return { reply: notice('この操作には管理者権限が要る。'), pending: null };
+		return { reply: errorNotice('forbidden', 'この操作には管理者権限が要る。'), pending: null };
 	}
 
 	const parsed = action.input.safeParse(rawInput);
 	if (!parsed.success) {
 		return {
-			reply: notice(
+			reply: errorNotice(
+				'invalid',
 				`入力が不正。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
 			),
 			pending: null,
@@ -137,14 +147,20 @@ async function runActionById(
 }
 
 async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
-	if (!args.actor.isAdmin) return notice('この操作には管理者権限が要る。');
+	if (!args.actor.isAdmin) return errorNotice('forbidden', 'この操作には管理者権限が要る。');
 
 	const pending = await args.ledger.getPending(pendingId);
-	if (!pending) return notice('対象の申請が見つからない。');
-	if (pending.state !== 'open') return notice(`この申請はすでに \`${pending.state}\` になっている。`);
+	if (!pending) return errorNotice('invalid', '対象の申請が見つからない。');
+	if (pending.state !== 'open') return errorNotice('conflict', `この申請はすでに \`${pending.state}\` になっている。`);
 	if (pending.expiresAt < Date.now()) {
 		await args.ledger.resolvePending(pendingId, 'expired', args.actor.id);
-		return pendingView({ pending, canApprove: false, title: '期限切れ', footer: 'この申請は期限切れ。もう一度申請からやり直してくれ。' });
+		const view = pendingView({
+			pending,
+			canApprove: false,
+			title: '期限切れ',
+			footer: 'この申請は期限切れ。もう一度申請からやり直してくれ。',
+		});
+		return { kind: 'error', code: 'conflict', components: view.components };
 	}
 
 	if (verb === 'deny') {
@@ -158,14 +174,14 @@ async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendi
 
 	const action = getAction(pending.actionId);
 	if (action?.background === true && args.defer) {
-		const task = runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id }).catch((error: unknown) =>
+		const task = runActionWithAudit(args, pending.actionId, pending.input, { approvedBy: args.actor.id }).catch((error: unknown) =>
 			logError('background action failed', error, { actionId: pending.actionId, pendingId }),
 		);
 		args.defer(task);
 		return notice('承認した。時間のかかる処理なので裏で続ける。DM を送れなかった人だけ承認待ちに積まれる。');
 	}
 
-	const { reply } = await runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
+	const { reply } = await runActionWithAudit(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
 	return reply;
 }
 
@@ -179,14 +195,18 @@ export async function resolvePendingForApi(
 	args: DispatchArgs,
 	verb: 'approve' | 'deny',
 	pendingId: string,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; code: ActionErrorCode | null }> {
 	try {
 		const reply = await handlePending(args, verb, pendingId);
-		return { ok: reply.kind === 'reply', message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components) };
+		return {
+			ok: reply.kind !== 'error',
+			message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
+			code: reply.kind === 'error' ? reply.code : null,
+		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('pending resolve failed for api', { verb, pendingId, message });
-		return { ok: false, message: `処理に失敗した。\n\`${message}\`` };
+		return { ok: false, message: `処理に失敗した。\n\`${message}\``, code: null };
 	}
 }
 
@@ -200,13 +220,14 @@ async function runActionWithAudit(
 	args: DispatchArgs,
 	actionId: string,
 	input: Record<string, unknown>,
+	approval: { approvedBy: string } | null = null,
 ): Promise<{ reply: Reply; pending: PendingAction | null }> {
-	const result = await runActionById(args, actionId, input, null);
+	const result = await runActionById(args, actionId, input, approval);
 	await args.ledger.recordAudit({
 		actorId: args.actor.id,
 		action: actionId,
 		target: auditTarget(input),
-		detail: result.reply.kind === 'error' ? { input, ok: false, code: result.reply.code } : { input, ok: result.reply.kind === 'reply' },
+		detail: result.reply.kind === 'error' ? { input, ok: false, code: result.reply.code } : { input, ok: true },
 	});
 	return result;
 }
@@ -219,7 +240,7 @@ export async function dispatchActionForApi(
 	try {
 		const { reply, pending } = await runActionWithAudit(args, actionId, input);
 		return {
-			ok: reply.kind === 'reply',
+			ok: reply.kind !== 'error',
 			message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
 			pendingId: pending?.id ?? null,
 			code: reply.kind === 'error' ? reply.code : null,

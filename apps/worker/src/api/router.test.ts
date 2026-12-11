@@ -123,6 +123,13 @@ describe('PUT /members/:discordId/grade', () => {
 		}
 		expect(runAction).not.toHaveBeenCalled();
 	});
+
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await putGrade(testApp(failedRunAction('invalid', '台帳にいない。')), 3);
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '台帳にいない。' });
+	});
 });
 
 describe('POST /members/:discordId/leave', () => {
@@ -142,6 +149,15 @@ describe('POST /members/:discordId/leave', () => {
 		expect(response.status).toBe(400);
 		expect(runAction).not.toHaveBeenCalled();
 	});
+
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await testApp(failedRunAction('invalid', '台帳にいない。')).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '台帳にいない。' });
+	});
 });
 
 describe('学年ロールの設定 API', () => {
@@ -156,6 +172,17 @@ describe('学年ロールの設定 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings: saved });
 		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: ROLE_ID });
+	});
+
+	it('action が forbidden を返したら 403 で error を返す', async () => {
+		const response = await testApp(failedRunAction('forbidden', '管理者権限が要る。')).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+
+		expect(response.status).toBe(403);
+		await expect(response.json()).resolves.toEqual({ error: '管理者権限が要る。' });
 	});
 
 	it('action が conflict を返したら 409 で error を返す', async () => {
@@ -364,6 +391,24 @@ describe('POST /years/:fiscalYear/rollover', () => {
 			expect(response.status, fiscalYear).toBe(400);
 		}
 		expect(runAction).not.toHaveBeenCalled();
+	});
+
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await testApp(failedRunAction('invalid', '対象者が居ない。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '対象者が居ない。' });
+	});
+
+	it('action が conflict を返したら 409 で error を返す', async () => {
+		const response = await testApp(failedRunAction('conflict', '実行中。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({ error: '実行中。' });
 	});
 
 	it('action が失敗したら 500 で error を返す', async () => {

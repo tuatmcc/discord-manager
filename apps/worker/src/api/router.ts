@@ -26,10 +26,12 @@ export type RunAction = (
 	input: Record<string, unknown>,
 ) => Promise<{ ok: boolean; message: string; pendingId: string | null; code: ActionErrorCode | null }>;
 
-function actionErrorStatus(code: ActionErrorCode | null): 400 | 409 | 500 | 502 {
+export function actionErrorStatus(code: ActionErrorCode | null): 400 | 403 | 409 | 500 | 502 {
 	switch (code) {
 		case 'conflict':
 			return 409;
+		case 'forbidden':
+			return 403;
 		case 'invalid':
 			return 400;
 		case 'unavailable':
