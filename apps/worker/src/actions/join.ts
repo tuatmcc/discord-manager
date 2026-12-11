@@ -3,7 +3,7 @@ import { ButtonStyle, ComponentType } from 'discord-api-types/v10';
 import type { APIButtonComponentWithURL } from 'discord-api-types/v10';
 import { defineAction } from './registry';
 import { actionRow, container, separator, text, textButton } from '../discord/components';
-import { encodeComponentId } from '../interactions/resolve';
+import { encodeComponentId } from '../discord/component-id';
 import type { Reply } from './types';
 
 /**

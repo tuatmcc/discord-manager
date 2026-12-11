@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { assertKnownGrade, GRADE_OPTIONS, gradeLabel } from '../agent/grade';
-import { REGISTER_EXECUTE_ACTION_ID } from '../agent/apply';
-import type { PendingField } from '../agent/types';
+import { assertKnownGrade, GRADE_OPTIONS, gradeLabel } from '../domain/grade';
+import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
+import type { PendingField } from '../domain/types';
 
 /**
  * 入部フォームの質問と、承認待ちの組み立て。

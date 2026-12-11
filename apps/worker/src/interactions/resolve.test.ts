@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { InteractionType } from 'discord-api-types/v10';
 import type { APIApplicationCommandInteraction, APIMessageComponentInteraction, APIModalSubmitInteraction } from 'discord-api-types/v10';
-import { encodeComponentId, resolveInteraction } from './resolve';
+import { encodeComponentId } from '../discord/component-id';
+import { resolveInteraction } from './resolve';
 
 const base = {
 	id: '1',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ComponentType } from 'discord-api-types/v10';
-import type { PromotionCampaign, PromotionTarget } from '../agent/types';
+import type { PromotionCampaign, PromotionTarget } from '../domain/types';
 import { plainText } from './components';
 import { promotionDmComponents, promotionDmMessage } from './promotion';
 

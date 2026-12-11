@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GuildAgentApi } from '../agent/api';
-import type { MemberView, PromotionCampaign, PromotionTarget } from '../agent/types';
+import type { Member, PromotionCampaign, PromotionTarget } from '../domain/types';
 import * as ledgerFunctions from '../agent/ledger';
 import { migrate } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';
-import { formatJst } from '../agent/promotion';
+import { formatJst } from '../domain/promotion';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
@@ -31,7 +31,7 @@ const TARGET_ROW: PromotionTarget = {
 	gradeTo: null,
 };
 
-function member(discordId: string, grade: number | null): MemberView {
+function member(discordId: string, grade: number | null): Member {
 	return {
 		discordId,
 		displayName: 'OKAZU',
@@ -53,7 +53,7 @@ function replyText(result: ActionResult): string {
 
 function context(
 	options: {
-		members?: MemberView[];
+		members?: Member[];
 		open?: PromotionCampaign | null;
 		existing?: PromotionCampaign | null;
 		created?: boolean;

@@ -1,7 +1,7 @@
 import { ButtonStyle } from 'discord-api-types/v10';
-import type { PromotionCampaign, PromotionTarget } from '../agent/types';
-import { formatJst, promotionOptions, promotionPrompt } from '../agent/promotion';
-import { encodeComponentId } from '../interactions/resolve';
+import type { PromotionCampaign, PromotionTarget } from '../domain/types';
+import { formatJst, promotionOptions, promotionPrompt } from '../domain/promotion';
+import { encodeComponentId } from './component-id';
 import { actionRow, container, text, textButton, v2Message, type Component, type ContainerChild } from './components';
 
 /** 進級確認の DM。回答はボタン、その他はモーダル。 */

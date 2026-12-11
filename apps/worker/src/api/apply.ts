@@ -1,12 +1,12 @@
-import { Hono } from 'hono';
-import { csrfToken, readCookie, verifySession, type SessionPayload } from '../auth/session';
+import { Hono, type Context } from 'hono';
+import type { input } from 'zod';
+import { csrfToken, type SessionPayload } from '../auth/session';
 import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS, INSURANCE_OPTIONS, profileFromForm } from '../apply/form';
-import { GRADE_OPTIONS } from '../agent/grade';
-import { DiscordRest } from '../discord/rest';
+import { GRADE_OPTIONS } from '../domain/grade';
+import type { DiscordRest } from '../discord/rest';
 import { logError } from '../errors';
-import { SESSION_COOKIE } from '../routes/auth';
 import type { GuildAgentApi } from '../agent/api';
-import type { PendingAction } from '../agent/types';
+import type { PendingActionView } from '../domain/types';
 
 /**
  * 入部フォームの API（dashboard の /apply）。
@@ -17,11 +17,6 @@ import type { PendingAction } from '../agent/types';
  * 二重送信は、開いている申請があるか・すでに部員かを DO の同じターンで見て止める。
  * CSRF はセッションに紐づくトークン（`x-csrf-token`）と Origin の一致で防ぐ。
  */
-
-type ApplyEnv = {
-	SESSION_SECRET?: string;
-	DISCORD_GUILD_ID: string;
-};
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 
@@ -45,24 +40,23 @@ export type ApplyState = {
 	};
 };
 
-export const applyApi = new Hono<{
-	Bindings: Env;
-	Variables: { ledger: GuildAgentApi; session: SessionPayload | null; origin: string };
-}>();
+type ApplyApiEnv = {
+	Variables: {
+		ledger: GuildAgentApi;
+		origin: string;
+		session: SessionPayload | null;
+		sessionSecret: string | undefined;
+		rest: DiscordRest;
+		guildId: string;
+	};
+};
 
-function sessionSecret(env: Env): string | undefined {
-	return (env as unknown as ApplyEnv).SESSION_SECRET;
-}
-
-/** リクエストからセッションを読む（app.ts のミドルウェアと同じ判定）。 */
-async function readSession(c: { env: Env; req: { header: (name: string) => string | undefined } }): Promise<SessionPayload | null> {
-	const secret = sessionSecret(c.env);
-	if (!secret) return null;
-	return verifySession(secret, readCookie(c.req.header('cookie'), SESSION_COOKIE) ?? '');
-}
+type ApplySubmission = {
+	in: { json: Omit<input<typeof applyFormSchema>, 'consent'> & { consent: boolean }; header: { 'x-csrf-token': string } };
+};
 
 /** その人の申請状況。開いている承認待ち → 直近の結果、の順に見る。 */
-function stateOf(pending: PendingAction[], now: number): { status: ApplyStatus; latest: PendingAction | null } {
+function stateOf(pending: PendingActionView[], now: number): { status: ApplyStatus; latest: PendingActionView | null } {
 	const open = pending.find((item) => item.state === 'open' && item.expiresAt > now);
 	if (open) return { status: 'pending', latest: open };
 	const latest = pending[0] ?? null;
@@ -73,7 +67,7 @@ function stateOf(pending: PendingAction[], now: number): { status: ApplyStatus; 
 	return { status: 'none', latest };
 }
 
-function summaryOf(pending: PendingAction | null): ApplyState['pending'] {
+function summaryOf(pending: PendingActionView | null): ApplyState['pending'] {
 	if (!pending) return null;
 	return {
 		id: pending.id,
@@ -83,10 +77,10 @@ function summaryOf(pending: PendingAction | null): ApplyState['pending'] {
 	};
 }
 
-applyApi.get('/', async (c) => {
-	const session = await readSession(c);
+async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
+	const session = c.get('session');
 	const now = Date.now();
-	const secret = sessionSecret(c.env);
+	const secret = c.get('sessionSecret');
 	const csrf = session && secret ? await csrfToken(secret, session) : null;
 
 	const inGuild = session === null ? null : (session.inGuild ?? null);
@@ -107,7 +101,7 @@ applyApi.get('/', async (c) => {
 			insurances: INSURANCE_OPTIONS,
 		},
 	};
-	if (!session) return c.json(base);
+	if (!session) return c.json(base, 200);
 
 	const ledger = c.get('ledger');
 	const [member, pending] = await Promise.all([ledger.getMember(session.userId), ledger.listApplyPending(session.userId)]);
@@ -118,7 +112,7 @@ applyApi.get('/', async (c) => {
 		status: member?.status === 'active' ? ('approved' as const) : status,
 		pending: summaryOf(status === 'pending' ? latest : null),
 	});
-});
+}
 
 /** 送信元が同じオリジンか。独自ヘッダと併用して CSRF を防ぐ。 */
 function sameOrigin(c: { req: { header: (name: string) => string | undefined }; get: (key: 'origin') => string }): boolean {
@@ -127,8 +121,8 @@ function sameOrigin(c: { req: { header: (name: string) => string | undefined }; 
 	return origin === c.get('origin');
 }
 
-applyApi.post('/', async (c) => {
-	const session = await readSession(c);
+async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) {
+	const session = c.get('session');
 	if (!session) return c.json({ error: 'login required', login: '/auth/login?next=/apply' }, 401);
 	if (session.inGuild === null || session.inGuild === undefined) {
 		// 参加を判定できていない。再認可（同意画面つき）へ回す。
@@ -136,7 +130,7 @@ applyApi.post('/', async (c) => {
 	}
 	if (session.inGuild !== true) return c.json({ error: 'not in guild' }, 403);
 
-	const secret = sessionSecret(c.env);
+	const secret = c.get('sessionSecret');
 	if (!secret) return c.json({ error: 'session secret is not configured' }, 503);
 
 	// CSRF: 独自ヘッダ + Origin の一致。
@@ -154,7 +148,7 @@ applyApi.post('/', async (c) => {
 	}
 
 	const ledger = c.get('ledger');
-	const rest = new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN });
+	const rest = c.get('rest');
 	const now = Date.now();
 	const existingPending = await ledger.listApplyPending(session.userId);
 	const { status, latest } = stateOf(existingPending, now);
@@ -168,7 +162,7 @@ applyApi.post('/', async (c) => {
 	// 引けないときにセッションの名前で黙って埋めない。
 	let discordMember: { nick?: string | null; user: { global_name?: string | null; username: string } };
 	try {
-		discordMember = await rest.getMember(c.env.DISCORD_GUILD_ID, session.userId);
+		discordMember = await rest.getMember(c.get('guildId'), session.userId);
 	} catch (error) {
 		const status = (error as { status?: number }).status;
 
@@ -208,5 +202,9 @@ applyApi.post('/', async (c) => {
 		detail: { pendingId: created.pending.id, updating },
 	});
 
-	return c.json({ ok: true, status: 'pending' as const, pending: summaryOf(created.pending) });
-});
+	return c.json({ ok: true, status: 'pending' as const, pending: summaryOf(created.pending) }, 200);
+}
+
+export const applyApi = new Hono<ApplyApiEnv>().get('/', getApplyState).post('/', submitApplication);
+
+export type ApplyApiType = typeof applyApi;

@@ -18,6 +18,17 @@ export function testDatabase(): SqlDatabase & { close(): void } {
 			statement.run(...(bindings as SQLInputValue[]));
 			return { toArray: () => [] as T[] };
 		},
+		transactionSync<T>(callback: () => T): T {
+			db.exec('SAVEPOINT ledger_transaction');
+			try {
+				const result = callback();
+				db.exec('RELEASE ledger_transaction');
+				return result;
+			} catch (error) {
+				db.exec('ROLLBACK TO ledger_transaction; RELEASE ledger_transaction');
+				throw error;
+			}
+		},
 		close() {
 			db.close();
 		},

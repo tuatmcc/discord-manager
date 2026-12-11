@@ -5,7 +5,7 @@ import type {
 	APISectionComponent,
 	APITextDisplayComponent,
 } from 'discord-api-types/v10';
-import type { PendingField } from '../agent/types';
+import type { PendingField } from '../domain/types';
 import { actionRow, container, separator, text, type Component, type ContainerChild } from './components';
 
 /**

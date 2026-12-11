@@ -1,11 +1,13 @@
+import type { GradeRoleSetResult } from './api';
+import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { parseGuildAgentName } from './client';
-import { REGISTER_EXECUTE_ACTION_ID } from './apply';
-import { fiscalYearOf, OB_OG_GRADE } from './grade';
-import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from './promotion';
+import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
+import { fiscalYearOf, OB_OG_GRADE } from '../domain/grade';
+import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from '../domain/promotion';
 import { promotionDmMessage } from '../discord/promotion';
 import * as ledger from './ledger';
-import { diffGradeRoles } from './role-sync';
+import { diffGradeRoles } from '../domain/role-sync';
 import {
 	claimDueResync,
 	enqueueResyncJob,
@@ -20,8 +22,6 @@ import {
 	ROLE_QUEUE_MAX_DELAY_MS,
 	ROLE_QUEUE_SPACING_MS,
 	runRoleQueueOnce,
-	type RoleJobView,
-	type RoleQueueState,
 } from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
 import { DiscordRest } from '../discord/rest';
@@ -34,22 +34,21 @@ import type {
 	GuildSettings,
 	Member,
 	MemberDetail,
-	MemberView,
 	NewMember,
 	PendingAction,
+	PendingActionView,
 	PendingState,
 	YearRecord,
-} from './types';
+} from '../domain/types';
 import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** キューの最初の一歩までの待ち（interaction の応答を待たせないための小休止）。 */
 const ROLE_START_DELAY_MS = 500;
 
-type PendingRow = {
+type PendingViewRow = {
 	id: string;
 	action_id: string;
-	input_json: string;
 	fields_json: string | null;
 	summary: string;
 	requested_by: string;
@@ -60,11 +59,14 @@ type PendingRow = {
 	resolved_at: number | null;
 };
 
-function toPending(row: PendingRow): PendingAction {
+type PendingRow = PendingViewRow & { input_json: string };
+
+const PENDING_VIEW_COLUMNS = 'id, action_id, fields_json, summary, requested_by, requested_at, expires_at, state, resolved_by, resolved_at';
+
+function toPendingView(row: PendingViewRow): PendingActionView {
 	return {
 		id: row.id,
 		actionId: row.action_id,
-		input: JSON.parse(row.input_json) as Record<string, unknown>,
 		fields: parsePendingFields(row.fields_json),
 		summary: row.summary,
 		requestedBy: row.requested_by,
@@ -74,6 +76,10 @@ function toPending(row: PendingRow): PendingAction {
 		resolvedBy: row.resolved_by,
 		resolvedAt: row.resolved_at,
 	};
+}
+
+function toPending(row: PendingRow): PendingAction {
+	return { ...toPendingView(row), input: JSON.parse(row.input_json) as Record<string, unknown> };
 }
 
 /** 承認待ちの表示用項目。壊れていたら空にして summary にフォールバックする。 */
@@ -103,6 +109,7 @@ function parsePendingFields(json: string | null): PendingField[] {
  */
 export class GuildAgent extends DurableObject<Env> {
 	private readonly guildId: string;
+	private readonly db: SqlDatabase;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -111,30 +118,30 @@ export class GuildAgent extends DurableObject<Env> {
 			throw new Error(`GuildAgent は guild:<guildId> という名前でしか作れない: ${ctx.id.name ?? '(名前なし)'}`);
 		}
 		this.guildId = guildId;
+		const storage = ctx.storage;
+		this.db = {
+			exec: storage.sql.exec.bind(storage.sql) as SqlDatabase['exec'],
+			transactionSync: storage.transactionSync.bind(storage),
+		};
 		void ctx.blockConcurrencyWhile(async () => {
-			migrate(this.db());
+			migrate(this.db);
 			// デプロイで isolate が落ちても、未処理のロールジョブ・再同期は拾い直す。
-			if (nextDueDelay(this.db()) !== null || nextResyncDueDelay(this.db()) !== null) await this.scheduleAlarm(1_000);
+			if (nextDueDelay(this.db) !== null || nextResyncDueDelay(this.db) !== null) await this.scheduleAlarm(1_000);
 		});
-	}
-
-	private db(): SqlDatabase {
-		// DO の SqlStorage は exec の戻りがカーソル。この台帳が使う範囲だけの型に寄せる。
-		return this.ctx.storage.sql as unknown as SqlDatabase;
 	}
 
 	// --- 台帳 ---
 
-	listMembers(filter: { status?: string; grade?: number } = {}): MemberView[] {
-		return ledger.listMembers(this.db(), filter);
+	listMembers(filter: { status?: string; grade?: number } = {}): Member[] {
+		return ledger.listMembers(this.db, filter);
 	}
 
-	getMember(discordId: string): MemberView | null {
-		return ledger.getMember(this.db(), discordId);
+	getMember(discordId: string): Member | null {
+		return ledger.getMember(this.db, discordId);
 	}
 
 	getMemberDetail(discordId: string): MemberDetail | null {
-		const db = this.db();
+		const db = this.db;
 		const member = ledger.getMember(db, discordId);
 		if (!member) return null;
 		return {
@@ -144,36 +151,36 @@ export class GuildAgent extends DurableObject<Env> {
 		};
 	}
 
-	upsertMember(input: NewMember): MemberView {
-		return ledger.upsertMember(this.db(), input);
+	upsertMember(input: NewMember): Member {
+		return ledger.upsertMember(this.db, input);
 	}
 
-	setMemberStatus(discordId: string, status: Member['status']): MemberView | null {
-		return ledger.setMemberStatus(this.db(), discordId, status);
+	setMemberStatus(discordId: string, status: Member['status']): Member | null {
+		return ledger.setMemberStatus(this.db, discordId, status);
 	}
 
-	setMemberGrade(discordId: string, grade: number | null): MemberView | null {
-		return ledger.setMemberGrade(this.db(), discordId, grade);
+	setMemberGrade(discordId: string, grade: number | null): Member | null {
+		return ledger.setMemberGrade(this.db, discordId, grade);
 	}
 
 	// --- 設定 ---
 
 	getSettings(): GuildSettings {
-		return ledger.readSettings(this.db());
+		return ledger.readSettings(this.db);
 	}
 
 	setSetting(key: string, value: string): GuildSettings {
-		const db = this.db();
+		const db = this.db;
 		ledger.writeSetting(db, key, value);
 		return ledger.readSettings(db);
 	}
 
-	setGradeRole(grade: number, roleId: string): ledger.GradeRoleSetResult {
-		return ledger.setGradeRole(this.db(), grade, roleId);
+	setGradeRole(grade: number, roleId: string): GradeRoleSetResult {
+		return ledger.setGradeRole(this.db, grade, roleId);
 	}
 
 	clearGradeRole(grade: number): GuildSettings {
-		const db = this.db();
+		const db = this.db;
 		ledger.clearGradeRole(db, grade);
 		return ledger.readSettings(db);
 	}
@@ -196,7 +203,7 @@ export class GuildAgent extends DurableObject<Env> {
 		const member = this.getMember(discordId);
 		if (!member) return { queued: 0 };
 
-		const settings = ledger.readSettings(this.db());
+		const settings = ledger.readSettings(this.db);
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
 		let actualRoleIds: string[] = [];
 		try {
@@ -211,7 +218,7 @@ export class GuildAgent extends DurableObject<Env> {
 		// 在籍（active）だけが学年ロールを持つ。承認待ちの間は付与しない。
 		const expectedGrade = member.status === 'active' ? member.grade : null;
 		const drift = diffGradeRoles({ grade: expectedGrade, settings, actualRoleIds });
-		const queued = queueRoleDiff(this.db(), { discordId, missing: drift.missing, unexpected: drift.unexpected });
+		const queued = queueRoleDiff(this.db, { discordId, missing: drift.missing, unexpected: drift.unexpected });
 		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		return { queued };
 	}
@@ -221,7 +228,7 @@ export class GuildAgent extends DurableObject<Env> {
 	 * 実際の突き合わせは alarm が1人ずつ行うので、ここでは積むだけ。
 	 */
 	async enqueueRoleResync(): Promise<{ enqueued: number }> {
-		const db = this.db();
+		const db = this.db;
 		let enqueued = 0;
 		for (const member of ledger.listMembers(db)) {
 			if (enqueueResyncJob(db, member.discordId)) enqueued += 1;
@@ -231,26 +238,26 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	roleQueueStatus(): { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number } {
-		const resync = resyncCounts(this.db());
-		return { ...queueCounts(this.db()), resyncing: resync.queued, resyncFailed: resync.failed };
+		const resync = resyncCounts(this.db);
+		return { ...queueCounts(this.db), resyncing: resync.queued, resyncFailed: resync.failed };
 	}
 
 	listRoleJobs(input: { states?: RoleQueueState[]; limit?: number } = {}): RoleJobView[] {
-		return listRoleJobs(this.db(), { states: input.states, limit: input.limit ?? 20 });
+		return listRoleJobs(this.db, { states: input.states, limit: input.limit ?? 20 });
 	}
 
 	// --- 登録のリセット ---
 
 	resetStats(discordId: string) {
-		return ledger.resetStats(this.db(), discordId);
+		return ledger.resetStats(this.db, discordId);
 	}
 
 	resetMember(discordId: string) {
-		return ledger.resetMember(this.db(), discordId);
+		return ledger.resetMember(this.db, discordId);
 	}
 
 	async queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }> {
-		const queued = queueRoleDiff(this.db(), { discordId, missing: [], unexpected: [...roleIds] });
+		const queued = queueRoleDiff(this.db, { discordId, missing: [], unexpected: [...roleIds] });
 		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		return { queued };
 	}
@@ -261,18 +268,18 @@ export class GuildAgent extends DurableObject<Env> {
 	 */
 	private async runRoleResyncTick(): Promise<number | null> {
 		const now = Date.now();
-		const job = claimDueResync(this.db(), now);
+		const job = claimDueResync(this.db, now);
 		if (!job) return null;
 
 		try {
 			await this.syncMemberRoles(job.discordId);
-			markResyncDone(this.db(), job.discordId, now);
+			markResyncDone(this.db, job.discordId, now);
 		} catch (error) {
 			console.error('role resync failed', { discordId: job.discordId, error: String(error) });
-			markResyncRetry(this.db(), job.discordId, error instanceof Error ? error.message : String(error), now);
+			markResyncRetry(this.db, job.discordId, error instanceof Error ? error.message : String(error), now);
 		}
 
-		const delay = nextResyncDueDelay(this.db(), now);
+		const delay = nextResyncDueDelay(this.db, now);
 		if (delay === null) return null;
 		return Math.min(Math.max(delay, ROLE_QUEUE_SPACING_MS), ROLE_QUEUE_MAX_DELAY_MS);
 	}
@@ -281,7 +288,7 @@ export class GuildAgent extends DurableObject<Env> {
 	async alarm(): Promise<void> {
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
 		const result = await runRoleQueueOnce({
-			db: this.db(),
+			db: this.db,
 			guildId: this.guildId,
 			rest,
 		});
@@ -309,23 +316,23 @@ export class GuildAgent extends DurableObject<Env> {
 		fiscalYear: number,
 		deadlineAt: number,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
-		const db = this.db();
+		const db = this.db;
 		const result = ledger.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt });
 		if (result.created) await this.ensureAlarm(deadlineAt - (PROMOTION_REMINDER_OFFSETS_MS[0] ?? 0));
 		return result;
 	}
 
 	getPromotionCampaign(fiscalYear: number): PromotionCampaign | null {
-		return ledger.getPromotionCampaign(this.db(), fiscalYear);
+		return ledger.getPromotionCampaign(this.db, fiscalYear);
 	}
 
 	getOpenPromotionCampaign(): PromotionCampaign | null {
-		return ledger.getOpenPromotionCampaign(this.db());
+		return ledger.getOpenPromotionCampaign(this.db);
 	}
 
 	/** その他の回答を承認したときに、学年と年度履歴を反映する。 */
 	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Member | null {
-		const db = this.db();
+		const db = this.db;
 		const member = ledger.setMemberGrade(db, discordId, grade);
 		if (!member) return null;
 		ledger.upsertYearRecord(db, {
@@ -340,11 +347,11 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	listPromotionTargets(fiscalYear: number): PromotionTarget[] {
-		return ledger.listPromotionTargets(this.db(), fiscalYear);
+		return ledger.listPromotionTargets(this.db, fiscalYear);
 	}
 
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error: string | null = null): void {
-		ledger.markPromotionDm(this.db(), fiscalYear, discordId, state, error);
+		ledger.markPromotionDm(this.db, fiscalYear, discordId, state, error);
 	}
 
 	/** 回答（進級・据え置き・卒業）を受け付けて学年を更新する。 */
@@ -355,7 +362,7 @@ export class GuildAgent extends DurableObject<Env> {
 	):
 		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
-		const db = this.db();
+		const db = this.db;
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
 		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
 		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
@@ -395,7 +402,7 @@ export class GuildAgent extends DurableObject<Env> {
 	):
 		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
-		const db = this.db();
+		const db = this.db;
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
 		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
 		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
@@ -428,7 +435,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	markPromotionOther(fiscalYear: number, discordId: string, note: string): boolean {
-		const db = this.db();
+		const db = this.db;
 		const campaign = ledger.getPromotionCampaign(db, fiscalYear);
 		if (!campaign || campaign.closedAt !== null || Date.now() > campaign.deadlineAt) return false;
 		const target = ledger.getPromotionTarget(db, fiscalYear, discordId);
@@ -441,7 +448,7 @@ export class GuildAgent extends DurableObject<Env> {
 	 * 期限を過ぎた未回答は据え置きとして閉じる。
 	 */
 	async promotionTick(): Promise<number | null> {
-		const db = this.db();
+		const db = this.db;
 		const campaign = ledger.getOpenPromotionCampaign(db);
 		if (!campaign) return null;
 
@@ -479,7 +486,7 @@ export class GuildAgent extends DurableObject<Env> {
 	// --- 年度ごとの履歴 ---
 
 	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {
-		const db = this.db();
+		const db = this.db;
 		const settings = ledger.readSettings(db);
 		const now = new Date();
 		const year = fiscalYear ?? fiscalYearOf(now, settings.fiscalStartMonth);
@@ -501,7 +508,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	listYearRecords(fiscalYear: number): YearRecord[] {
-		return ledger.listYearRecords(this.db(), fiscalYear);
+		return ledger.listYearRecords(this.db, fiscalYear);
 	}
 
 	// --- 承認待ち ---
@@ -539,12 +546,16 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	/** その人の入部申請の承認待ち（状態を問わず新しい順）。 */
-	listApplyPending(discordId: string): PendingAction[] {
+	listApplyPending(discordId: string): PendingActionView[] {
 		return this.ctx.storage.sql
-			.exec<PendingRow>('SELECT * FROM pending_actions WHERE action_id = ? ORDER BY requested_at DESC', REGISTER_EXECUTE_ACTION_ID)
+			.exec<PendingViewRow>(
+				`SELECT ${PENDING_VIEW_COLUMNS} FROM pending_actions
+				 WHERE action_id = ? AND json_extract(input_json, '$.user') = ? ORDER BY requested_at DESC`,
+				REGISTER_EXECUTE_ACTION_ID,
+				discordId,
+			)
 			.toArray()
-			.map(toPending)
-			.filter((pending) => (pending.input as { user?: unknown }).user === discordId);
+			.map(toPendingView);
 	}
 
 	/**
@@ -560,7 +571,7 @@ export class GuildAgent extends DurableObject<Env> {
 		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
-	}): { created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingAction } {
+	}): { created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingActionView } {
 		const open = this.listApplyPending(input.user).find((pending) => pending.state === 'open' && pending.expiresAt > Date.now());
 		if (open) return { created: false, reason: 'open', pending: open };
 
@@ -577,22 +588,24 @@ export class GuildAgent extends DurableObject<Env> {
 		return { created: true, pending };
 	}
 
-	listPending(state: string = 'open'): PendingAction[] {
+	listPending(state: string = 'open'): PendingActionView[] {
 		return this.ctx.storage.sql
-			.exec<PendingRow>('SELECT * FROM pending_actions WHERE state = ? ORDER BY requested_at', state)
+			.exec<PendingViewRow>(`SELECT ${PENDING_VIEW_COLUMNS} FROM pending_actions WHERE state = ? ORDER BY requested_at`, state)
 			.toArray()
-			.map(toPending);
+			.map(toPendingView);
 	}
 
-	resolvePending(id: string, state: PendingState, resolvedBy: string): PendingAction | null {
-		this.ctx.storage.sql.exec(
-			`UPDATE pending_actions SET state = ?, resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open'`,
-			state,
-			resolvedBy,
-			Date.now(),
-			id,
-		);
-		return this.getPending(id);
+	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): boolean {
+		const updated = this.ctx.storage.sql
+			.exec<{ id: string }>(
+				`UPDATE pending_actions SET state = ?, resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open' RETURNING id`,
+				state,
+				resolvedBy,
+				Date.now(),
+				id,
+			)
+			.toArray();
+		return updated.length === 1;
 	}
 
 	// --- 監査ログ ---

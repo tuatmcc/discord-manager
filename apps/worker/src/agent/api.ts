@@ -1,5 +1,4 @@
-import type { GradeRoleSetResult, ResetCounts } from './ledger';
-import type { RoleJobView, RoleQueueState } from './role-queue';
+import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -9,12 +8,22 @@ import type {
 	GuildSettings,
 	Member,
 	MemberDetail,
-	MemberView,
 	NewMember,
 	PendingAction,
+	PendingActionView,
 	PendingState,
 	YearRecord,
-} from './types';
+} from '../domain/types';
+
+export type GradeRoleSetResult = { settings: GuildSettings; conflictGrade: number | null };
+
+export type ResetCounts = {
+	profileFields: number;
+	yearRecords: number;
+	pending: number;
+	promotionTargets: number;
+	queuedRoles: number;
+};
 
 /**
  * 台帳（Durable Object）の呼び出し面。
@@ -23,12 +32,12 @@ import type {
  * DurableObjectStub の都合に引きずられるので、境界をここで切っておく。
  */
 export type GuildAgentApi = {
-	listMembers(filter?: { status?: string; grade?: number }): Promise<MemberView[]>;
-	getMember(discordId: string): Promise<MemberView | null>;
+	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
+	getMember(discordId: string): Promise<Member | null>;
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
-	upsertMember(input: NewMember): Promise<MemberView>;
-	setMemberStatus(discordId: string, status: Member['status']): Promise<MemberView | null>;
-	setMemberGrade(discordId: string, grade: number | null): Promise<MemberView | null>;
+	upsertMember(input: NewMember): Promise<Member>;
+	setMemberStatus(discordId: string, status: Member['status']): Promise<Member | null>;
+	setMemberGrade(discordId: string, grade: number | null): Promise<Member | null>;
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;
@@ -81,7 +90,7 @@ export type GuildAgentApi = {
 		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
 		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
 	>;
-	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<MemberView | null>;
+	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<Member | null>;
 
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
@@ -95,9 +104,9 @@ export type GuildAgentApi = {
 		ttlMs?: number;
 	}): Promise<PendingAction>;
 	getPending(id: string): Promise<PendingAction | null>;
-	listPending(state?: string): Promise<PendingAction[]>;
+	listPending(state?: string): Promise<PendingActionView[]>;
 	/** その人の入部申請の承認待ち（新しい順、状態を問わず）。 */
-	listApplyPending(discordId: string): Promise<PendingAction[]>;
+	listApplyPending(discordId: string): Promise<PendingActionView[]>;
 	/** 入部申請の承認待ちを原子的に作る（開いている申請や既存部員があれば作らない）。 */
 	createApplyPending(input: {
 		user: string;
@@ -106,8 +115,8 @@ export type GuildAgentApi = {
 		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
-	}): Promise<{ created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingAction }>;
-	resolvePending(id: string, state: PendingState, resolvedBy: string): Promise<PendingAction | null>;
+	}): Promise<{ created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingActionView }>;
+	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): Promise<boolean>;
 
 	recordAudit(entry: AuditEntry): Promise<void>;
 	listAudit(limit?: number): Promise<{ at: number; actorId: string; action: string; target: string | null }[]>;

@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, separator, text } from '../discord/components';
-import type { PendingField } from '../agent/types';
+import type { PendingField } from '../domain/types';
 import type { ActionErrorCode, Reply } from './types';
-import { promotionFiscalYearOf } from '../agent/grade';
-import { formatJst, isPromotionTarget, PROMOTION_DEADLINE_MS } from '../agent/promotion';
+import { promotionFiscalYearOf } from '../domain/grade';
+import { formatJst, isPromotionTarget, PROMOTION_DEADLINE_MS } from '../domain/promotion';
 import { promotionDmMessage } from '../discord/promotion';
 
 function reply(body: string): Reply {

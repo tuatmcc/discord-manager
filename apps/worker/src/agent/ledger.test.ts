@@ -49,6 +49,29 @@ describe('migrate', () => {
 		expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
 	});
 
+	it('マイグレーションが失敗したらデータとスキーマを復元し、再試行できる', () => {
+		const fresh = testDatabase();
+		try {
+			fresh.exec('CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+			for (const migration of MIGRATIONS.filter((item) => item.version <= 5)) {
+				for (const statement of migration.statements) fresh.exec(statement);
+			}
+			fresh.exec("INSERT INTO schema_meta (key, value) VALUES ('schema_version', '5')");
+			fresh.exec("INSERT INTO members (discord_id, display_name, grade_override, updated_at) VALUES ('u1', '部員', 3, 1)");
+			fresh.exec('CREATE TABLE promotion_targets (placeholder TEXT)');
+
+			expect(() => migrate(fresh)).toThrow(/no such column/);
+			expect(currentSchemaVersion(fresh)).toBe(5);
+			expect(fresh.exec('SELECT grade_override FROM members WHERE discord_id = ?', 'u1').toArray()).toEqual([{ grade_override: 3 }]);
+
+			fresh.exec('DROP TABLE promotion_targets');
+			expect(migrate(fresh)).toBe(MIGRATIONS.at(-1)?.version);
+			expect(getMember(fresh, 'u1')?.grade).toBe(3);
+		} finally {
+			fresh.close();
+		}
+	});
+
 	it('v5 のデータを v6 に上げると、入学年度から学年を埋めて列を落とす', () => {
 		const fresh = testDatabase();
 		fresh.exec('CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
@@ -109,6 +132,19 @@ describe('台帳と個人情報の分離', () => {
 });
 
 describe('upsertMember', () => {
+	it('プロフィール保存が失敗したら台帳と保存済み項目も復元する', () => {
+		upsertMember(db, { discordId: 'u1', displayName: '変更前', profile: { nickname: '旧名' } });
+		db.exec(`CREATE TRIGGER reject_profile_field BEFORE INSERT ON member_profile_fields
+			WHEN NEW.field_key = 'reject'
+			BEGIN SELECT RAISE(ABORT, 'profile field rejected'); END`);
+
+		expect(() => upsertMember(db, { discordId: 'u1', displayName: '変更後', profile: { nickname: '新名', reject: '無効' } })).toThrow(
+			'profile field rejected',
+		);
+		expect(getMember(db, 'u1')?.displayName).toBe('変更前');
+		expect(getProfile(db, 'u1')).toEqual({ nickname: '旧名' });
+	});
+
 	it('学年は undefined なら維持、null で不明にする', () => {
 		upsertMember(db, { discordId: 'u1', displayName: 'okazu', grade: 3 });
 		expect(getMember(db, 'u1')?.grade).toBe(3);
@@ -339,6 +375,17 @@ describe('resetStats / resetMember', () => {
 		seed('u1');
 		resetMember(db, 'u1');
 		expect(resetStats(db, 'u1')).toEqual({ profileFields: 0, yearRecords: 0, pending: 0, promotionTargets: 0, queuedRoles: 0 });
+	});
+
+	it('途中で削除に失敗しても、先に削除した行を復元する', () => {
+		seed('u1');
+		const before = resetStats(db, 'u1');
+		db.exec(`CREATE TRIGGER reject_role_job_delete BEFORE DELETE ON role_jobs
+			BEGIN SELECT RAISE(ABORT, 'role job deletion rejected'); END`);
+
+		expect(() => resetMember(db, 'u1')).toThrow('role job deletion rejected');
+		expect(getMember(db, 'u1')?.displayName).toBe('OKAZU');
+		expect(resetStats(db, 'u1')).toEqual(before);
 	});
 });
 

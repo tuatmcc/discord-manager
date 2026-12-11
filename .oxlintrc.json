@@ -18,6 +18,162 @@
 			"env": {
 				"node": true
 			}
+		},
+		{
+			"files": ["apps/dashboard/**/*.ts"],
+			"excludeFiles": ["apps/dashboard/src/api.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"regex": "(^|/)(worker|@discord-manager/worker)(/|$)",
+								"message": "dashboard は api.ts の型付きクライアントを通して worker を参照します。"
+							},
+							{
+								"regex": "^@worker/",
+								"message": "worker の型は api.ts で取り込みます。"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["apps/dashboard/src/api.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"regex": "(^|/)(worker|@discord-manager/worker)(/|$)",
+								"message": "dashboard は api.ts の型付きクライアントを通して worker を参照します。"
+							},
+							{
+								"group": ["@worker/**", "!@worker/api/router"],
+								"message": "worker は API ルーターの型だけを公開します。"
+							}
+						],
+						"paths": [
+							{
+								"name": "@worker/api/router",
+								"allowTypeImports": true,
+								"message": "API ルーターは import type で参照してください。"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["apps/worker/src/domain/**/*.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"regex": "^(\\.\\./|/|[^.])",
+								"message": "ドメインは内部の業務ルールだけを参照します。"
+							}
+						]
+					}
+				]
+			},
+			"excludeFiles": ["**/*.test.ts"]
+		},
+		{
+			"files": ["apps/worker/src/agent/**/*.ts"],
+			"excludeFiles": ["apps/worker/src/agent/api.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"group": ["../**", "!../domain/**", "!../discord/**", "!../lib/**"],
+								"message": "台帳はドメイン、Discord、共通関数を参照できます。"
+							},
+							{
+								"regex": "^(agents|@earendil-works)(/|$)",
+								"message": "LLM は assistant に置いてください。"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["apps/worker/src/actions/**/*.ts"],
+			"excludeFiles": ["**/*.test.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"group": ["../**", "!../domain/**", "!../discord/**", "!../agent/api", "!../errors"],
+								"message": "操作層は台帳の契約、ドメイン、Discord、エラー処理を参照できます。"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["apps/worker/src/api/**/*.ts", "apps/worker/src/assistant/**/*.ts"],
+			"excludeFiles": ["**/*.test.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"regex": "^(\\.\\./)+interactions(/|$)",
+								"message": "共通の操作は actions から呼んでください。"
+							},
+							{
+								"group": ["**/agent/**", "!**/agent/api", "!**/agent/client"],
+								"message": "台帳の契約とそのクライアントだけを参照できます。"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["apps/worker/src/agent/api.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"group": ["**", "!../domain/**"],
+								"message": "台帳の契約はドメインの型だけを参照します。"
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["apps/worker/src/discord/**/*.ts"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"patterns": [
+							{
+								"group": ["../**", "!../domain/**", "!../lib/**"],
+								"message": "Discord はドメインと共通関数を参照できます。"
+							}
+						]
+					}
+				]
+			}
 		}
 	]
 }

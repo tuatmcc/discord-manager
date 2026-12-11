@@ -1,13 +1,9 @@
 import { getGuildAgent } from '../agent/client';
 import { plainText } from '../discord/components';
 import { DiscordRest } from '../discord/rest';
-import { runActionWithAudit } from '../interactions/dispatch';
+import { runActionWithAudit } from '../actions/execute';
 import type { AssistantActionExecutor } from './tools';
 
-/**
- * action の実行経路。dispatcher に流すので、権限・zod・承認フロー・監査は
- * スラッシュコマンドや dashboard と同じものがそのまま効く。
- */
 export function createActionExecutor(options: { env: Env; rest?: DiscordRest }): AssistantActionExecutor {
 	return async (actionId, input, run) => {
 		const { reply, pending } = await runActionWithAudit(

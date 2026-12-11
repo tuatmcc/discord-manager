@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { actionErrorStatus, api, apiGuilds } from './api/router';
+import { api, apiGuilds, type ResolvePending } from './api/router';
 import { applyApi } from './api/apply';
 import { getGuildAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
@@ -9,7 +9,7 @@ import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
 import { DiscordRest } from './discord/rest';
-import { resolvePendingForApi, dispatchActionForApi } from './interactions/dispatch';
+import { resolvePendingForApi, dispatchActionForApi } from './api/actions';
 import { logError } from './errors';
 import type { RunAction } from './api/router';
 import type { AskAssistant } from './assistant/protocol';
@@ -23,11 +23,13 @@ export const app = new Hono<{
 		ledger: GuildAgentApi;
 		actor: Actor;
 		session: SessionPayload | null;
+		sessionSecret: string | undefined;
 		origin: string;
 		rest: DiscordRest;
 		guildId: string;
 		runAction: RunAction;
 		askAssistant: AskAssistant;
+		resolvePending: ResolvePending;
 	};
 }>();
 
@@ -69,6 +71,7 @@ app.use('/api/*', async (c, next) => {
 	c.set('rest', new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }));
 	if (isApply) {
 		// 入部フォームはギルドを選ばない経路なので、従来どおり既定のギルドの台帳を使う。
+		c.set('sessionSecret', secret);
 		c.set('guildId', c.env.DISCORD_GUILD_ID);
 		c.set('ledger', getGuildAgent(c.env, c.env.DISCORD_GUILD_ID));
 	}
@@ -113,21 +116,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 		),
 	);
 	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId, actor.id).ask(message));
-	await next();
-});
-
-// 入部フォーム（dashboard の別ページ）。SPA フォールバックだと dashboard が返るので先に受ける。
-app.get('/apply', (c) => c.env.ASSETS.fetch(new Request(new URL('/apply.html', c.req.url), { method: 'GET', headers: c.req.raw.headers })));
-
-app.route('/api/apply', applyApi);
-
-/**
- * 承認・却下は Dashboard から叩く（Discord に通知を出さない経路）。
- *
- * `ApiType` を Cloudflare の Env から切り離すため、書き込み系は router ではなくここに置く。
- */
-for (const verb of ['approve', 'deny'] as const) {
-	app.post(`/api/g/:guildId/pending/:id/${verb}`, async (c) => {
+	c.set('resolvePending', (verb, id) => {
 		const executionCtx = (() => {
 			try {
 				return c.executionCtx;
@@ -135,22 +124,25 @@ for (const verb of ['approve', 'deny'] as const) {
 				return null;
 			}
 		})();
-		const { ok, message, code } = await resolvePendingForApi(
+		return resolvePendingForApi(
 			{
 				env: c.env,
-				guildId: c.get('guildId'),
-				actor: c.get('actor'),
+				guildId,
+				actor,
 				ledger: c.get('ledger'),
 				rest: c.get('rest'),
 				...(executionCtx === null ? {} : { defer: (task: Promise<unknown>) => executionCtx.waitUntil(task) }),
 			},
 			verb,
-			c.req.param('id'),
+			id,
 		);
-		if (!ok) return c.json({ ok, message }, actionErrorStatus(code));
-		return c.json({ ok, message });
 	});
-}
+	await next();
+});
+
+app.get('/apply', (c) => c.env.ASSETS.fetch(new Request(new URL('/apply.html', c.req.url), { method: 'GET', headers: c.req.raw.headers })));
+
+app.route('/api/apply', applyApi);
 
 app.route('/api/g/:guildId', api);
 app.route('/api', apiGuilds);

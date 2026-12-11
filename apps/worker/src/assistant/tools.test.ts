@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GuildAgentApi } from '../agent/api';
-import type { MemberView, PendingAction } from '../agent/types';
+import type { Member, PendingAction } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { listActions } from '../actions/registry';
 import { createActionExecutor } from './executor';
-import { ASSISTANT_MAX_TURNS, assistantActionStatus } from './protocol';
+import { ASSISTANT_MAX_TURNS } from './protocol';
 import { assistantToolDefinitions, createAssistantTools, type AssistantActionExecutor, type AssistantToolIdentity } from './tools';
 import type { ToolRegistration } from '@earendil-works/pi-durable';
 
@@ -59,7 +59,7 @@ function envFor(ledger: Partial<GuildAgentApi>): Env {
 	} as unknown as Env;
 }
 
-function member(overrides: Partial<MemberView> = {}): MemberView {
+function member(overrides: Partial<Member> = {}): Member {
 	return {
 		discordId: TARGET,
 		displayName: 'OKAZU',
@@ -259,12 +259,6 @@ describe('assistant tool execution', () => {
 		expect(text).toContain('承認待ち');
 		expect(text).toContain('まだ実行していない');
 		expect(actions).toEqual([{ id: 'member.reset', ok: false, pendingId: pending.id }]);
-	});
-
-	it('pendingId があれば dashboard は成功ではなく承認待ちと表示する', () => {
-		expect(assistantActionStatus({ ok: false, pendingId: 'pending-1' })).toBe('承認待ち');
-		expect(assistantActionStatus({ ok: true, pendingId: null })).toBe('成功');
-		expect(assistantActionStatus({ ok: false, pendingId: null })).toBe('失敗');
 	});
 
 	it('year.rollover の承認待ちもまだ実行していないと伝える', async () => {

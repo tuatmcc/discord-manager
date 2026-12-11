@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, modal, modalLabel, modalStringSelect, modalTextInput, separator, text, truncate } from '../discord/components';
-import { assertKnownGrade, GRADE_OPTIONS, gradeLabel, OB_OG_GRADE } from '../agent/grade';
-import { isPlausibleCorrection, isPromotionTarget } from '../agent/promotion';
-import { encodeComponentId } from '../interactions/resolve';
-import type { PendingField, PromotionChoice } from '../agent/types';
+import { assertKnownGrade, GRADE_OPTIONS, gradeLabel, OB_OG_GRADE } from '../domain/grade';
+import { isPlausibleCorrection, isPromotionTarget } from '../domain/promotion';
+import { encodeComponentId } from '../discord/component-id';
+import type { PendingField, PromotionChoice } from '../domain/types';
 import type { Reply } from './types';
 
 /**

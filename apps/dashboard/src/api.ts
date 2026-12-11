@@ -1,5 +1,5 @@
 import { hc } from 'hono/client';
-import type { ApiType, GuildsApiType } from '@worker/api/router';
+import type { ApiType, ApplyApiType, GuildsApiType } from '@worker/api/router';
 
 /**
  * worker の API クライアント。
@@ -23,6 +23,8 @@ const options = { init: { credentials: 'include' } as const, fetch: fetchJson };
 
 /** 管理できるギルドの一覧（ギルドを選ぶ前の画面で使う）。 */
 export const guildsApi = hc<GuildsApiType>('/api', options);
+
+export const applyApi = hc<ApplyApiType>('/api/apply', options).index;
 
 /** 選んだギルドに閉じた API。 */
 export function guildApi(guildId: string) {

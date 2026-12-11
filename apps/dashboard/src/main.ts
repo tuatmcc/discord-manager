@@ -1,12 +1,17 @@
+import type { InferResponseType } from 'hono/client';
 import { guildApi, guildsApi } from './api';
 import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
-import type { GuildSettings, MemberDetail, MemberView, PendingAction, YearRecord } from '@worker/agent/types';
-import { assistantActionStatus, type AssistantActionRecord } from '@worker/assistant/protocol';
-import type { RoleJobView } from '@worker/agent/role-queue';
-import type { AssignableRole } from '@worker/discord/roles';
 
-type QueueStatus = { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number };
-type GuildSummary = { id: string; name: string; icon: string | null };
+type GuildApiClient = ReturnType<typeof guildApi>;
+type GuildSummary = InferResponseType<typeof guildsApi.guilds.$get, 200>['guilds'][number];
+type GuildSettings = InferResponseType<GuildApiClient['settings']['$get'], 200>['settings'];
+type AssignableRole = InferResponseType<GuildApiClient['roles']['$get'], 200>['roles'][number];
+type MemberView = InferResponseType<GuildApiClient['members']['$get'], 200>['members'][number];
+type MemberDetail = InferResponseType<GuildApiClient['members'][':discordId']['$get'], 200>;
+type PendingAction = InferResponseType<GuildApiClient['pending']['$get'], 200>['pending'][number];
+type YearRecord = InferResponseType<GuildApiClient['years'][':fiscalYear']['$get'], 200>['records'][number];
+type AssistantActionRecord = InferResponseType<GuildApiClient['assistant']['$post'], 200>['actions'][number];
+type RoleQueue = InferResponseType<GuildApiClient['role-queue']['$get'], 200>;
 
 const GUILD_STORAGE_KEY = 'dm_guild_id';
 
@@ -357,6 +362,11 @@ async function resyncRoles(): Promise<void> {
 	}
 }
 
+function assistantActionStatus(action: AssistantActionRecord): string {
+	if (action.pendingId !== null) return '承認待ち';
+	return action.ok ? '成功' : '失敗';
+}
+
 function renderAssistantActions(actions: AssistantActionRecord[]): void {
 	const body = el<HTMLTableSectionElement>('#assistant-actions tbody');
 	if (!body) return;
@@ -422,11 +432,8 @@ async function sendAssistantMessage(): Promise<void> {
 }
 
 async function resolvePending(id: string, verb: 'approve' | 'deny'): Promise<void> {
-	const response = await fetch(`/api/g/${encodeURIComponent(currentGuildId ?? '')}/pending/${id}/${verb}`, {
-		method: 'POST',
-		credentials: 'include',
-	});
-	const body = (await response.json()) as { ok?: boolean; message?: string };
+	const response = await client().pending[':id'][verb].$post({ param: { id } });
+	const body = await response.json();
 	await refresh({ wait: true });
 	if (body.message) message(body.message);
 	else if (!response.ok) setNotice(`失敗した（${response.status}）`, true);
@@ -870,7 +877,7 @@ async function resetMemberRegistration(): Promise<void> {
 	}
 }
 
-function renderQueue(queue: QueueStatus, jobs: RoleJobView[]): void {
+function renderQueue({ queue, jobs }: RoleQueue): void {
 	const target = el<HTMLDListElement>('#queue');
 	if (target) {
 		target.innerHTML = '';
@@ -1128,7 +1135,7 @@ async function load(): Promise<void> {
 	if (queueResult.status === 'fulfilled' && queueResult.value.ok) {
 		try {
 			const body = await queueResult.value.json();
-			if ('jobs' in body) renderQueue(body.queue, body.jobs);
+			if ('jobs' in body) renderQueue(body);
 		} catch (error) {
 			errors.push(`ロール同期キュー: ${errorText(error)}`);
 		}
