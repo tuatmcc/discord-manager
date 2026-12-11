@@ -26,6 +26,8 @@ const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElem
 let pendingTotal = 0;
 /** 詳細パネルで開いている部員。自動更新でもこの人の詳細だけは取り直す。 */
 let selectedMemberId: string | null = null;
+let selectedMemberStatus: MemberView['status'] | null = null;
+let detailBusy = false;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
 /** いま見ているギルド。guildApi の URL に入る。 */
@@ -245,7 +247,7 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 	}
 	const body = await response.json();
 	if (!response.ok || !('settings' in body)) {
-		setNotice(`保存に失敗した（${response.status}）`, true);
+		setNotice('error' in body ? body.error : `保存に失敗した（${response.status}）`, true);
 		return;
 	}
 	settings = body.settings;
@@ -388,16 +390,24 @@ function setDetailError(text: string): void {
 
 function closeMemberDetail(): void {
 	selectedMemberId = null;
+	selectedMemberStatus = null;
 	el<HTMLElement>('#member-detail')?.setAttribute('hidden', '');
 	setDetailError('');
 }
 
+function updateDetailLeaveButton(): void {
+	const button = el<HTMLButtonElement>('#detail-leave');
+	if (button) button.disabled = detailBusy || selectedMemberStatus === 'left';
+}
+
 /** 詳細パネルの書き込み中はボタンと学年を止める（連打で二重送信しない）。 */
 function setDetailBusy(busy: boolean): void {
-	for (const selector of ['#detail-save', '#detail-leave', '#detail-sync']) {
+	detailBusy = busy;
+	for (const selector of ['#detail-save', '#detail-sync']) {
 		const button = el<HTMLButtonElement>(selector);
 		if (button) button.disabled = busy;
 	}
+	updateDetailLeaveButton();
 	const select = el<HTMLSelectElement>('#detail-grade');
 	if (select) select.disabled = busy;
 }
@@ -453,6 +463,8 @@ function detailGradeSelect(): HTMLSelectElement | null {
 }
 
 function renderMemberDetail(detail: MemberDetail): void {
+	selectedMemberStatus = detail.member.status;
+	updateDetailLeaveButton();
 	const fields = el<HTMLDListElement>('#detail-fields');
 	if (fields) {
 		fields.innerHTML = '';
@@ -509,7 +521,8 @@ async function saveMemberGrade(): Promise<void> {
 			setNotice('error' in body ? body.error : `学年を保存できなかった（${response.status}）`, true);
 			return;
 		}
-		message('message' in body ? body.message : '学年を保存した。');
+		const name = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
+		message('member' in body && body.member === null ? body.message : `${name} を ${gradeText(grade)} にした。`);
 		await refresh({ wait: true });
 	} finally {
 		setDetailBusy(false);
@@ -533,7 +546,7 @@ async function leaveMember(): Promise<void> {
 			setNotice('error' in body ? body.error : `退部にできなかった（${response.status}）`, true);
 			return;
 		}
-		message('message' in body ? body.message : '退部にした。');
+		message('member' in body && body.member === null ? body.message : `${name} を退部にした。`);
 		await refresh({ wait: true });
 	} finally {
 		setDetailBusy(false);
