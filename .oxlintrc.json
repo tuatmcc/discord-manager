@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
-	"ignorePatterns": ["**/dist/**", "**/.cloudflare/**", "**/coverage/**"],
+	"ignorePatterns": ["**/dist/**", "**/.cloudflare/**", "**/coverage/**", "apps/dashboard/src/routeTree.gen.ts"],
 	"plugins": ["typescript", "unicorn", "oxc", "import"],
 	"options": {
 		"typeAware": true,
@@ -20,7 +20,7 @@
 			}
 		},
 		{
-			"files": ["apps/dashboard/src/**/*.ts"],
+			"files": ["apps/dashboard/src/**/*.{ts,tsx}"],
 			"rules": {
 				"no-restricted-imports": [
 					"error",
