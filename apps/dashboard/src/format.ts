@@ -15,6 +15,22 @@ export function gradeText(grade: number | null): string {
 	return GRADE_LABELS[grade] ?? `${grade}年`;
 }
 
+const PROFILE_LABELS: Record<string, string> = {
+	full_name: '本名',
+	furigana: 'ふりがな',
+	gender: '性別',
+	department: '学科',
+	student_id: '学籍番号',
+	email: 'メール',
+	emergency_phone: '緊急連絡先',
+	insurance: '保険',
+	note: 'その他',
+};
+
+export function profileLabel(key: string): string {
+	return PROFILE_LABELS[key] ?? key;
+}
+
 const STATUS_LABELS: Record<string, string> = {
 	pending: '承認待ち',
 	active: '在籍',

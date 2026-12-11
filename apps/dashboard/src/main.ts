@@ -1,6 +1,6 @@
 import { guildApi, guildsApi } from './api';
-import { compactTime, formatJst, gradeText, statusText } from './format';
-import type { GuildSettings, MemberView, PendingAction } from '@worker/agent/types';
+import { compactTime, formatJst, gradeText, profileLabel, statusText } from './format';
+import type { GuildSettings, MemberDetail, MemberView, PendingAction } from '@worker/agent/types';
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
 
@@ -24,6 +24,8 @@ let roles: AssignableRole[] | null = null;
 /** 学年ごとの行。ロールが来たときに1回だけ組み立て、以後は値を合わせるだけにする。 */
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
 let pendingTotal = 0;
+/** 詳細パネルで開いている部員。自動更新でもこの人の詳細だけは取り直す。 */
+let selectedMemberId: string | null = null;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
 /** いま見ているギルド。guildApi の URL に入る。 */
@@ -350,7 +352,7 @@ function renderMembers(): void {
 	if (count) count.textContent = `${rows.length} / ${members.length} 人`;
 	body.innerHTML = '';
 	if (rows.length === 0) {
-		appendEmptyRow(body, 4, members.length === 0 ? '部員がまだ居ない。' : '条件に合う部員が居ない。');
+		appendEmptyRow(body, 5, members.length === 0 ? '部員がまだ居ない。' : '条件に合う部員が居ない。');
 		return;
 	}
 	for (const member of rows) {
@@ -360,7 +362,203 @@ function renderMembers(): void {
 			td.textContent = value;
 			tr.append(td);
 		}
+		const actions = document.createElement('td');
+		actions.className = 'actions';
+		const detail = document.createElement('button');
+		detail.type = 'button';
+		detail.textContent = '詳細';
+		detail.addEventListener('click', () => {
+			void openMemberDetail(member.discordId).catch(showError);
+		});
+		actions.append(detail);
+		tr.append(actions);
 		body.append(tr);
+	}
+}
+
+type DetailOutcome = { kind: 'ok'; detail: MemberDetail } | { kind: 'auth' } | { kind: 'missing' } | { kind: 'error'; message: string };
+
+function setDetailError(text: string): void {
+	const target = el<HTMLParagraphElement>('#detail-error');
+	if (!target) return;
+	target.textContent = text;
+	if (text === '') target.hidden = true;
+	else target.hidden = false;
+}
+
+function closeMemberDetail(): void {
+	selectedMemberId = null;
+	el<HTMLElement>('#member-detail')?.setAttribute('hidden', '');
+	setDetailError('');
+}
+
+/** 詳細パネルの書き込み中はボタンと学年を止める（連打で二重送信しない）。 */
+function setDetailBusy(busy: boolean): void {
+	for (const selector of ['#detail-save', '#detail-leave', '#detail-sync']) {
+		const button = el<HTMLButtonElement>(selector);
+		if (button) button.disabled = busy;
+	}
+	const select = el<HTMLSelectElement>('#detail-grade');
+	if (select) select.disabled = busy;
+}
+
+async function fetchMemberDetail(discordId: string): Promise<DetailOutcome> {
+	try {
+		const response = await client().members[':discordId'].$get({ param: { discordId } });
+		if (response.status === 401 || response.status === 403) return { kind: 'auth' };
+		if (response.status === 404) return { kind: 'missing' };
+		const body = await response.json();
+		if (!response.ok || !('member' in body)) {
+			return { kind: 'error', message: `詳細を取れなかった（${response.status}）` };
+		}
+		return { kind: 'ok', detail: body };
+	} catch (error) {
+		return { kind: 'error', message: `詳細: ${errorText(error)}` };
+	}
+}
+
+function applyMemberDetail(discordId: string, outcome: DetailOutcome): void {
+	if (selectedMemberId !== discordId) return;
+	if (outcome.kind === 'auth') {
+		showAuth();
+		return;
+	}
+	if (outcome.kind === 'missing') {
+		closeMemberDetail();
+		message('部員が見つからなかった。');
+		return;
+	}
+	if (outcome.kind === 'error') {
+		setDetailError(outcome.message);
+		return;
+	}
+	setDetailError('');
+	renderMemberDetail(outcome.detail);
+}
+
+async function openMemberDetail(discordId: string): Promise<void> {
+	selectedMemberId = discordId;
+	el<HTMLElement>('#member-detail')?.removeAttribute('hidden');
+	setDetailError('');
+	applyMemberDetail(discordId, await fetchMemberDetail(discordId));
+}
+
+function detailGradeSelect(): HTMLSelectElement | null {
+	const select = el<HTMLSelectElement>('#detail-grade');
+	if (!select) return null;
+	if (select.options.length === 0) {
+		for (const grade of BASE_GRADE_CHOICES) appendOption(select, grade === null ? '' : String(grade), gradeText(grade));
+	}
+	return select;
+}
+
+function renderMemberDetail(detail: MemberDetail): void {
+	const fields = el<HTMLDListElement>('#detail-fields');
+	if (fields) {
+		fields.innerHTML = '';
+		appendRow(fields, '表示名', detail.member.displayName);
+		appendRow(fields, '状態', statusText(detail.member.status));
+		appendRow(fields, '承認', detail.member.approvedAt === null ? '-' : formatJst(detail.member.approvedAt));
+		appendRow(fields, '参加', detail.member.joinedAt === null ? '-' : formatJst(detail.member.joinedAt));
+	}
+
+	const select = detailGradeSelect();
+	// 操作中の select と保存中の値は上書きしない（30秒ごとの自動更新で飛ばさない）。
+	if (select && !select.disabled && select !== document.activeElement) {
+		select.value = detail.member.grade === null ? '' : String(detail.member.grade);
+	}
+
+	const profile = el<HTMLDListElement>('#detail-profile');
+	if (profile) {
+		profile.innerHTML = '';
+		const entries = Object.entries(detail.profile);
+		if (entries.length === 0) appendRow(profile, '個人情報', '未登録');
+		for (const [key, value] of entries) appendRow(profile, profileLabel(key), value ?? '未入力');
+	}
+
+	const history = el<HTMLTableSectionElement>('#detail-history tbody');
+	if (history) {
+		history.innerHTML = '';
+		if (detail.history.length === 0) appendEmptyRow(history, 3, '年度の履歴はまだ無い。');
+		for (const record of detail.history) {
+			const tr = document.createElement('tr');
+			for (const value of [String(record.fiscalYear), gradeText(record.grade), record.note ?? '-']) {
+				const td = document.createElement('td');
+				td.textContent = value;
+				tr.append(td);
+			}
+			history.append(tr);
+		}
+	}
+}
+
+async function saveMemberGrade(): Promise<void> {
+	const discordId = selectedMemberId;
+	const select = el<HTMLSelectElement>('#detail-grade');
+	if (discordId === null || !select) return;
+	const grade = select.value === '' ? null : Number(select.value);
+	setDetailBusy(true);
+	try {
+		const response = await client().members[':discordId'].grade.$put({ param: { discordId }, json: { grade } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok) {
+			setNotice('error' in body ? body.error : `学年を保存できなかった（${response.status}）`, true);
+			return;
+		}
+		message('message' in body ? body.message : '学年を保存した。');
+		await refresh({ wait: true });
+	} finally {
+		setDetailBusy(false);
+	}
+}
+
+async function leaveMember(): Promise<void> {
+	const discordId = selectedMemberId;
+	if (discordId === null) return;
+	const name = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
+	if (!confirm(`${name} を退部にする。台帳とロールに反映する。いいか？`)) return;
+	setDetailBusy(true);
+	try {
+		const response = await client().members[':discordId'].leave.$post({ param: { discordId } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok) {
+			setNotice('error' in body ? body.error : `退部にできなかった（${response.status}）`, true);
+			return;
+		}
+		message('message' in body ? body.message : '退部にした。');
+		await refresh({ wait: true });
+	} finally {
+		setDetailBusy(false);
+	}
+}
+
+async function syncMemberRoles(): Promise<void> {
+	const discordId = selectedMemberId;
+	if (discordId === null) return;
+	setDetailBusy(true);
+	try {
+		const response = await client().members[':discordId']['sync-roles'].$post({ param: { discordId } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		if (!response.ok) {
+			setNotice(`同期を積めなかった（${response.status}）`, true);
+			return;
+		}
+		const body = await response.json();
+		message(body.queued === 0 ? 'ロールの差分は無い。' : `${body.queued} 件のロール変更をキューに積んだ。`);
+		await refresh({ wait: true });
+	} finally {
+		setDetailBusy(false);
 	}
 }
 
@@ -516,6 +714,7 @@ async function load(): Promise<void> {
 	renderGuildSelect(guildsBody.guilds);
 
 	const errors: string[] = [];
+	let membersLoaded = false;
 
 	// ロール候補は Discord から引くので、開いたときに1回だけ取る（30秒ごとには取り直さない）。
 	if (roles === null) {
@@ -534,6 +733,9 @@ async function load(): Promise<void> {
 			errors.push(`ロール一覧: ${errorText(error)}`);
 		}
 	}
+
+	const detailId = selectedMemberId;
+	const detailTask = detailId === null ? null : fetchMemberDetail(detailId);
 
 	const [membersResult, settingsResult, pendingResult, queueResult] = await Promise.allSettled([
 		client().members.$get(),
@@ -568,6 +770,7 @@ async function load(): Promise<void> {
 			const body = await membersResult.value.json();
 			if ('members' in body) {
 				members = body.members;
+				membersLoaded = true;
 				setGradeOptions();
 				renderMembers();
 				renderSummary(members, pendingTotal);
@@ -604,6 +807,12 @@ async function load(): Promise<void> {
 		errors.push(sectionError('ロール同期キュー', queueResult));
 	}
 
+	if (detailId !== null && detailTask !== null) {
+		if (membersLoaded && !members.some((member) => member.discordId === detailId)) closeMemberDetail();
+		// 詳細の失敗はこのセクションの中だけに出す（ほかのセクションを巻き込まない）。
+		applyMemberDetail(detailId, await detailTask);
+	}
+
 	if (errors.length > 0) showError(errors.join(' / '));
 	else if (noticeIsError) message('');
 }
@@ -633,6 +842,16 @@ el<HTMLButtonElement>('#refresh')?.addEventListener('click', () => {
 el<HTMLButtonElement>('#resync')?.addEventListener('click', () => {
 	void resyncRoles().catch(showError);
 });
+el<HTMLButtonElement>('#detail-save')?.addEventListener('click', () => {
+	void saveMemberGrade().catch(showError);
+});
+el<HTMLButtonElement>('#detail-leave')?.addEventListener('click', () => {
+	void leaveMember().catch(showError);
+});
+el<HTMLButtonElement>('#detail-sync')?.addEventListener('click', () => {
+	void syncMemberRoles().catch(showError);
+});
+el<HTMLButtonElement>('#detail-close')?.addEventListener('click', closeMemberDetail);
 loginNotice();
 void refresh().catch(showError);
 window.setInterval(() => {

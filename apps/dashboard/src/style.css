@@ -190,6 +190,27 @@ h3 {
 	font-weight: 600;
 }
 
+#member-detail select,
+#member-detail button {
+	font: inherit;
+	padding: 0.2rem 0.7rem;
+	cursor: pointer;
+}
+
+#member-detail button:disabled,
+#member-detail select:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+#member-detail .detail-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin-bottom: 0.5rem;
+}
+
 /* 入部フォーム（/apply） */
 form {
 	max-width: 40rem;
