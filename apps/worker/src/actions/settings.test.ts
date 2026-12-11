@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { APIRole } from 'discord-api-types/v10';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuildAgentApi } from '../agent/api';
 import * as ledger from '../agent/ledger';
 import { migrate, type SqlDatabase } from '../agent/sql';
@@ -8,6 +9,7 @@ import type { DiscordRest } from '../discord/rest';
 import { gradeRoleClear, gradeRoleSet } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
+const GUILD_ID = '967510601578446941';
 const ROLE_A = '123456789012345678';
 const ROLE_B = '987654321098765432';
 
@@ -18,33 +20,96 @@ beforeEach(() => {
 	migrate(db);
 });
 
+function role(id: string, managed = false): APIRole {
+	return { id, name: `role-${id}`, managed } as APIRole;
+}
+
 function replyText(result: ActionResult): string {
-	if (result.kind !== 'reply') throw new Error('reply を期待した');
+	if (result.kind === 'modal' || result.kind === 'pending') throw new Error('reply か error を期待した');
 	return plainText(result.components);
 }
 
-function context(): ActionContext {
+function context(options: { guildId?: string; roles?: APIRole[]; restError?: Error } = {}): ActionContext {
 	const setGradeRole = async (grade: number, roleId: string) => ledger.setGradeRole(db, grade, roleId);
 	const clearGradeRole = async (grade: number) => {
 		ledger.clearGradeRole(db, grade);
 		return ledger.readSettings(db);
 	};
+	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
+	const rest = {
+		async getGuildRoles() {
+			if (options.restError) throw options.restError;
+			return roles;
+		},
+	} as unknown as DiscordRest;
 	return {
 		env: {} as Env,
-		guildId: 'g',
+		guildId: options.guildId ?? 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
 		ledger: { setGradeRole, clearGradeRole } as unknown as GuildAgentApi,
-		rest: {} as DiscordRest,
+		rest,
 		approval: null,
 	};
 }
 
 describe('member.roles.set', () => {
-	it('別の学年が使っているロールは設定せず、相手の学年を返す', async () => {
+	it('ギルドに無いロールは invalid で、台帳を書かない', async () => {
+		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_B)] }), { grade: 2, roleId: ROLE_A });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain(ROLE_A);
+		expect(replyText(reply)).toContain('このサーバーに無い');
+		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+	});
+
+	it('@everyone は invalid で、台帳を書かない', async () => {
+		const reply = await gradeRoleSet.run(context({ guildId: GUILD_ID, roles: [role(GUILD_ID)] }), {
+			grade: 2,
+			roleId: GUILD_ID,
+		});
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain('@everyone');
+		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+	});
+
+	it('連携アプリの managed ロールは invalid で、台帳を書かない', async () => {
+		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_A, true)] }), { grade: 2, roleId: ROLE_A });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain('連携アプリ');
+		expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+	});
+
+	it('REST でロール一覧を取れなければ unavailable で、台帳を書かない', async () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const reply = await gradeRoleSet.run(context({ restError: new Error('boom') }), { grade: 2, roleId: ROLE_A });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('unavailable');
+			expect(replyText(reply)).toContain('時間をおいてもう一度試してくれ');
+			expect(ledger.readSettings(db).gradeRoleIds).toEqual({});
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('別の学年が使っているロールは conflict で、設定せず相手の学年を返す', async () => {
 		await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
 
 		const reply = await gradeRoleSet.run(context(), { grade: 3, roleId: ROLE_A });
 
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('conflict');
 		expect(replyText(reply)).toContain('学部2年');
 		expect(replyText(reply)).toContain('先にそちらを外してくれ');
 		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A });
@@ -55,6 +120,7 @@ describe('member.roles.set', () => {
 
 		const reply = await gradeRoleSet.run(context(), { grade: 3, roleId: ROLE_B });
 
+		expect(reply.kind).toBe('reply');
 		expect(replyText(reply)).toContain('学部3年');
 		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
 	});
@@ -64,6 +130,9 @@ describe('member.roles.set', () => {
 
 		const reply = await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
 
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('conflict');
 		expect(replyText(reply)).toContain('学年7');
 		expect(replyText(reply)).toContain('先にそちらを外してくれ');
 		expect(ledger.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });

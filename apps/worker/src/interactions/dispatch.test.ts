@@ -297,6 +297,7 @@ const testEnv = {} as Env;
 /** Discord の応答を差し替えられる REST。reset のようにロールを読む action も通せるようにする。 */
 const testRest = {
 	getMember: async () => ({ roles: [] }),
+	getGuildRoles: async () => [{ id: '123456789012345678', name: 'grade', managed: false }],
 	removeMemberRole: async () => undefined,
 	addMemberRole: async () => undefined,
 } as unknown as DiscordRest;
@@ -339,6 +340,26 @@ defineAction({
 	input: z.object({ grade: z.coerce.number().int() }),
 	async run() {
 		return { kind: 'reply', components: [] };
+	},
+});
+
+defineAction({
+	id: 'test.auditSuccess',
+	description: 'test',
+	permission: 'member',
+	input: z.object({ target: z.string() }),
+	async run() {
+		return { kind: 'reply', components: [{ type: 10, content: 'ok' }] };
+	},
+});
+
+defineAction({
+	id: 'test.auditError',
+	description: 'test',
+	permission: 'member',
+	input: z.object({ target: z.string() }),
+	async run() {
+		return { kind: 'error', code: 'conflict', components: [{ type: 10, content: 'conflict' }] };
 	},
 });
 
@@ -704,5 +725,51 @@ describe('dispatch', () => {
 
 		expect(result.ok).toBe(true);
 		expect(await ledger.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.grade', target: discordId }]);
+	});
+});
+
+describe('action の成否を監査に残す', () => {
+	function ledgerWithAudits(): { ledger: GuildAgentApi; audits: AuditEntry[] } {
+		const audits: AuditEntry[] = [];
+		return {
+			ledger: {
+				...fakeLedger(),
+				async recordAudit(entry) {
+					audits.push(entry);
+				},
+			} as GuildAgentApi,
+			audits,
+		};
+	}
+
+	it('成功は ok:true を残す', async () => {
+		const { ledger, audits } = ledgerWithAudits();
+		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'test.auditSuccess', {
+			target: 'okazu',
+		});
+
+		expect(result.ok).toBe(true);
+		expect(result.code).toBeNull();
+		expect(audits).toEqual([
+			{ actorId: admin.id, action: 'test.auditSuccess', target: undefined, detail: { input: { target: 'okazu' }, ok: true } },
+		]);
+	});
+
+	it('error は ok:false と code を残す', async () => {
+		const { ledger, audits } = ledgerWithAudits();
+		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'test.auditError', {
+			target: 'okazu',
+		});
+
+		expect(result.ok).toBe(false);
+		expect(result.code).toBe('conflict');
+		expect(audits).toEqual([
+			{
+				actorId: admin.id,
+				action: 'test.auditError',
+				target: undefined,
+				detail: { input: { target: 'okazu' }, ok: false, code: 'conflict' },
+			},
+		]);
 	});
 });

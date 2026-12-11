@@ -653,6 +653,20 @@ describe('設定・ロール同期 API', () => {
 		return app.request(path.replace('/api', `/api/g/${GUILD_ID}`), { ...init, headers }, tokenEnv().env, executionCtx);
 	}
 
+	function stubGuildRoles(roles: { id: string; managed?: boolean }[]) {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) => {
+				const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+				if (!url.endsWith(`/guilds/${GUILD_ID}/roles`)) return new Response('unexpected request', { status: 500 });
+				return new Response(
+					JSON.stringify(roles.map((role) => ({ id: role.id, name: `role-${role.id}`, managed: role.managed ?? false }))),
+					{ status: 200, headers: { 'content-type': 'application/json' } },
+				);
+			}),
+		);
+	}
+
 	it('未認証は新しい書き込みエンドポイントでも 401', async () => {
 		const requests = [
 			{ path: `/api/g/${GUILD_ID}/settings/grade-roles/2`, method: 'PUT', body: JSON.stringify({ roleId }) },
@@ -709,6 +723,7 @@ describe('設定・ロール同期 API', () => {
 	});
 
 	it('PUT /api/settings/grade-roles/:grade は action 経由で設定し、監査ログを残す', async () => {
+		stubGuildRoles([{ id: roleId }]);
 		const { env, setGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
 			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
@@ -728,7 +743,31 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.set',
 			target: '2',
-			detail: { input: { grade: 2, roleId } },
+			detail: { input: { grade: 2, roleId }, ok: true },
+		});
+	});
+
+	it('PUT /api/settings/grade-roles/:grade は存在しないロールを 400 で弾く', async () => {
+		stubGuildRoles([]);
+		const { env, setGradeRole, recordAudit } = tokenEnv();
+		const response = await app.request(
+			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
+			{
+				method: 'PUT',
+				headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+				body: JSON.stringify({ roleId }),
+			},
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('このサーバーに無い') });
+		expect(setGradeRole).not.toHaveBeenCalled();
+		expect(recordAudit).toHaveBeenCalledWith({
+			actorId: 'token',
+			action: 'member.roles.set',
+			target: '2',
+			detail: { input: { grade: 2, roleId }, ok: false, code: 'invalid' },
 		});
 	});
 
@@ -748,7 +787,7 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.clear',
 			target: '2',
-			detail: { input: { grade: 2 } },
+			detail: { input: { grade: 2 }, ok: true },
 		});
 	});
 

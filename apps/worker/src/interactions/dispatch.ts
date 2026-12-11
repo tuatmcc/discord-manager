@@ -206,7 +206,7 @@ async function runActionWithAudit(
 		actorId: args.actor.id,
 		action: actionId,
 		target: auditTarget(input),
-		detail: { input },
+		detail: result.reply.kind === 'error' ? { input, ok: false, code: result.reply.code } : { input, ok: result.reply.kind === 'reply' },
 	});
 	return result;
 }

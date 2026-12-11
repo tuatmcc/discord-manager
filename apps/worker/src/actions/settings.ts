@@ -1,8 +1,9 @@
+import type { APIRole } from 'discord-api-types/v10';
 import { z } from 'zod';
 import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, separator, text, truncate } from '../discord/components';
-import type { Reply } from './types';
+import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
 
 /**
@@ -15,6 +16,10 @@ import { assertKnownGrade, gradeLabel, isKnownGrade } from '../agent/grade';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+}
+
+function errorReply(code: ActionErrorCode, body: string): Reply {
+	return { kind: 'error', code, components: [container([text(truncate(body))]), separator()] };
 }
 
 function gradeName(grade: number): string {
@@ -30,9 +35,28 @@ export const gradeRoleSet = defineAction({
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID を渡す'),
 	}),
 	async run(ctx, input) {
+		let roles: APIRole[];
+		try {
+			roles = await ctx.rest.getGuildRoles(ctx.guildId);
+		} catch (error) {
+			logError('grade role: failed to fetch guild roles', error, { guildId: ctx.guildId });
+			return errorReply('unavailable', 'Discord からロール一覧を取れなかった。時間をおいてもう一度試してくれ。');
+		}
+
+		const role = roles.find((candidate) => candidate.id === input.roleId);
+		if (!role) {
+			return errorReply('invalid', `ロール \`${input.roleId}\` はこのサーバーに無い（削除済みか、別のサーバーの ID）。`);
+		}
+		if (role.id === ctx.guildId) {
+			return errorReply('invalid', '@everyone は学年ロールに割り当てられない。');
+		}
+		if (role.managed) {
+			return errorReply('invalid', `ロール <@&${input.roleId}> は連携アプリが管理しているので、学年ロールにはできない。`);
+		}
+
 		const { conflictGrade } = await ctx.ledger.setGradeRole(input.grade, input.roleId);
 		if (conflictGrade !== null) {
-			return reply(`${gradeName(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
+			return errorReply('conflict', `${gradeName(conflictGrade)} はすでにこのロールを使っている。先にそちらを外してくれ。`);
 		}
 		return reply(`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定した。`);
 	},
