@@ -50,6 +50,13 @@ export function fiscalYearOf(nowMs: number, startMonth: number): number {
 	return jst.getUTCMonth() + 1 >= startMonth ? year : year - 1;
 }
 
+/** worker の `promotionFiscalYearOf` と同じ規則（開始月の前は翌年度）。 */
+export function promotionFiscalYearOf(nowMs: number, startMonth: number): number {
+	const jst = new Date(nowMs + JST_OFFSET_MS);
+	const fiscalYear = fiscalYearOf(nowMs, startMonth);
+	return jst.getUTCMonth() + 1 >= startMonth ? fiscalYear : fiscalYear + 1;
+}
+
 export function formatJst(ms: number): string {
 	const date = new Date(ms + 9 * 60 * 60 * 1000);
 	const pad = (value: number) => String(value).padStart(2, '0');

@@ -1,5 +1,5 @@
 import { guildApi, guildsApi } from './api';
-import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, statusText } from './format';
+import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
 import type { GuildSettings, MemberDetail, MemberView, PendingAction, YearRecord } from '@worker/agent/types';
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
@@ -55,6 +55,10 @@ function setNotice(text: string, isError = false): void {
 
 function message(text: string): void {
 	setNotice(text);
+}
+
+function plainMessage(text: string, mention = '対象者'): string {
+	return text.replaceAll('**', '').replace(/<@!?\d+>/g, mention);
 }
 
 function errorText(error: unknown): string {
@@ -604,6 +608,15 @@ function selectedFiscalYear(): number {
 	return Number(value);
 }
 
+function rolloverFiscalYear(): number {
+	return promotionFiscalYearOf(Date.now(), settings?.fiscalStartMonth ?? 4);
+}
+
+function updateRolloverButton(): void {
+	const button = el<HTMLButtonElement>('#year-rollover');
+	if (button) button.textContent = `${rolloverFiscalYear()}年度の進級確認を始める`;
+}
+
 function renderYearRecords(records: YearRecord[]): void {
 	const body = el<HTMLTableSectionElement>('#year-records tbody');
 	if (!body) return;
@@ -659,7 +672,7 @@ async function recordYearSnapshot(): Promise<void> {
 			setNotice('error' in body ? body.error : `記録できなかった（${response.status}）`, true);
 			return;
 		}
-		message(body.message);
+		message(`${fiscalYear}年度の履歴に記録した。`);
 		await refresh({ wait: true });
 	} finally {
 		setYearBusy(false);
@@ -668,8 +681,12 @@ async function recordYearSnapshot(): Promise<void> {
 
 async function startYearRollover(): Promise<void> {
 	if (yearBusy) return;
-	const fiscalYear = selectedFiscalYear();
-	if (!confirm(`${fiscalYear}年度の進級確認を承認待ちに積む。対象者への DM は承認したときに送るので、人数分の時間がかかる。いいか？`))
+	const fiscalYear = rolloverFiscalYear();
+	if (
+		!confirm(
+			`${fiscalYear}年度の進級確認を承認待ちに積む。承認すると対象者へ DM を送り、この年度の履歴に進級後の学年を書く。人数分の時間がかかる。いいか？`,
+		)
+	)
 		return;
 	setYearBusy(true);
 	try {
@@ -683,7 +700,7 @@ async function startYearRollover(): Promise<void> {
 			setNotice('error' in body ? body.error : `進級確認を始められなかった（${response.status}）`, true);
 			return;
 		}
-		message(body.pendingId === null ? body.message : '承認待ちに積んだ。承認待ちの欄で承認してくれ。');
+		message(body.pendingId === null ? plainMessage(body.message) : '承認待ちに積んだ。承認待ちの欄で承認すると DM を送る。');
 		await refresh({ wait: true });
 	} finally {
 		setYearBusy(false);
@@ -696,7 +713,7 @@ async function resetMemberRegistration(): Promise<void> {
 	const name = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
 	if (
 		!confirm(
-			`${name} の登録リセットを申請する。承認すると台帳・個人情報・年度履歴・承認待ち・ロールジョブ・学年ロールが消える。取り返しがつかない。いいか？`,
+			`${name} の登録リセットを申請する。承認すると台帳・個人情報・年度履歴・承認待ち・進級確認の対象・未処理のロールジョブ・学年ロールが消える。取り返しがつかない。いいか？`,
 		)
 	)
 		return;
@@ -712,7 +729,7 @@ async function resetMemberRegistration(): Promise<void> {
 			setNotice('error' in body ? body.error : `リセットを申請できなかった（${response.status}）`, true);
 			return;
 		}
-		message(body.pendingId === null ? body.message : '承認待ちに積んだ。承認待ちの欄で承認してくれ。');
+		message(body.pendingId === null ? plainMessage(body.message, name) : '承認待ちに積んだ。承認待ちの欄で承認してくれ。');
 		await refresh({ wait: true });
 	} finally {
 		setDetailBusy(false);
@@ -971,6 +988,8 @@ async function load(): Promise<void> {
 	} else {
 		errors.push(sectionError('設定', settingsResult));
 	}
+
+	updateRolloverButton();
 
 	if (queueResult.status === 'fulfilled' && queueResult.value.ok) {
 		try {
