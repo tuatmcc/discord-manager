@@ -25,7 +25,10 @@
 同じロールを複数の学年には割り当てられない（保存は 409）。既存の重複は自動で直さないので、
 画面で重複を確認して片方を外す。
 保存時に存在しない（削除済み）ロール・@everyone・連携アプリの managed ロールは 400 で弾く。
-監査ログの `detail` には成否（`ok`）が入り、失敗時は `code`（conflict / invalid / unavailable）も残る。
+@everyone は入力だけで判定するので、Discord 不達でも 502 ではなく 400 になる。
+監査ログの `detail` は成功が `ok:true`、拒否が `ok:false` と `code`（conflict / forbidden / invalid / unavailable）。
+拒否の HTTP ステータスは conflict 409 / forbidden 403 / invalid 400 / unavailable 502。
+例外（500）は実行が始まらないので監査行が残らない。承認で実行した action も同じ形で残る。
 
 年度のスナップショット記録と4月の進級確認（DM）も dashboard の「年度」から行う
 （`POST /api/g/:guildId/years/:fiscalYear/snapshot|rollover`）。
