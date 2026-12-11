@@ -3,7 +3,7 @@ import { getAction } from './registry';
 import type { ActionContext, ActionErrorCode, Reply } from './types';
 import type { PendingAction, PendingField } from '../domain/types';
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { container, text, textButton, truncate } from '../discord/components';
 import { encodeComponentId } from '../discord/component-id';
 import { detailView } from '../discord/views';

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi, ResetCounts } from '../agent/api';
+import type { GuildAgentApi, ResetCounts } from '../ledger/contract';
 import type { Member } from '../domain/types';
 
 import type { DiscordRest } from '../discord/rest';

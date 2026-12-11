@@ -1,4 +1,4 @@
-import type { GradeRoleSetResult, ResetCounts } from './api';
+import type { GradeRoleSetResult, ResetCounts } from '../ledger/contract';
 import type {
 	Member,
 	MemberStatus,

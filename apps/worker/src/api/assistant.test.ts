@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { DiscordRest } from '../discord/rest';
 import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant, type AssistantReply } from '../assistant/protocol';
 import { api, type RunAction } from './router';

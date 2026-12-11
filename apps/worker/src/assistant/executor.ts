@@ -1,4 +1,4 @@
-import { getGuildAgent } from '../agent/client';
+import { getGuildAgent } from '../ledger/client';
 import { plainText } from '../discord/components';
 import { DiscordRest } from '../discord/rest';
 import { runActionWithAudit } from '../actions/execute';

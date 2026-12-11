@@ -1,4 +1,4 @@
-import { DiscordApiError } from './discord/rest';
+import { DiscordApiError } from './rest';
 
 /**
  * エラーを外に出してよい文言に変換する（スタックや内部 ID は含めない）。

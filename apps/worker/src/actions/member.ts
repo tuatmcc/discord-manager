@@ -2,7 +2,7 @@ import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import { z } from 'zod';
 import type { APIGuildMember } from 'discord-api-types/v10';
 import { defineAction } from './registry';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
 import type { Member } from '../domain/types';

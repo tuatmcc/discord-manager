@@ -1,4 +1,4 @@
-import { isGuildId } from '../agent/client';
+import { isGuildId } from '../ledger/client';
 import type { Actor } from '../actions/types';
 import type { GuildAssistant } from './guild-assistant';
 

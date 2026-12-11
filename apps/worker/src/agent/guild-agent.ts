@@ -1,7 +1,7 @@
-import type { GradeRoleSetResult } from './api';
+import type { GradeRoleSetResult } from '../ledger/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
-import { parseGuildAgentName } from './client';
+import { parseGuildAgentName } from '../ledger/client';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import { fiscalYearOf, OB_OG_GRADE } from '../domain/grade';
 import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from '../domain/promotion';

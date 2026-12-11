@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { PendingField } from '../domain/types';
 import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';

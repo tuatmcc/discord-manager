@@ -5,7 +5,7 @@ import { PiHarness } from 'agents/harness/pi';
 import { Lifecycle } from 'agents/lifecycle';
 import { createAI } from 'agents/models/pi-ai';
 import { truncate } from '../discord/components';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { parseAssistantName, type AssistantIdentity } from './client';
 import { createActionExecutor } from './executor';
 import { failureReply, failureText, unansweredReply } from './failure';

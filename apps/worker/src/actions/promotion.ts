@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { container, modal, modalLabel, modalStringSelect, modalTextInput, separator, text, truncate } from '../discord/components';
 import { assertKnownGrade, GRADE_OPTIONS, gradeLabel, OB_OG_GRADE } from '../domain/grade';
 import { isPlausibleCorrection, isPromotionTarget } from '../domain/promotion';

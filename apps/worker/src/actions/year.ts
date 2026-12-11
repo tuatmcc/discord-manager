@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { container, separator, text } from '../discord/components';
 import type { PendingField } from '../domain/types';
 import type { ActionErrorCode, Reply } from './types';

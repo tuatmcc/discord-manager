@@ -1,6 +1,6 @@
 import type { APIRole } from 'discord-api-types/v10';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import * as ledger from '../agent/ledger';
 import { migrate, type SqlDatabase } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';

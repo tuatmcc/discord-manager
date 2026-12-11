@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';

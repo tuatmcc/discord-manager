@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ComponentType } from 'discord-api-types/v10';
 import type { APILabelComponent } from 'discord-api-types/v10';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { Member } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';

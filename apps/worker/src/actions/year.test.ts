@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { Member, PromotionCampaign, PromotionTarget } from '../domain/types';
 import * as ledgerFunctions from '../agent/ledger';
 import { migrate } from '../agent/sql';

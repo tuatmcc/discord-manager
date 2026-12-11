@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';

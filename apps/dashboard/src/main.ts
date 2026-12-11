@@ -1,18 +1,17 @@
-import type { InferResponseType } from 'hono/client';
 import { guildApi, guildsApi } from './api';
+import type {
+	AssistantActionRecord,
+	AssignableRole,
+	GuildSettings,
+	GuildSummary,
+	MemberDetail,
+	MemberView,
+	PendingAction,
+	RoleQueue,
+	YearRecord,
+} from './api';
 import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
 import { gradeRoleOptions, gradeRoleRowGrades, gradeRoleStatus, gradeRolesSignature, roleLabel } from './grade-roles';
-
-type GuildApiClient = ReturnType<typeof guildApi>;
-type GuildSummary = InferResponseType<typeof guildsApi.guilds.$get, 200>['guilds'][number];
-type GuildSettings = InferResponseType<GuildApiClient['settings']['$get'], 200>['settings'];
-type AssignableRole = InferResponseType<GuildApiClient['roles']['$get'], 200>['roles'][number];
-type MemberView = InferResponseType<GuildApiClient['members']['$get'], 200>['members'][number];
-type MemberDetail = InferResponseType<GuildApiClient['members'][':discordId']['$get'], 200>;
-type PendingAction = InferResponseType<GuildApiClient['pending']['$get'], 200>['pending'][number];
-type YearRecord = InferResponseType<GuildApiClient['years'][':fiscalYear']['$get'], 200>['records'][number];
-type AssistantActionRecord = InferResponseType<GuildApiClient['assistant']['$post'], 200>['actions'][number];
-type RoleQueue = InferResponseType<GuildApiClient['role-queue']['$get'], 200>;
 
 const GUILD_STORAGE_KEY = 'dm_guild_id';
 

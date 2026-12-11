@@ -1,11 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { RoleJobView } from '../domain/role-job';
 import { isKnownGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
 import { assignableRoles } from '../discord/roles';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
 import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/protocol';

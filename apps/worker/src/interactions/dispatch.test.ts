@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import type { GuildAgentApi } from '../agent/api';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { AuditEntry, Member, NewMember, PendingAction } from '../domain/types';
 import { defaultSettings } from '../agent/ledger';
 import { plainText } from '../discord/components';

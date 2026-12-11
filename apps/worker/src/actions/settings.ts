@@ -1,7 +1,7 @@
 import type { APIRole } from 'discord-api-types/v10';
 import { z } from 'zod';
 import { defineAction } from './registry';
-import { logError } from '../errors';
+import { logError } from '../discord/errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
 import { assertKnownGrade, gradeLabel, isKnownGrade } from '../domain/grade';

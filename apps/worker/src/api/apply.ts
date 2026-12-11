@@ -4,8 +4,8 @@ import { csrfToken, type SessionPayload } from '../auth/session';
 import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS, INSURANCE_OPTIONS, profileFromForm } from '../apply/form';
 import { GRADE_OPTIONS } from '../domain/grade';
 import type { DiscordRest } from '../discord/rest';
-import { logError } from '../errors';
-import type { GuildAgentApi } from '../agent/api';
+import { logError } from '../discord/errors';
+import type { GuildAgentApi } from '../ledger/contract';
 import type { PendingActionView } from '../domain/types';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
