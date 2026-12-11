@@ -216,7 +216,7 @@ function auditTarget(input: Record<string, unknown>): string | undefined {
 	return undefined;
 }
 
-async function runActionWithAudit(
+export async function runActionWithAudit(
 	args: DispatchArgs,
 	actionId: string,
 	input: Record<string, unknown>,

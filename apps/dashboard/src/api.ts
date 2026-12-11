@@ -1,5 +1,6 @@
 import { hc } from 'hono/client';
 import type { ApiType, GuildsApiType } from '@worker/api/router';
+import type { AssistantApiType } from '@worker/assistant/router';
 
 /**
  * worker の API クライアント。
@@ -27,4 +28,9 @@ export const guildsApi = hc<GuildsApiType>('/api', options);
 /** 選んだギルドに閉じた API。 */
 export function guildApi(guildId: string) {
 	return hc<ApiType>(`/api/g/${encodeURIComponent(guildId)}`, options);
+}
+
+/** ギルドのアシスタント。`/api/g/:guildId/assistant` を叩く。 */
+export function guildAssistantApi(guildId: string) {
+	return hc<AssistantApiType>(`/api/g/${encodeURIComponent(guildId)}`, options);
 }

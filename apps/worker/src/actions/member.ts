@@ -101,6 +101,7 @@ function memberReply(body: string): Reply {
 
 export const memberWhoami = defineAction({
 	id: 'member.whoami',
+	llm: true,
 	description: '自分の登録情報を表示する',
 	permission: 'member',
 	input: z.object({}),
@@ -124,6 +125,7 @@ export const memberWhoami = defineAction({
 
 export const memberList = defineAction({
 	id: 'member.list',
+	llm: true,
 	description: '部員一覧を表示する',
 	permission: 'admin',
 	input: z.object({
@@ -154,6 +156,7 @@ export const memberRegisterExecute = defineAction({
 
 export const memberRoles = defineAction({
 	id: 'member.roles.check',
+	llm: true,
 	description: '台帳の学年と実際のロールのずれを確認する',
 	permission: 'admin',
 	input: z.object({ user: snowflake.optional() }),

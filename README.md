@@ -26,6 +26,7 @@ apps/worker/
 │   ├── index.ts              # entry（Hono app + GuildAgent の export）
 │   ├── app.ts                # ルーティングと /api の認証
 │   ├── api/router.ts         #   dashboard 向け JSON API（ApiType の定義元）
+│   ├── assistant/            #   自然言語操作（GuildAssistant DO + LLM ツール）
 │   ├── routes/interactions.ts#   署名検証 → defer → 編集
 │   ├── actions/              #   操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
 │   ├── agent/                #   台帳 Durable Object（1ギルド1インスタンス）
@@ -202,11 +203,24 @@ const res = await api.pending.$get(); // パスもレスポンスも型が付く
 `/api` の認証は Discord OAuth のセッション Cookie（管理者のみ）か、スクリプト用の
 `DASHBOARD_TOKEN` の Bearer 一致。どちらも無ければ 401 を返す。
 
+## アシスタント
+
+dashboard の「アシスタント」から自然言語で部員・年度の操作ができる。worker の `GuildAssistant`
+（`assistant:<guildId>`。台帳の `GuildAgent` とは別の DO）が Cloudflare Agents SDK の `PiHarness` +
+Pi Durable で動き、モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。
+
+- `POST /api/g/:guildId/assistant` body `{ message: string }`（2000字まで）
+  → `{ reply: string, actions: { id, ok, pendingId }[] }`。同じ DO で実行中なら 409。
+- ツールは操作層の registry から `llm: true` の action だけを生成する（`src/assistant/tools.ts`）。
+  実行は dispatcher を通すので、権限・zod・承認フロー・監査はコマンドと同じ。
+- actor は HTTP のセッション（または Bearer）で、監査ログの `actorId` になる。実行は1ギルド1つまで。
+- 入り口は dashboard だけ（Discord からの自然言語操作はまだ無い）。
+
 ## まだ無いもの
 
 - 入部申請の承認依頼チャンネルへの通知
 - dashboard の学年ロール編集 UI、部員詳細、通知
 - MCP サーバ（`createMcpHandler`）
-- Pi + Workers AI による自然言語操作
+- アシスタントのストリーミングと Discord からの入り口
 
 順序は [docs/design.md](docs/design.md) の「次にやる」を参照。

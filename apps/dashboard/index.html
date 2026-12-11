@@ -118,6 +118,27 @@
 					</table>
 				</section>
 				<section>
+					<h2>アシスタント</h2>
+					<p class="note">
+						自然言語で部員の照会や学年・年度の操作を行う。実行できるのは管理者向けの操作だけ。1つのギルドで同時に処理できるのは1リクエストだけ。
+					</p>
+					<textarea id="assistant-message" rows="3" maxlength="2000" placeholder="例: 学部3年の在籍者を一覧して"></textarea>
+					<div class="assistant-actions">
+						<button id="assistant-send" type="button" class="primary">送信</button>
+					</div>
+					<p id="assistant-reply" class="note" hidden></p>
+					<table id="assistant-actions">
+						<thead>
+							<tr>
+								<th>操作</th>
+								<th>結果</th>
+								<th>承認待ち</th>
+							</tr>
+						</thead>
+						<tbody></tbody>
+					</table>
+				</section>
+				<section>
 					<h2>部員</h2>
 					<div class="filters">
 						<label

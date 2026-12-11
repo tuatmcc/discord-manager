@@ -1,6 +1,7 @@
-import { guildApi, guildsApi } from './api';
+import { guildApi, guildAssistantApi, guildsApi } from './api';
 import { compactTime, fiscalYearOf, formatJst, gradeText, profileLabel, promotionFiscalYearOf, statusText } from './format';
 import type { GuildSettings, MemberDetail, MemberView, PendingAction, YearRecord } from '@worker/agent/types';
+import type { AssistantActionRecord } from '@worker/assistant/protocol';
 import type { RoleJobView } from '@worker/agent/role-queue';
 import type { AssignableRole } from '@worker/discord/roles';
 
@@ -29,6 +30,7 @@ let selectedMemberId: string | null = null;
 let selectedMemberStatus: MemberView['status'] | null = null;
 let detailBusy = false;
 let yearBusy = false;
+let assistantBusy = false;
 let fiscalYearReady = false;
 let inFlight: Promise<void> | null = null;
 let noticeIsError = false;
@@ -351,6 +353,70 @@ async function resyncRoles(): Promise<void> {
 		);
 		await refresh({ wait: true });
 	} finally {
+		if (button) button.disabled = false;
+	}
+}
+
+function renderAssistantActions(actions: AssistantActionRecord[]): void {
+	const body = el<HTMLTableSectionElement>('#assistant-actions tbody');
+	if (!body) return;
+	body.innerHTML = '';
+	if (actions.length === 0) {
+		appendEmptyRow(body, 3, '実行した操作は無い。');
+		return;
+	}
+	for (const action of actions) {
+		const tr = document.createElement('tr');
+		for (const value of [action.id, action.ok ? '成功' : '失敗', action.pendingId ?? '-']) {
+			const td = document.createElement('td');
+			td.textContent = value;
+			tr.append(td);
+		}
+		body.append(tr);
+	}
+}
+
+async function sendAssistantMessage(): Promise<void> {
+	if (assistantBusy) return;
+	const input = el<HTMLTextAreaElement>('#assistant-message');
+	const message = input?.value.trim() ?? '';
+	if (message === '') {
+		setNotice('メッセージを入力してくれ。', true);
+		return;
+	}
+	const guildId = currentGuildId;
+	if (guildId === null) {
+		setNotice('ギルドが選ばれていない。', true);
+		return;
+	}
+
+	const button = el<HTMLButtonElement>('#assistant-send');
+	const reply = el<HTMLParagraphElement>('#assistant-reply');
+	assistantBusy = true;
+	if (button) button.disabled = true;
+	try {
+		const response = await guildAssistantApi(guildId).assistant.$post({ json: { message } });
+		if (response.status === 401 || response.status === 403) {
+			showAuth();
+			return;
+		}
+		if (response.status === 409) {
+			setNotice('前のリクエストを処理中。終わってから送り直してくれ。', true);
+			return;
+		}
+		const body = await response.json();
+		if (!response.ok || !('reply' in body)) {
+			setNotice('error' in body ? body.error : `送信に失敗した（${response.status}）`, true);
+			return;
+		}
+		if (reply) {
+			reply.textContent = body.reply;
+			reply.hidden = false;
+		}
+		renderAssistantActions(body.actions);
+		if (body.actions.length > 0) await refresh({ wait: true });
+	} finally {
+		assistantBusy = false;
 		if (button) button.disabled = false;
 	}
 }
@@ -1104,6 +1170,9 @@ el<HTMLButtonElement>('#refresh')?.addEventListener('click', () => {
 el<HTMLButtonElement>('#resync')?.addEventListener('click', () => {
 	void resyncRoles().catch(showError);
 });
+el<HTMLButtonElement>('#assistant-send')?.addEventListener('click', () => {
+	void sendAssistantMessage().catch(showError);
+});
 el<HTMLButtonElement>('#detail-save')?.addEventListener('click', () => {
 	void saveMemberGrade().catch(showError);
 });
@@ -1123,6 +1192,7 @@ el<HTMLButtonElement>('#year-rollover')?.addEventListener('click', () => {
 	void startYearRollover().catch(showError);
 });
 el<HTMLButtonElement>('#detail-close')?.addEventListener('click', closeMemberDetail);
+renderAssistantActions([]);
 loginNotice();
 void refresh().catch(showError);
 window.setInterval(() => {

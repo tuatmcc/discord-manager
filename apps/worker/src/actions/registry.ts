@@ -16,6 +16,6 @@ export function getAction(id: string): AnyActionDefinition | undefined {
 	return registry.get(id);
 }
 
-export function listActions(): { id: string; description: string; permission: 'member' | 'admin' }[] {
-	return [...registry.values()].map(({ id, description, permission }) => ({ id, description, permission }));
+export function listActions(): { id: string; description: string; permission: 'member' | 'admin'; llm: boolean }[] {
+	return [...registry.values()].map(({ id, description, permission, llm }) => ({ id, description, permission, llm: llm === true }));
 }

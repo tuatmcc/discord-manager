@@ -8,6 +8,7 @@ import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 const worker = defineWorker({
 	name: 'discord-manager',
 	compatibilityDate: '2026-09-25',
+	compatibilityFlags: ['nodejs_compat'],
 	entrypoint,
 	observability: {
 		enabled: true,
@@ -20,6 +21,9 @@ const worker = defineWorker({
 	},
 	exports: {
 		GuildAgent: exports.durableObject({
+			storage: 'sqlite',
+		}),
+		GuildAssistant: exports.durableObject({
 			storage: 'sqlite',
 		}),
 	},
@@ -43,6 +47,13 @@ export default defineConfig({
 				worker,
 				exportName: 'GuildAgent',
 			}),
+			GUILD_ASSISTANT: bindings.durableObject({
+				worker,
+				exportName: 'GuildAssistant',
+			}),
+			AI: bindings.ai(),
+			// 自然言語操作のモデル。Workers AI のモデル ID を差し替えられるようにしておく。
+			ASSISTANT_MODEL: bindings.text('@cf/deepseek-ai/deepseek-v4.1-flash-1017'),
 			ASSETS: bindings.assets(),
 		},
 	},

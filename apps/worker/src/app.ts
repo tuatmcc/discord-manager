@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { actionErrorStatus, api, apiGuilds } from './api/router';
 import { applyApi } from './api/apply';
+import { assistantApi } from './assistant/router';
+import { getGuildAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
 import { getGuildAgent, isGuildId } from './agent/client';
 import { interactions } from './routes/interactions';
@@ -11,6 +13,7 @@ import { DiscordRest } from './discord/rest';
 import { resolvePendingForApi, dispatchActionForApi } from './interactions/dispatch';
 import { logError } from './errors';
 import type { RunAction } from './api/router';
+import type { AskAssistant } from './assistant/protocol';
 import type { GuildAgentApi } from './agent/api';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
@@ -25,6 +28,7 @@ export const app = new Hono<{
 		rest: DiscordRest;
 		guildId: string;
 		runAction: RunAction;
+		askAssistant: AskAssistant;
 	};
 }>();
 
@@ -112,6 +116,13 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 	await next();
 });
 
+app.use('/api/g/:guildId/assistant', async (c, next) => {
+	const guildId = c.get('guildId');
+	const actor = c.get('actor');
+	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId).ask({ guildId, message, actor }));
+	await next();
+});
+
 // 入部フォーム（dashboard の別ページ）。SPA フォールバックだと dashboard が返るので先に受ける。
 app.get('/apply', (c) => c.env.ASSETS.fetch(new Request(new URL('/apply.html', c.req.url), { method: 'GET', headers: c.req.raw.headers })));
 
@@ -148,6 +159,7 @@ for (const verb of ['approve', 'deny'] as const) {
 	});
 }
 
+app.route('/api/g/:guildId', assistantApi);
 app.route('/api/g/:guildId', api);
 app.route('/api', apiGuilds);
 

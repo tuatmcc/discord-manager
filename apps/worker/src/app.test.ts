@@ -1014,3 +1014,56 @@ describe('設定・ロール同期 API', () => {
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('アシスタント API', () => {
+	function assistantEnv(ask: (input: { guildId: string; message: string; actor: { id: string } }) => Promise<unknown>) {
+		const call = vi.fn(ask);
+		const env = {
+			DASHBOARD_TOKEN: 'secret',
+			DISCORD_GUILD_ID: GUILD_ID,
+			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
+			GUILD_ASSISTANT: {
+				idFromName: (name: string) => name,
+				get: () => ({ ask: call }),
+			},
+		} as unknown as Env;
+		return { env, call };
+	}
+
+	function postAssistant(env: Env, body: unknown, headers: Record<string, string> = {}) {
+		return app.request(
+			`/api/g/${GUILD_ID}/assistant`,
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json', ...headers },
+				body: JSON.stringify(body),
+			},
+			env,
+			executionCtx,
+		);
+	}
+
+	it('未認証は 401', async () => {
+		const { env, call } = assistantEnv(async () => ({ reply: '', actions: [] }));
+		const response = await postAssistant(env, { message: 'こんにちは' });
+		expect(response.status).toBe(401);
+		expect(call).not.toHaveBeenCalled();
+	});
+
+	it('セッションの actor として DO に渡し、reply を返す', async () => {
+		const { env, call } = assistantEnv(async () => ({ reply: 'OK', actions: [{ id: 'member.list', ok: true, pendingId: null }] }));
+		const response = await postAssistant(env, { message: '一覧して' }, { authorization: 'Bearer secret' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ reply: 'OK', actions: [{ id: 'member.list', ok: true, pendingId: null }] });
+		expect(call).toHaveBeenCalledWith({ guildId: GUILD_ID, message: '一覧して', actor: { id: 'token', name: 'token', isAdmin: true } });
+	});
+
+	it('実行中なら 409 busy', async () => {
+		const { env } = assistantEnv(async () => ({ busy: true }));
+		const response = await postAssistant(env, { message: '一覧して' }, { authorization: 'Bearer secret' });
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({ error: 'busy' });
+	});
+});

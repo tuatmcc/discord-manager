@@ -20,6 +20,7 @@ const fiscalYearInput = z.object({ fiscal_year: z.coerce.number().int().min(2000
 
 export const yearSnapshot = defineAction({
 	id: 'year.snapshot',
+	llm: true,
 	description: '今年度の学年を履歴に記録する',
 	permission: 'admin',
 	input: fiscalYearInput,
@@ -37,6 +38,7 @@ export const yearSnapshot = defineAction({
  */
 export const yearRollover = defineAction({
 	id: 'year.rollover',
+	llm: true,
 	description: '4月の進級確認（DM）を始める',
 	permission: 'admin',
 	input: fiscalYearInput,

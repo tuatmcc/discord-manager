@@ -1,0 +1,68 @@
+import { Hono } from 'hono';
+import { describe, expect, it, vi } from 'vitest';
+import { ASSISTANT_MAX_MESSAGE_LENGTH, assistantApi } from './router';
+import type { AskAssistant, AssistantReply } from './protocol';
+
+const reply: AssistantReply = {
+	reply: '学部3年の在籍者は2人。',
+	actions: [{ id: 'member.list', ok: true, pendingId: null }],
+};
+
+function testApp(askAssistant: AskAssistant) {
+	const app = new Hono<{ Variables: { askAssistant: AskAssistant } }>();
+	app.use('*', async (c, next) => {
+		c.set('askAssistant', askAssistant);
+		await next();
+	});
+	app.route('/', assistantApi);
+	return app;
+}
+
+function post(app: ReturnType<typeof testApp>, body: unknown) {
+	return app.request('/assistant', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body),
+	});
+}
+
+describe('POST /assistant', () => {
+	it('reply と実行した action を返す', async () => {
+		const askAssistant = vi.fn<AskAssistant>(async () => reply);
+		const response = await post(testApp(askAssistant), { message: '学部3年を一覧して' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual(reply);
+		expect(askAssistant).toHaveBeenCalledWith('学部3年を一覧して');
+	});
+
+	it('実行中なら 409 busy を返す', async () => {
+		const askAssistant = vi.fn<AskAssistant>(async () => ({ busy: true }));
+		const response = await post(testApp(askAssistant), { message: 'こんにちは' });
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({ error: 'busy' });
+	});
+
+	it('2000 文字を超える message は 400', async () => {
+		const askAssistant = vi.fn<AskAssistant>(async () => reply);
+		const response = await post(testApp(askAssistant), { message: 'あ'.repeat(ASSISTANT_MAX_MESSAGE_LENGTH + 1) });
+
+		expect(response.status).toBe(400);
+		expect(askAssistant).not.toHaveBeenCalled();
+	});
+
+	it('2000 文字ちょうどは通す', async () => {
+		const askAssistant = vi.fn<AskAssistant>(async () => reply);
+		const response = await post(testApp(askAssistant), { message: 'あ'.repeat(ASSISTANT_MAX_MESSAGE_LENGTH) });
+
+		expect(response.status).toBe(200);
+	});
+
+	it('空文字と文字列でない message は 400', async () => {
+		const askAssistant = vi.fn<AskAssistant>(async () => reply);
+		expect((await post(testApp(askAssistant), { message: '   ' })).status).toBe(400);
+		expect((await post(testApp(askAssistant), { message: 42 })).status).toBe(400);
+		expect(askAssistant).not.toHaveBeenCalled();
+	});
+});
