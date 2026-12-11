@@ -162,7 +162,7 @@ async function handlePending(args: DispatchArgs, verb: 'approve' | 'deny', pendi
 			logError('background action failed', error, { actionId: pending.actionId, pendingId }),
 		);
 		args.defer(task);
-		return notice('承認した。時間のかかる処理なので裏で続ける。結果は承認待ちと監査ログに出る。');
+		return notice('承認した。時間のかかる処理なので裏で続ける。DM を送れなかった人だけ承認待ちに積まれる。');
 	}
 
 	const { reply } = await runActionById(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
