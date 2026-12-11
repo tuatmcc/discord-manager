@@ -601,15 +601,19 @@ describe('設定・ロール同期 API', () => {
 			return filtered.slice(0, input.limit ?? 20);
 		},
 	) {
-		const setGradeRole = vi.fn(async () => settings);
-		const clearGradeRole = vi.fn(async () => settings);
+		const saved = { ...settings, gradeRoleIds: { ...settings.gradeRoleIds } as Record<number, string> };
+		const setGradeRole = vi.fn(async (grade: number, id: string) => {
+			saved.gradeRoleIds[grade] = id;
+			return { settings: saved, conflictGrade: null };
+		});
+		const clearGradeRole = vi.fn(async () => saved);
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
 		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
 		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
 		const recordAudit = vi.fn(async () => {});
-		const getSettings = vi.fn(async () => settings);
+		const getSettings = vi.fn(async () => saved);
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_BOT_TOKEN: 'bot',
@@ -672,7 +676,7 @@ describe('設定・ロール同期 API', () => {
 	});
 
 	it('学年とロール ID が不正なら 400', async () => {
-		const invalidGrades = ['0', '11', '2.5', 'abc', '1e1', '0x1'];
+		const invalidGrades = ['0', '7', '9', '11', '2.5', 'abc', '1e1', '0x1'];
 		for (const grade of invalidGrades) {
 			const response = await tokenRequest(`/api/settings/grade-roles/${grade}`, {
 				method: 'PUT',
@@ -698,8 +702,10 @@ describe('設定・ロール同期 API', () => {
 		});
 		expect(missingBody.status).toBe(400);
 
-		const invalidDelete = await tokenRequest('/api/settings/grade-roles/11', { method: 'DELETE' });
-		expect(invalidDelete.status).toBe(400);
+		for (const grade of ['0', '100', 'abc']) {
+			const invalidDelete = await tokenRequest(`/api/settings/grade-roles/${grade}`, { method: 'DELETE' });
+			expect(invalidDelete.status, grade).toBe(400);
+		}
 	});
 
 	it('PUT /api/settings/grade-roles/:grade は action 経由で設定し、監査ログを残す', async () => {

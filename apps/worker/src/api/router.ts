@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildAgentApi } from '../agent/api';
+import type { GuildSettings } from '../agent/types';
 import type { RoleJobView } from '../agent/role-queue';
 import { isKnownGrade } from '../agent/grade';
 import { maskProfile } from '../agent/privacy';
@@ -29,6 +30,20 @@ function parseGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
 	return isKnownGrade(grade) ? grade : null;
+}
+
+function parseRemovableGrade(value: string): number | null {
+	if (!/^\d+$/.test(value)) return null;
+	const grade = Number(value);
+	return Number.isInteger(grade) && grade >= 1 && grade <= 99 ? grade : null;
+}
+
+function conflictGradeOf(settings: GuildSettings, grade: number, roleId: string): number | null {
+	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
+		const otherGrade = Number(key);
+		if (otherGrade !== grade && value === roleId) return otherGrade;
+	}
+	return null;
 }
 
 function parseFiscalYear(value: string): number | null {
@@ -68,15 +83,19 @@ export const api = new Hono<{
 			const grade = parseGrade(c.req.param('grade'));
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
+			if (roleId === c.get('guildId')) return c.json({ error: '@everyone は学年ロールに割り当てられない。' }, 400);
 
 			const { ok, message } = await c.get('runAction')('member.roles.set', { grade, roleId });
 			if (!ok) return c.json({ error: message }, 500);
-			return c.json({ settings: await c.get('ledger').getSettings() });
+
+			const settings = await c.get('ledger').getSettings();
+			if (conflictGradeOf(settings, grade, roleId) !== null) return c.json({ error: message }, 409);
+			return c.json({ settings });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
-		const grade = parseGrade(c.req.param('grade'));
-		if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
+		const grade = parseRemovableGrade(c.req.param('grade'));
+		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
 		const { ok, message } = await c.get('runAction')('member.roles.clear', { grade });
 		if (!ok) return c.json({ error: message }, 500);

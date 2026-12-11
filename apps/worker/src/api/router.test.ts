@@ -46,6 +46,26 @@ function mockRunAction(message = 'ok', pendingId: string | null = null) {
 	return vi.fn<RunAction>(async () => ({ ok: true, message, pendingId }));
 }
 
+function gradeRoleApp(
+	options: {
+		initial?: Record<number, string>;
+		message?: string;
+		write?: boolean;
+		post?: Record<number, string>;
+	} = {},
+) {
+	const current = { fiscalStartMonth: 4, gradeRoleIds: { ...options.initial } as Record<number, string> };
+	const runAction = vi.fn<RunAction>(async (actionId, input) => {
+		if (actionId === 'member.roles.set' && options.write !== false) {
+			current.gradeRoleIds[input.grade as number] = input.roleId as string;
+		}
+		return { ok: true, message: options.message ?? 'ok', pendingId: null };
+	});
+	const post = options.post === undefined ? null : { fiscalStartMonth: 4, gradeRoleIds: options.post };
+	const app = testApp(runAction, { getSettings: async () => post ?? current });
+	return { app, runAction, saved: current };
+}
+
 function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
 	return app.request(`/g/${GUILD_ID}/members/${DISCORD_ID}/grade`, {
 		method: 'PUT',
@@ -131,16 +151,67 @@ describe('POST /members/:discordId/leave', () => {
 
 describe('学年ロールの設定 API', () => {
 	it('PUT は member.roles.set を action 経由で呼ぶ', async () => {
-		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+		const { app, runAction, saved } = gradeRoleApp();
+		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
 		});
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ settings });
+		await expect(response.json()).resolves.toEqual({ settings: saved });
 		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: ROLE_ID });
+	});
+
+	it('action が保存しなかったら 409 で error を返す', async () => {
+		const message = '学部2年 はすでにこのロールを使っている。先にそちらを外してくれ。';
+		const { app } = gradeRoleApp({ initial: { 2: ROLE_ID }, message, write: false });
+		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({ error: message });
+	});
+
+	it('既存の重複を保存し直しても 200 にせず、409 で衝突を返す', async () => {
+		const message = '学部2年 はすでにこのロールを使っている。先にそちらを外してくれ。';
+		const { app } = gradeRoleApp({ initial: { 2: ROLE_ID, 3: ROLE_ID }, message, write: false });
+		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({ error: message });
+	});
+
+	it('同じ学年への並行保存で、成功した保存を 409 にしない', async () => {
+		const otherRoleId = '987654321098765432';
+		const { app } = gradeRoleApp({ post: { 2: otherRoleId } });
+		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ settings: { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } } });
+	});
+
+	it('@everyone は学年ロールにできない', async () => {
+		const { app, runAction } = gradeRoleApp();
+		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: GUILD_ID }),
+		});
+
+		expect(response.status).toBe(400);
+		expect(runAction).not.toHaveBeenCalled();
 	});
 
 	it('PUT の JSON null は 400', async () => {
@@ -187,13 +258,27 @@ describe('学年ロールの設定 API', () => {
 		}
 	});
 
-	it('台帳の使わない学年は 400', async () => {
+	it('DELETE は台帳に残った使わない学年も受け付ける', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/7`, {
-			method: 'DELETE',
-		});
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/7`, { method: 'DELETE' });
 
-		expect(response.status).toBe(400);
+		expect(response.status).toBe(200);
+		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 7 });
+	});
+
+	it('DELETE の学年は 1〜99 の整数だけ', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const grade of ['0', '100', '2.5', 'abc']) {
+			const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/${grade}`, { method: 'DELETE' });
+			expect(response.status, grade).toBe(400);
+		}
+		const put = await app.request(`/g/${GUILD_ID}/settings/grade-roles/7`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+		expect(put.status).toBe(400);
 		expect(runAction).not.toHaveBeenCalled();
 	});
 });

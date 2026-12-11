@@ -21,8 +21,9 @@ let members: MemberView[] = [];
 let settings: GuildSettings | null = null;
 /** ギルドのロール候補。取れなければ null（30秒ごとには取り直さない）。 */
 let roles: AssignableRole[] | null = null;
-/** 学年ごとの行。ロールが来たときに1回だけ組み立て、以後は値を合わせるだけにする。 */
 const gradeRows = new Map<number, { select: HTMLSelectElement; current: HTMLElement }>();
+let lastGradeRolesSignature: string | null = null;
+let lastGradeRowGrades = '';
 let pendingTotal = 0;
 let selectedMemberId: string | null = null;
 let selectedMemberStatus: MemberView['status'] | null = null;
@@ -175,14 +176,48 @@ function roleName(roleId: string): string {
 	return roles?.find((role) => role.id === roleId)?.name ?? roleId;
 }
 
-/** 学年とロールの対応表を1回だけ組み立てる（毎回作り直すと自動更新で選択が飛ぶ）。 */
-function buildGradeRows(): void {
+function gradeRoleAssignments(): Map<string, number[]> {
+	const assignments = new Map<string, number[]>();
+	if (settings === null) return assignments;
+	for (const [key, roleId] of Object.entries(settings.gradeRoleIds)) {
+		if (roleId === '') continue;
+		const grades = assignments.get(roleId);
+		if (grades) grades.push(Number(key));
+		else assignments.set(roleId, [Number(key)]);
+	}
+	return assignments;
+}
+
+function conflictingGrade(assignments: Map<string, number[]>, roleId: string, grade: number): number | null {
+	return assignments.get(roleId)?.find((other) => other !== grade) ?? null;
+}
+
+function gradeRolesSignature(): string {
+	if (settings === null) return '';
+	return Object.entries(settings.gradeRoleIds)
+		.filter(([, roleId]) => roleId !== '')
+		.sort(([a], [b]) => Number(a) - Number(b))
+		.map(([grade, roleId]) => `${grade}:${roleId}`)
+		.join(',');
+}
+
+function gradeRowGrades(): number[] {
+	const grades = new Set(MAPPABLE_GRADES);
+	for (const [key, roleId] of Object.entries(settings?.gradeRoleIds ?? {})) {
+		const grade = Number(key);
+		if (roleId !== '' && Number.isInteger(grade) && grade >= 1 && grade <= 99) grades.add(grade);
+	}
+	return [...grades].sort((a, b) => a - b);
+}
+
+function buildGradeRows(grades: number[]): void {
 	const body = el<HTMLTableSectionElement>('#grade-roles tbody');
 	if (!body || roles === null) return;
 	body.innerHTML = '';
 	gradeRows.clear();
+	lastGradeRolesSignature = null;
 
-	for (const grade of MAPPABLE_GRADES) {
+	for (const grade of grades) {
 		const tr = document.createElement('tr');
 		const name = document.createElement('td');
 		name.textContent = gradeText(grade);
@@ -190,8 +225,6 @@ function buildGradeRows(): void {
 		const roleCell = document.createElement('td');
 		const select = document.createElement('select');
 		select.setAttribute('aria-label', `${gradeText(grade)}のロール`);
-		appendOption(select, '', '（未設定）');
-		for (const role of roles) appendOption(select, role.id, role.name);
 		roleCell.append(select);
 
 		const current = document.createElement('td');
@@ -218,13 +251,41 @@ function buildGradeRows(): void {
 	}
 }
 
-/** 台帳の設定に合わせて行を更新する。ただし操作中の select は上書きしない。 */
-function syncGradeRows(): void {
+function rebuildGradeOptions(): void {
+	if (settings === null || roles === null) return;
+	const assignments = gradeRoleAssignments();
+	for (const [grade, row] of gradeRows) {
+		const keptValue = row.select === document.activeElement ? row.select.value : (settings.gradeRoleIds[grade] ?? '');
+		row.select.innerHTML = '';
+		appendOption(row.select, '', '（未設定）');
+		if (MAPPABLE_GRADES.includes(grade)) {
+			for (const role of roles) {
+				if (role.id !== keptValue && conflictingGrade(assignments, role.id, grade) !== null) continue;
+				appendOption(row.select, role.id, role.name);
+			}
+		}
+		if (keptValue !== '' && (!MAPPABLE_GRADES.includes(grade) || !roles.some((role) => role.id === keptValue))) {
+			appendOption(row.select, keptValue, roleName(keptValue));
+		}
+		row.select.value = keptValue;
+	}
+}
+
+function syncGradeRows(options: { rebuildOptions?: boolean } = {}): void {
 	if (settings === null) return;
+	const signature = gradeRolesSignature();
+	if (options.rebuildOptions || signature !== lastGradeRolesSignature) {
+		lastGradeRolesSignature = signature;
+		rebuildGradeOptions();
+	}
+	const assignments = gradeRoleAssignments();
 	for (const [grade, row] of gradeRows) {
 		const roleId = settings.gradeRoleIds[grade] ?? '';
 		if (row.select !== document.activeElement) row.select.value = roleId;
-		row.current.textContent = roleId === '' ? '未設定' : roleName(roleId);
+		const duplicate = roleId === '' ? null : conflictingGrade(assignments, roleId, grade);
+		row.current.textContent =
+			roleId === '' ? '未設定' : duplicate === null ? roleName(roleId) : `${roleName(roleId)}（${gradeText(duplicate)} と重複）`;
+		row.current.classList.toggle('error', duplicate !== null);
 	}
 }
 
@@ -233,7 +294,14 @@ function renderSettings(): void {
 	if (!target || settings === null) return;
 	target.innerHTML = '';
 	appendRow(target, '年度開始月', `${settings.fiscalStartMonth}月`);
-	if (roles !== null && gradeRows.size === 0) buildGradeRows();
+	if (roles !== null) {
+		const grades = gradeRowGrades();
+		const key = grades.join(',');
+		if (key !== lastGradeRowGrades) {
+			lastGradeRowGrades = key;
+			buildGradeRows(grades);
+		}
+	}
 	syncGradeRows();
 }
 
@@ -253,10 +321,11 @@ async function saveGradeRole(grade: number, roleId: string): Promise<void> {
 	const body = await response.json();
 	if (!response.ok || !('settings' in body)) {
 		setNotice('error' in body ? body.error : `保存に失敗した（${response.status}）`, true);
+		syncGradeRows({ rebuildOptions: true });
 		return;
 	}
 	settings = body.settings;
-	syncGradeRows();
+	renderSettings();
 	message(roleId === '' ? `${gradeText(grade)}のロール対応を消した。` : `${gradeText(grade)}に「${roleName(roleId)}」を割り当てた。`);
 }
 

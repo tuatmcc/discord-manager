@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	addPromotionTargets,
+	clearGradeRole,
 	closePromotionCampaign,
 	createPromotionCampaign,
 	getOpenPromotionCampaign,
@@ -19,6 +20,7 @@ import {
 	listMembers,
 	listYearRecords,
 	readSettings,
+	setGradeRole,
 	setMemberGrade,
 	setMemberStatus,
 	setProfileField,
@@ -180,6 +182,61 @@ describe('guild_settings', () => {
 
 	it('不正な値は既定値に戻す', () => {
 		writeSetting(db, 'fiscal.start_month', '0');
+		expect(readSettings(db)).toEqual(defaultSettings());
+	});
+});
+
+describe('setGradeRole', () => {
+	it('別の学年が同じロールを使っていたら書かずに相手の学年を返す', () => {
+		setGradeRole(db, 2, 'r1');
+		const result = setGradeRole(db, 3, 'r1');
+
+		expect(result.conflictGrade).toBe(2);
+		expect(result.settings.gradeRoleIds).toEqual({ 2: 'r1' });
+		expect(readSettings(db).gradeRoleIds).toEqual({ 2: 'r1' });
+	});
+
+	it('同じ学年の再設定は通る', () => {
+		setGradeRole(db, 2, 'r1');
+		const result = setGradeRole(db, 2, 'r1');
+
+		expect(result.conflictGrade).toBeNull();
+		expect(result.settings.gradeRoleIds).toEqual({ 2: 'r1' });
+	});
+
+	it('別のロールなら通る', () => {
+		setGradeRole(db, 2, 'r1');
+		const result = setGradeRole(db, 3, 'r2');
+
+		expect(result.conflictGrade).toBeNull();
+		expect(readSettings(db).gradeRoleIds).toEqual({ 2: 'r1', 3: 'r2' });
+	});
+
+	it('外してからなら同じロールを付けられる', () => {
+		setGradeRole(db, 2, 'r1');
+		clearGradeRole(db, 2);
+		const result = setGradeRole(db, 3, 'r1');
+
+		expect(result.conflictGrade).toBeNull();
+		expect(readSettings(db).gradeRoleIds).toEqual({ 3: 'r1' });
+	});
+});
+
+describe('clearGradeRole', () => {
+	it('正規化されていないキー（grade.role.02）も同じ学年として消す', () => {
+		writeSetting(db, 'grade.role.02', 'r2');
+		writeSetting(db, 'grade.role.3', 'r3');
+
+		clearGradeRole(db, 2);
+
+		expect(readSettings(db).gradeRoleIds).toEqual({ 3: 'r3' });
+	});
+
+	it('台帳に残った使わない学年（7）も消せる', () => {
+		writeSetting(db, 'grade.role.7', 'r7');
+
+		clearGradeRole(db, 7);
+
 		expect(readSettings(db)).toEqual(defaultSettings());
 	});
 });

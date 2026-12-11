@@ -98,7 +98,7 @@ function fakeLedger(): GuildAgentApi {
 		},
 		async setGradeRole(grade, roleId) {
 			settings.gradeRoleIds[grade] = roleId;
-			return settings;
+			return { settings, conflictGrade: null };
 		},
 		async clearGradeRole(grade) {
 			delete settings.gradeRoleIds[grade];
