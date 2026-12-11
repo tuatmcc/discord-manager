@@ -8,6 +8,9 @@
 スラッシュコマンド / Components v2 のボタン / MCP ツール / dashboard API / LLM のツールは
 全部その薄いアダプタにする。ここを分けないとロジックが5箇所に生える。
 
+dashboard は Pages を使わず、worker の静的アセット（`apps/dashboard/dist`）として配る。
+dev も本番も worker の1オリジンに揃える。
+
 ## データモデル
 
 台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する。
@@ -19,6 +22,10 @@
 | `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                  |
 | `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.role.<n>`）                                |
 | `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                  |
+
+学年は `members.grade` が正で、入学年度は持たない。値は 1〜4=学部、5〜6=修士、10=OB・OG
+（博士後期は OB/OG に寄せる）。進級確認は dashboard から始め、対象者に DM で回答を求める
+（既定の年度始まりは4月）。
 
 ### 個人情報の扱い
 

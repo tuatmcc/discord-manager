@@ -1,19 +1,7 @@
 # discord-manager
 
-部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。
-CLI は `cf`（Cloudflare CLI）。プロジェクト設定は `apps/worker/cloudflare.config.ts`。
-
-pnpm workspace で2つに分かれている。
-
-- `apps/worker` — Discord bot 本体（Hono + Durable Objects）。`/api` もここが出す
-- `apps/dashboard` — 管理画面（Vite + TS）。worker の API 型を `hono/client` で共有する
-
-dashboard は Pages ではなく **worker の静的アセットとして同梱**する。`apps/dashboard/dist` を
-`apps/worker/wrangler.config.ts` の `assetsDirectory` で指し、`cloudflare.config.ts` の
-`worker.assets`（`runWorkerFirst: true` / `notFoundHandling: 'single-page-application'`）で
-配る。通常の `pnpm dev` も本番も worker の1オリジンだけ（`http://127.0.0.1:8787`）で済む。
-
-設計と落とし穴は [docs/design.md](docs/design.md)。
+部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。CLI は `cf`。
+設計判断と落とし穴は [docs/design.md](docs/design.md)。
 
 ## セットアップ
 
@@ -66,31 +54,6 @@ cf workers secrets update DASHBOARD_TOKEN --worker discord-manager --type secret
 `https://<worker>/auth/callback` を登録する。`SESSION_SECRET` はセッション Cookie の HMAC 鍵、
 `DASHBOARD_TOKEN` はスクリプト用の共有トークン。
 
-## スクリプト
-
-| command                  | 内容                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------- |
-| `pnpm dev`               | dashboard を build してから worker と dashboard の watch build を並行起動                 |
-| `pnpm dev:worker`        | worker だけ（`cf dev`。`.dev.vars` を読む）                                               |
-| `pnpm dev:dashboard`     | dashboard だけ（`vite dev`。HMR 用）                                                      |
-| `pnpm build`             | dashboard を build してから `cf build`（Build Output を `.cloudflare/output/v1/` に書く） |
-| `pnpm deploy`            | dashboard を build してから `cf deploy`                                                   |
-| `pnpm deploy:dry-run`    | build と検証だけしてアップロードしない                                                    |
-| `pnpm types`             | `cf workers types`（`Env` と runtime 型を生成）                                           |
-| `pnpm test`              | vitest（worker と dashboard）                                                             |
-| `pnpm typecheck`         | `tsc`（worker は src / test / scripts、dashboard は src を別設定で）                      |
-| `pnpm fmt` / `pnpm lint` | oxfmt / oxlint                                                                            |
-| `pnpm register:commands` | スラッシュコマンド登録                                                                    |
-
-補足:
-
-- lint / fmt はルートの devDependency で固定している（`.oxlintrc.json` / `.oxfmtrc.json`）。
-  devShell にも nixpkgs の `oxlint` / `oxfmt` を入れてあるが、`pnpm install` 済みなら
-  `node_modules/.bin` 側が優先される（バージョン差で整形結果が変わらないように）。
-- `wrangler` は **cf のビルド（バンドラ）としてだけ** devDependency に残している。CLI としては使わない。
-- `Env` 型は `cloudflare.config.ts` の `env` から推論される（`cf workers types`）。手書きの型定義は無い。
-  そのため `pnpm typecheck` の前に型生成が要る（`postinstall` で自動、CI も install 直後に生成される）。
-
 ## CI / デプロイ
 
 - `.github/workflows/ci.yml`: `actions.lock` の検証（`gh actions-lock --verify`）と format check / lint / typecheck / test / build
@@ -111,15 +74,6 @@ gh actions-lock --verify   # commit 前の確認（CI と同じ）
 `uses:` を足したり消したり依存を上げたりしたら `gh actions-lock` を実行して、workflow と
 `actions.lock` を一緒にコミットする。CI の `lockfile` ジョブが `--verify` で
 「lock と workflow のズレ」と「upstream でタグが動いていないか」を確認する。
-
-## データモデル
-
-台帳は Durable Object の SQLite。`members` と個人情報の `member_profile_fields` を分け、
-一覧系のクエリが個人情報を触らないようにする。定義は `apps/worker/src/agent/schema.ts`。
-
-学年は `members.grade` が正で、入学年度は持たない。1〜4=学部、5〜6=修士、10=OB・OG
-（博士後期は OB/OG に寄せる）。進級確認は dashboard から始め、対象者に DM で回答を求める
-（既定の年度始まりは4月）。詳細は [docs/design.md](docs/design.md)。
 
 ## コマンドと入部フロー
 
