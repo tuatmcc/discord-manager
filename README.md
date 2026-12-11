@@ -1,7 +1,6 @@
 # discord-manager
 
 部員管理の Discord bot。Cloudflare Workers + Durable Objects で動かす。CLI は `wrangler` ではなく `cf`。
-設計判断と落とし穴は [docs/design.md](docs/design.md)。
 
 ## セットアップ
 
@@ -13,7 +12,6 @@ pnpm dev                                                  # http://127.0.0.1:878
 ```
 
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` と `DISCORD_GUILD_ID` を書き換える。
-開発環境の注意点は [docs/dev-environment.md](docs/dev-environment.md)。
 
 ## Discord 側
 
