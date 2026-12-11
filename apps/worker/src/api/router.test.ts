@@ -1,0 +1,151 @@
+import { Hono } from 'hono';
+import { describe, expect, it, vi } from 'vitest';
+import type { GuildAgentApi } from '../agent/api';
+import type { MemberView } from '../agent/types';
+import type { DiscordRest } from '../discord/rest';
+import { api, type RunAction } from './router';
+
+const GUILD_ID = '967510601578446941';
+const DISCORD_ID = '111111111111111111';
+const ROLE_ID = '123456789012345678';
+
+const settings = { fiscalStartMonth: 4, gradeRoleIds: {} };
+const member: MemberView = {
+	discordId: DISCORD_ID,
+	displayName: 'OKAZU',
+	status: 'active',
+	grade: 3,
+	joinedAt: 1,
+	approvedAt: 2,
+	leftAt: null,
+	consentAt: 1,
+	source: 'command',
+	updatedAt: 3,
+};
+
+function testApp(runAction: RunAction, agent: Partial<GuildAgentApi> = {}) {
+	const app = new Hono<{
+		Variables: { ledger: GuildAgentApi; rest: DiscordRest; guildId: string; runAction: RunAction };
+	}>();
+	app.use('/g/:guildId/*', async (c, next) => {
+		c.set('ledger', {
+			getSettings: async () => settings,
+			getMember: async () => member,
+			...agent,
+		} as unknown as GuildAgentApi);
+		c.set('rest', {} as DiscordRest);
+		c.set('guildId', GUILD_ID);
+		c.set('runAction', runAction);
+		await next();
+	});
+	app.route('/g/:guildId', api);
+	return app;
+}
+
+function mockRunAction(message = 'ok') {
+	return vi.fn<RunAction>(async () => ({ ok: true, message }));
+}
+
+function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
+	return app.request(`/g/${GUILD_ID}/members/${DISCORD_ID}/grade`, {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ grade }),
+	});
+}
+
+describe('PUT /members/:discordId/grade', () => {
+	it('grade=null は grade キーを渡さずに member.grade を呼ぶ', async () => {
+		const runAction = mockRunAction('学年を不明に戻した。');
+		const response = await putGrade(testApp(runAction), null);
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ member, message: '学年を不明に戻した。' });
+		expect(runAction).toHaveBeenCalledWith('member.grade', { user: DISCORD_ID });
+	});
+
+	it('学年を渡すとそのまま action に渡す', async () => {
+		const runAction = mockRunAction();
+		const response = await putGrade(testApp(runAction), 3);
+
+		expect(response.status).toBe(200);
+		expect(runAction).toHaveBeenCalledWith('member.grade', { user: DISCORD_ID, grade: 3 });
+	});
+
+	it('1〜6 と 10 以外の学年は 400', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const grade of [0, 7, 8, 9, 11, 2.5, '3', undefined]) {
+			const response = await putGrade(app, grade);
+			expect(response.status, String(grade)).toBe(400);
+		}
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
+	it('Discord ID が 17〜20 桁の数字でなければ 400', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const discordId of ['abc', '1', '123456789012345678901']) {
+			const response = await app.request(`/g/${GUILD_ID}/members/${discordId}/grade`, {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ grade: 3 }),
+			});
+			expect(response.status, discordId).toBe(400);
+		}
+		expect(runAction).not.toHaveBeenCalled();
+	});
+});
+
+describe('POST /members/:discordId/leave', () => {
+	it('member.leave を呼び、更新後の部員を返す', async () => {
+		const runAction = mockRunAction('退部にした。');
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, { method: 'POST' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ member, message: '退部にした。' });
+		expect(runAction).toHaveBeenCalledWith('member.leave', { user: DISCORD_ID });
+	});
+
+	it('Discord ID が不正なら 400', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/not-an-id/leave`, { method: 'POST' });
+
+		expect(response.status).toBe(400);
+		expect(runAction).not.toHaveBeenCalled();
+	});
+});
+
+describe('学年ロールの設定 API', () => {
+	it('PUT は member.roles.set を action 経由で呼ぶ', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ settings });
+		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: ROLE_ID });
+	});
+
+	it('DELETE は member.roles.clear を action 経由で呼ぶ', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ settings });
+		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 2 });
+	});
+
+	it('台帳の使わない学年は 400', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/7`, {
+			method: 'DELETE',
+		});
+
+		expect(response.status).toBe(400);
+		expect(runAction).not.toHaveBeenCalled();
+	});
+});

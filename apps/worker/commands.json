@@ -51,19 +51,6 @@
 			},
 			{
 				"type": 1,
-				"name": "leave",
-				"description": "退部として記録する（管理者のみ）",
-				"options": [
-					{
-						"type": 6,
-						"name": "user",
-						"description": "対象のユーザー",
-						"required": true
-					}
-				]
-			},
-			{
-				"type": 1,
 				"name": "reset",
 				"description": "登録を消して入部フローをやり直す（管理者のみ）",
 				"options": [
@@ -72,27 +59,6 @@
 						"name": "user",
 						"description": "対象のユーザー",
 						"required": true
-					}
-				]
-			},
-			{
-				"type": 1,
-				"name": "grade",
-				"description": "学年を設定する（省略で学年不明に戻す）",
-				"options": [
-					{
-						"type": 6,
-						"name": "user",
-						"description": "対象のユーザー",
-						"required": true
-					},
-					{
-						"type": 4,
-						"name": "grade",
-						"description": "上書きする学年（省略で解除）",
-						"required": false,
-						"min_value": 1,
-						"max_value": 10
 					}
 				]
 			},
@@ -118,11 +84,6 @@
 								"required": false
 							}
 						]
-					},
-					{
-						"type": 1,
-						"name": "show",
-						"description": "学年ロールの対応を表示する"
 					}
 				]
 			}

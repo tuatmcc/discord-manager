@@ -7,14 +7,23 @@ import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
 import { DiscordRest } from './discord/rest';
-import { resolvePendingForApi } from './interactions/dispatch';
+import { resolvePendingForApi, dispatchActionForApi } from './interactions/dispatch';
+import type { RunAction } from './api/router';
 import type { GuildAgentApi } from './agent/api';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
 
 export const app = new Hono<{
 	Bindings: Env;
-	Variables: { ledger: GuildAgentApi; actor: Actor; session: SessionPayload | null; origin: string; rest: DiscordRest; guildId: string };
+	Variables: {
+		ledger: GuildAgentApi;
+		actor: Actor;
+		session: SessionPayload | null;
+		origin: string;
+		rest: DiscordRest;
+		guildId: string;
+		runAction: RunAction;
+	};
 }>();
 
 app.get('/health', (c) => c.json({ ok: true }));
@@ -75,7 +84,22 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 
 	c.set('guildId', guildId);
 	c.set('ledger', getGuildAgent(c.env, guildId));
-	c.set('actor', session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true });
+	const actor = session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true };
+	c.set('actor', actor);
+	c.set('runAction', (actionId, input) =>
+		dispatchActionForApi(
+			{
+				env: c.env,
+				guildId,
+				origin: new URL(c.req.url).origin,
+				actor,
+				ledger: c.get('ledger'),
+				rest: c.get('rest'),
+			},
+			actionId,
+			input,
+		),
+	);
 	await next();
 });
 
@@ -96,7 +120,6 @@ for (const verb of ['approve', 'deny'] as const) {
 				env: c.env,
 				guildId: c.get('guildId'),
 				actor: c.get('actor'),
-				resolved: { kind: 'pending', verb, pendingId: c.req.param('id') },
 				ledger: c.get('ledger'),
 				rest: c.get('rest'),
 			},

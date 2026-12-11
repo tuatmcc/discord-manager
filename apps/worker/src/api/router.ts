@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildAgentApi } from '../agent/api';
 import type { RoleJobView } from '../agent/role-queue';
+import { isKnownGrade } from '../agent/grade';
 import { maskProfile } from '../agent/privacy';
 import { assignableRoles } from '../discord/roles';
 import { logError } from '../errors';
@@ -11,19 +12,24 @@ import type { DiscordRest } from '../discord/rest';
  * ダッシュボード向けの JSON API。
  *
  * 台帳と Discord REST は `ledger` / `rest` 変数で受け取る（app.ts のミドルウェアが入れる）。
- * こうしておくとこのファイルが Cloudflare 固有の型に依存せず、dashboard 側が `hc<ApiType>` で
- * 型だけを import できる。
+ * 書き込みは `runAction`（operation 層）を呼ぶ。こうしておくとこのファイルが Cloudflare 固有の型に
+ * 依存せず、dashboard 側が `hc<ApiType>` で型だけを import できる。
  *
  * 個人情報はここでは返さない（`/members/:id` はマスク済みの値だけ）。
  */
 const ROLE_ID_PATTERN = /^\d{17,20}$/;
+const DISCORD_ID_PATTERN = /^\d{17,20}$/;
+
+export type RunAction = (actionId: string, input: Record<string, unknown>) => Promise<{ ok: boolean; message: string }>;
 
 function parseGrade(value: string): number | null {
-	return /^(?:[1-9]|10)$/.test(value) ? Number(value) : null;
+	if (!/^\d+$/.test(value)) return null;
+	const grade = Number(value);
+	return isKnownGrade(grade) ? grade : null;
 }
 
 export const api = new Hono<{
-	Variables: { ledger: GuildAgentApi; actor: { id: string }; rest: DiscordRest; guildId: string };
+	Variables: { ledger: GuildAgentApi; rest: DiscordRest; guildId: string; runAction: RunAction };
 }>()
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
@@ -51,32 +57,19 @@ export const api = new Hono<{
 		}),
 		async (c) => {
 			const grade = parseGrade(c.req.param('grade'));
-			if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);
+			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
 
-			const ledger = c.get('ledger');
-			const settings = await ledger.setGradeRole(grade, roleId);
-			await ledger.recordAudit({
-				actorId: c.get('actor').id,
-				action: 'member.roles.set',
-				target: String(grade),
-				detail: { roleId },
-			});
-			return c.json({ settings });
+			await c.get('runAction')('member.roles.set', { grade, roleId });
+			return c.json({ settings: await c.get('ledger').getSettings() });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
 		const grade = parseGrade(c.req.param('grade'));
-		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 10' }, 400);
+		if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 
-		const ledger = c.get('ledger');
-		const settings = await ledger.clearGradeRole(grade);
-		await ledger.recordAudit({
-			actorId: c.get('actor').id,
-			action: 'member.roles.clear',
-			target: String(grade),
-		});
-		return c.json({ settings });
+		await c.get('runAction')('member.roles.clear', { grade });
+		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
 	.get('/pending', async (c) => {
 		// 承認 UI（dashboard）。個人情報は summary に入れない方針なので、そのまま返す。
@@ -114,6 +107,32 @@ export const api = new Hono<{
 		const ledger = c.get('ledger');
 		const result = await ledger.syncMemberRoles(c.req.param('discordId'));
 		return c.json({ queued: result.queued, status: await ledger.roleQueueStatus() });
+	})
+	.put(
+		'/members/:discordId/grade',
+		validator('json', (value, c) => {
+			const grade = (value as { grade?: unknown }).grade;
+			if (grade === null) return { grade: null };
+			if (typeof grade !== 'number' || !isKnownGrade(grade)) {
+				return c.json({ error: 'grade must be one of 1-6, 10, or null' }, 400);
+			}
+			return { grade };
+		}),
+		async (c) => {
+			const discordId = c.req.param('discordId');
+			if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+			const { grade } = c.req.valid('json');
+
+			const { message } = await c.get('runAction')('member.grade', { user: discordId, ...(grade === null ? {} : { grade }) });
+			return c.json({ member: await c.get('ledger').getMember(discordId), message });
+		},
+	)
+	.post('/members/:discordId/leave', async (c) => {
+		const discordId = c.req.param('discordId');
+		if (!DISCORD_ID_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+
+		const { message } = await c.get('runAction')('member.leave', { user: discordId });
+		return c.json({ member: await c.get('ledger').getMember(discordId), message });
 	})
 	.post('/sync-roles', async (c) => {
 		// 人数分の getMember をこのリクエストで叩かない。積んで alarm に流す。
