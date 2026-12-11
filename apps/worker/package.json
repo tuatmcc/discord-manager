@@ -29,7 +29,7 @@
 		"cf": "1.0.0-rc.9",
 		"discord-api-types": "^0.38.55",
 		"typescript": "^7.0.2",
-		"vitest": "~4.1.0",
+		"vitest": "~5.1.2",
 		"wrangler": "^4"
 	}
 }
