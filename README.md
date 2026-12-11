@@ -208,6 +208,7 @@ const res = await api.pending.$get(); // パスもレスポンスも型が付く
 dashboard の「アシスタント」から自然言語で部員・年度の操作ができる。worker の `GuildAssistant`
 （`assistant:<guildId>:<actorId>`。台帳の `GuildAgent` とは別の DO）が Cloudflare Agents SDK の `PiHarness` +
 Pi Durable で動き、モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。
+既定は `@cf/zai-org/glm-4.7-flash`。Free プランのアカウントは Free で使えるモデルを選ぶこと。
 
 - `POST /api/g/:guildId/assistant` body `{ message: string }`（2000字まで）
   → `{ reply: string, actions: { id, ok, pendingId }[] }`。同じ actor の DO で実行中なら 409。

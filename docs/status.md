@@ -95,7 +95,8 @@ dashboard の部員詳細からも申請できる（`POST /api/g/:guildId/member
 
 dashboard の「アシスタント」から自然言語で部員・年度の操作ができる。worker の `GuildAssistant`
 （`assistant:<guildId>:<actorId>`、台帳の `GuildAgent` とは別の DO）が Agents SDK の `PiHarness` + Pi Durable で動き、
-モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。入り口は dashboard だけ。
+モデルは Workers AI（`AI` binding、`ASSISTANT_MODEL` のモデル ID）を使う。既定は `@cf/zai-org/glm-4.7-flash`。
+Free プランのアカウントは Free で使えるモデルを選ぶこと（Paid 専用のモデルは 403 で失敗する）。入り口は dashboard だけ。
 
 - `POST /api/g/:guildId/assistant` body `{ message }`（2000字まで）→ `{ reply, actions }`。
   同じ actor の DO で実行中なら 409。actor は DO の名前から決まり、監査の `actorId` になる。
