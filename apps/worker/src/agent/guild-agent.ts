@@ -168,10 +168,8 @@ export class GuildAgent extends DurableObject<Env> {
 		return ledger.readSettings(db);
 	}
 
-	setGradeRole(grade: number, roleId: string): GuildSettings {
-		const db = this.db();
-		ledger.setGradeRole(db, grade, roleId);
-		return ledger.readSettings(db);
+	setGradeRole(grade: number, roleId: string): ledger.GradeRoleSetResult {
+		return ledger.setGradeRole(this.db(), grade, roleId);
 	}
 
 	clearGradeRole(grade: number): GuildSettings {

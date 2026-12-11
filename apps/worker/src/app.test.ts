@@ -601,15 +601,19 @@ describe('設定・ロール同期 API', () => {
 			return filtered.slice(0, input.limit ?? 20);
 		},
 	) {
-		const setGradeRole = vi.fn(async () => settings);
-		const clearGradeRole = vi.fn(async () => settings);
+		const saved = { ...settings, gradeRoleIds: { ...settings.gradeRoleIds } as Record<number, string> };
+		const setGradeRole = vi.fn(async (grade: number, id: string) => {
+			saved.gradeRoleIds[grade] = id;
+			return { settings: saved, conflictGrade: null };
+		});
+		const clearGradeRole = vi.fn(async () => saved);
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
 		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
 		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
 		const recordAudit = vi.fn(async () => {});
-		const getSettings = vi.fn(async () => settings);
+		const getSettings = vi.fn(async () => saved);
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_BOT_TOKEN: 'bot',

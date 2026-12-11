@@ -1,4 +1,4 @@
-import type { ResetCounts } from './ledger';
+import type { GradeRoleSetResult, ResetCounts } from './ledger';
 import type { RoleJobView, RoleQueueState } from './role-queue';
 import type {
 	PendingField,
@@ -32,8 +32,8 @@ export type GuildAgentApi = {
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;
-	/** 学年 -> ロールの対応を設定する。 */
-	setGradeRole(grade: number, roleId: string): Promise<GuildSettings>;
+	/** 学年 -> ロールの対応を設定する。別の学年が同じロールを使っていれば書かずに conflictGrade を返す。 */
+	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
 	/** 学年 -> ロールの対応を消す。 */
 	clearGradeRole(grade: number): Promise<GuildSettings>;
 
