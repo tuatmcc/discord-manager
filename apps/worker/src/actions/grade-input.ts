@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GRADE_OPTIONS } from '../agent/grade';
+import { GRADE_OPTIONS } from '../domain/grade';
 
 const KNOWN_GRADE_VALUES = GRADE_OPTIONS.map((option) => Number(option.value));
 

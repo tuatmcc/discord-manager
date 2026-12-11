@@ -19,9 +19,9 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 ## このリポジトリで先に作ったもの
 
 - `apps/worker/cloudflare.config.ts` — Worker / bindings / exports の定義。`Env` 型もここから推論される
-- `apps/worker/src/actions/` — 操作層。`defineAction` で登録し、zod で入力検証、`permission` で権限、実行は `dispatch` 経由
+- `apps/worker/src/domain/` — 部員と承認待ちのデータ型、学年・進級・ロールの判定。
+- `apps/worker/src/actions/` — 操作層。`defineAction` で登録し、zod で入力検証、`permission` で権限、実行と監査は `actions/execute.ts` に集約する
 - `apps/worker/src/agent/guild-agent.ts` — 台帳 Durable Object。1ギルド1インスタンス（`idFromName('guild:'+guildId)`）
-  - `members` / `pending_actions` / `audit_log` の3テーブル
   - 決定論的な処理だけを置く。LLM を挟む処理はここに入れない
 - `apps/worker/src/routes/interactions.ts` — 署名検証（生のボディ）→ 3秒以内の defer → 台帳/操作層 → `@original` の edit
 - `apps/worker/src/api/router.ts` — dashboard 向け JSON API。`ApiType` を `hono/client` で共有する
@@ -29,25 +29,34 @@ Workflows ──▶ 一括ロール更新・名簿生成（承認は Discord の
 - `apps/dashboard/` — 管理画面。`hc<ApiType>` で API を叩く。ビルド成果物は worker の
   静的アセットとして同梱され、本番も dev も同じオリジンで配信される
 
+## 依存方向
+
+Discord の interaction、管理画面 API、アシスタントは `actions` の共通実行処理を呼ぶ。
+操作は `agent/api.ts` の `GuildAgentApi` を通じて台帳を読み書きする。
+台帳の実装と操作層は、部員や進級のルールを `domain` から参照する。
+dashboard は `src/api.ts` でルーターの型を取り込み、画面のデータ型を各エンドポイントの応答から導出する。
+`pnpm lint` はこれらの層をまたぐ import の向きを検査する。
+
 ## データモデル
 
-台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する
-（`apps/worker/src/agent/schema.ts` → `src/agent/sql.ts` の `migrate()`）。
+台帳は Durable Object の SQLite に持つ。マイグレーションは `schema_meta` のバージョンで管理する。`migrate()` はスキーマ変更とバージョンの記録を同じトランザクションで確定する。
 
 | テーブル                        | 役割                                                                                |
 | ------------------------------- | ----------------------------------------------------------------------------------- |
 | `members`                       | Discord に紐づく台帳。表示名・状態・学年だけ。**個人情報は持たない**                |
 | `member_profile_fields`         | 個人情報。`(discord_id, field_key, value)` の縦持ちで、項目追加にスキーマ変更が不要 |
 | `member_year_records`           | 年度ごとのスナップショット（`(discord_id, fiscal_year)` が主キー）                  |
-| `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.max`, `grade.role.<n>`）                   |
+| `guild_settings`                | ギルド設定（`fiscal.start_month`, `grade.role.<n>`）                                |
 | `pending_actions` / `audit_log` | 承認待ちと監査ログ                                                                  |
 
-### 学年の導出と上書き
+部員とプロフィールの保存、登録リセットはそれぞれ一つのトランザクションで行う。
+承認待ちの一覧は表示項目を読み出す。実行時に必要な入力は `pending_actions.input_json` に保存し、承認した操作の実行時に読み出す。
+共通実行処理が記録する監査ログには、操作名、実行者、対象、成否、失敗時のエラーコードを残す。
 
-- 年度は **JST の4月始まり**（`fiscalYearOf()`）。`2026-03-31 23:59 JST` は 2025年度
-- 学年 = `fiscalYear - enrolledYear + 1`。入学前は null、上限は `grade.max`（既定 4）で頭打ち
-- `members.grade_override` があればそちらを優先し、`gradeSource: 'override'` として返す
-- 留年・院生は上書きで扱う（導出ロジックに例外を持ち込まない）
+### 学年と年度
+
+現在の学年は `members.grade` に保存する。1〜4 は学部、5〜6 は修士、10 は OB・OG を表し、学年が不明な部員には null を保存する。
+進級確認で受理した回答と管理者による訂正を台帳に反映する。年度の境界は日本時間で判定し、既定の開始月は4月とする。
 
 ### 年度ごとの履歴
 

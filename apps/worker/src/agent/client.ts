@@ -23,7 +23,7 @@ export function parseGuildAgentName(name: string | undefined): string | null {
 
 /** ギルド ID から台帳の stub を引く。1ギルド1インスタンス。 */
 export function getGuildAgent(env: Env, guildId: string): GuildAgentApi {
-	const namespace = env.GUILD_AGENT as unknown as DurableObjectNamespace<GuildAgent>;
-	const stub: DurableObjectStub<GuildAgent> = namespace.get(namespace.idFromName(guildAgentName(guildId)));
-	return stub as unknown as GuildAgentApi;
+	// cf が同じ Worker の DO binding を共用体として推論するため、設定の exportName に対応する名前空間に絞る。
+	const namespace = env.GUILD_AGENT as DurableObjectNamespace<GuildAgent>;
+	return namespace.get(namespace.idFromName(guildAgentName(guildId)));
 }

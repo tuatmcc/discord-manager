@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import type { GuildAgentApi } from '../agent/api';
-import type { MemberView } from '../agent/types';
+import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
 import type { AskAssistant } from '../assistant/protocol';
@@ -12,7 +12,7 @@ const DISCORD_ID = '111111111111111111';
 const ROLE_ID = '123456789012345678';
 
 const settings = { fiscalStartMonth: 4, gradeRoleIds: {} };
-const member: MemberView = {
+const member: Member = {
 	discordId: DISCORD_ID,
 	displayName: 'OKAZU',
 	status: 'active',
@@ -76,6 +76,36 @@ function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
 		body: JSON.stringify({ grade }),
 	});
 }
+
+describe('GET /pending', () => {
+	it('旧バージョンの台帳が申請の入力を返しても応答に含めない', async () => {
+		const field = { label: '本名', value: '入力あり', emphasis: true };
+		const row = {
+			id: 'pa_apply',
+			actionId: 'member.register.execute',
+			summary: '入部申請',
+			requestedBy: DISCORD_ID,
+			requestedAt: 1,
+			expiresAt: 2,
+			state: 'open' as const,
+			resolvedBy: null,
+			resolvedAt: null,
+		};
+		const legacyRow = {
+			...row,
+			input: { profile: { fullName: 'サンプル太郎', studentId: '12345678' } },
+			fields: [{ ...field, rawValue: 'サンプル太郎' }],
+		};
+		const listPending = vi.fn<GuildAgentApi['listPending']>(async () => [legacyRow]);
+		const app = testApp(mockRunAction(), { listPending });
+
+		const response = await app.request(`/g/${GUILD_ID}/pending`);
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ pending: [{ ...row, fields: [field] }] });
+		expect(listPending).toHaveBeenCalledWith('open');
+	});
+});
 
 describe('PUT /members/:discordId/grade', () => {
 	it('grade=null は grade キーを渡さずに member.grade を呼ぶ', async () => {

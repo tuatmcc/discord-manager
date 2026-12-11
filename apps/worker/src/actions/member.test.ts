@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GuildAgentApi } from '../agent/api';
-import type { MemberView, NewMember } from '../agent/types';
+import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
@@ -14,7 +14,7 @@ function replyText(result: ActionResult): string {
 }
 
 function context(options: { syncError?: Error } = {}) {
-	const upsertMember = vi.fn(async (input: NewMember): Promise<MemberView> => ({
+	const upsertMember = vi.fn(async (input: NewMember): Promise<Member> => ({
 		discordId: input.discordId,
 		displayName: input.displayName,
 		status: input.status ?? 'pending',

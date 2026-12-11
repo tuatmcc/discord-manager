@@ -29,13 +29,12 @@ apps/worker/
 │   ├── assistant/            #   自然言語操作（GuildAssistant DO + LLM ツール）
 │   ├── routes/interactions.ts#   署名検証 → defer → 編集
 │   ├── actions/              #   操作層（スラッシュコマンド・ボタン・将来の MCP/LLM ツールの共通実体）
+│   ├── domain/               #   台帳のデータ型と学年・進級・ロール判定
 │   ├── agent/                #   台帳 Durable Object（1ギルド1インスタンス）
 │   │   ├── schema.ts         #     バージョン付きマイグレーション
-│   │   ├── ledger.ts         #     台帳・個人情報・設定・年度履歴のクエリ
-│   │   ├── grade.ts          #     学年の導出（JST 4月始まり）と上書き
-│   │   └── role-sync.ts      #     ロールと台帳のずれ検出
+│   │   └── ledger.ts         #     台帳・個人情報・設定・年度履歴のクエリ
 │   ├── discord/              #   署名検証・Components v2・REST（型は discord-api-types）
-│   └── interactions/         #   interaction → action id、action 実行・承認フロー
+│   └── interactions/         #   interaction の解釈と操作層の呼び出し
 └── scripts/register-commands.ts
 
 apps/dashboard/

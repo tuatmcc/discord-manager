@@ -36,13 +36,10 @@ export type ProfileFields = Record<string, string | null>;
 
 /** 台帳 + 個人情報 + 履歴。個人情報を含むので、返す先は限定する。 */
 export type MemberDetail = {
-	member: MemberView;
+	member: Member;
 	profile: ProfileFields;
 	history: YearRecord[];
 };
-
-/** 台帳 + その時点の学年。API と UI はこれを見る（学年は台帳が正）。 */
-export type MemberView = Member;
 
 /** ギルドの設定。`guild_settings` に key/value で保存する。 */
 export type GuildSettings = {
@@ -91,10 +88,9 @@ export type PendingField = {
 	emphasis?: boolean;
 };
 
-export type PendingAction = {
+export type PendingActionView = {
 	id: string;
 	actionId: string;
-	input: Record<string, unknown>;
 	/** 表示用の構造化された項目。空なら summary をそのまま出す。 */
 	fields: PendingField[];
 	summary: string;
@@ -104,6 +100,10 @@ export type PendingAction = {
 	state: PendingState;
 	resolvedBy: string | null;
 	resolvedAt: number | null;
+};
+
+export type PendingAction = PendingActionView & {
+	input: Record<string, unknown>;
 };
 
 /** 進級確認の回答。 */

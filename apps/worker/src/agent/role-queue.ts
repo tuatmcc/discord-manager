@@ -1,3 +1,4 @@
+import type { RoleJobView, RoleOp, RoleQueueState } from '../domain/role-job';
 import type { SqlDatabase } from './sql';
 import { newId } from '../lib/id';
 
@@ -9,30 +10,12 @@ import { newId } from '../lib/id';
  * 実際の送信は Durable Object の alarm から行うので、キューはギルド単位で直列になる。
  */
 
-export type RoleOp = 'add' | 'remove';
-
 export type RoleJob = {
 	id: string;
 	discordId: string;
 	roleId: string;
 	op: RoleOp;
 	attempts: number;
-};
-
-export type RoleQueueState = 'queued' | 'done' | 'failed';
-
-/** 管理画面向けの1件。メンバーが台帳に居れば表示名を添える。 */
-export type RoleJobView = {
-	id: string;
-	discordId: string;
-	displayName: string | null;
-	roleId: string;
-	op: RoleOp;
-	state: RoleQueueState;
-	attempts: number;
-	notBefore: number;
-	lastError: string | null;
-	updatedAt: number;
 };
 
 /** 1件ごとに空ける間隔。まとめて投げないための最小限の待ち。 */

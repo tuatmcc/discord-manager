@@ -343,7 +343,7 @@ describe('app', () => {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => pending,
-					resolvePending: async () => ({ ...pending, state: 'approved' }),
+					resolvePending: async () => true,
 					recordAudit,
 					setMemberGrade: async () => null,
 				}),
@@ -371,7 +371,7 @@ describe('app', () => {
 			actorId: 'admin',
 			action: 'member.grade',
 			target: discordId,
-			detail: { input: { user: discordId, grade: 3 }, ok: false, code: 'invalid' },
+			detail: { ok: false, code: 'invalid' },
 		});
 	});
 
@@ -407,7 +407,7 @@ describe('app', () => {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => pending,
-					resolvePending: async () => ({ ...pending, state: 'approved' }),
+					resolvePending: async () => true,
 					recordAudit,
 					startPromotionCampaign,
 				}),
@@ -463,7 +463,7 @@ describe('app', () => {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => pending,
-					resolvePending: async () => ({ ...pending, state: 'approved' }),
+					resolvePending: async () => true,
 					recordAudit: async () => {},
 					startPromotionCampaign,
 				}),
@@ -853,7 +853,7 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.set',
 			target: '2',
-			detail: { input: { grade: 2, roleId }, ok: true },
+			detail: { ok: true },
 		});
 	});
 
@@ -877,7 +877,7 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.set',
 			target: '2',
-			detail: { input: { grade: 2, roleId }, ok: false, code: 'invalid' },
+			detail: { ok: false, code: 'invalid' },
 		});
 	});
 
@@ -897,7 +897,7 @@ describe('設定・ロール同期 API', () => {
 			actorId: 'token',
 			action: 'member.roles.clear',
 			target: '2',
-			detail: { input: { grade: 2 }, ok: true },
+			detail: { ok: true },
 		});
 	});
 

@@ -1,20 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
-import type { AuditEntry, Member, MemberView, NewMember, PendingAction, PendingState } from '../agent/types';
+import type { AuditEntry, Member, NewMember, PendingAction } from '../domain/types';
 import { defaultSettings } from '../agent/ledger';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { defineAction } from '../actions/registry';
 import type { Actor } from '../actions/types';
-import { dispatch, dispatchActionForApi, resolvePendingForApi } from './dispatch';
+import { dispatchActionForApi, resolvePendingForApi } from '../api/actions';
+import { dispatch } from './dispatch';
 
 const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
 const member: Actor = { id: 'member', name: 'member', isAdmin: false };
 
 /** 台帳の代わりに使うメモリ実装。Durable Object の RPC 面だけを真似る。 */
 function fakeLedger(): GuildAgentApi {
-	const members = new Map<string, MemberView>();
+	const members = new Map<string, Member>();
 	const profiles = new Map<string, Record<string, string | null>>();
 	const pending = new Map<string, PendingAction>();
 	const audits: AuditEntry[] = [];
@@ -180,12 +181,12 @@ function fakeLedger(): GuildAgentApi {
 		async listPending() {
 			return [...pending.values()];
 		},
-		async resolvePending(id, state: PendingState, resolvedBy) {
+		async resolvePending(id, state, resolvedBy) {
 			const row = pending.get(id);
-			if (!row) return null;
+			if (row?.state !== 'open') return false;
 			const next = { ...row, state, resolvedBy, resolvedAt: Date.now() };
 			pending.set(id, next);
-			return next;
+			return true;
 		},
 		async recordAudit(entry) {
 			audits.push(entry);
@@ -197,6 +198,31 @@ function fakeLedger(): GuildAgentApi {
 }
 
 describe('API からの承認', () => {
+	it.each([
+		['approve', 'approve'],
+		['approve', 'deny'],
+		['deny', 'approve'],
+	] as const)('%s と %s が同時に開いている申請を読むと、先に更新した操作だけが進む', async (first, second) => {
+		const ledger = fakeLedger();
+		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
+		const actionId = `test.concurrent.${first}.${second}`;
+		defineAction({ id: actionId, description: 'test', permission: 'member', input: z.object({}), run });
+		const pending = await ledger.createPending({ actionId, input: {}, summary: '申請', requestedBy: member.id });
+		const args = { env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest };
+		// getPending は async だが即座に現在行を返すため、両方が状態の更新前に open を読む。
+		const [winner, loser] = await Promise.all([
+			resolvePendingForApi(args, first, pending.id),
+			resolvePendingForApi(args, second, pending.id),
+		]);
+
+		expect(winner.ok).toBe(true);
+		expect(loser).toMatchObject({ ok: false, code: 'conflict' });
+		expect((await ledger.getPending(pending.id))?.state).toBe(first === 'approve' ? 'approved' : 'denied');
+		expect(run).toHaveBeenCalledTimes(first === 'approve' ? 1 : 0);
+		const audits = await ledger.listAudit();
+		expect(audits.map((entry) => entry.action)).toEqual(first === 'approve' ? ['pending.approve', actionId] : ['pending.deny']);
+	});
+
 	it('background な action は defer があれば承認だけ返し、裏で実行する', async () => {
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => {
@@ -337,7 +363,7 @@ defineAction({
 	id: 'test.adminOnly',
 	description: 'test',
 	permission: 'admin',
-	input: z.object({ grade: z.coerce.number().int() }),
+	input: z.object({ grade: z.coerce.number().int().min(1).max(99) }),
 	async run() {
 		return { kind: 'reply', components: [] };
 	},
@@ -636,7 +662,9 @@ describe('dispatch', () => {
 		});
 		const pending = await ledger.listPending();
 		expect(pending[0]?.actionId).toBe('test.needsApproval');
-		expect(pending[0]?.input).toEqual({ target: 'okazu' });
+		if (!pending[0]) throw new Error('pending を期待した');
+		const stored = await ledger.getPending(pending[0].id);
+		expect(stored?.input).toEqual({ target: 'okazu' });
 	});
 
 	it('モーダル応答はそのまま返す（defer しない経路で使う）', async () => {
@@ -767,17 +795,16 @@ describe('action の成否を監査に残す', () => {
 		};
 	}
 
-	it('成功は ok:true を残す', async () => {
+	it('成功時の監査に申請の入力を残さない', async () => {
 		const { ledger, audits } = ledgerWithAudits();
 		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'test.auditSuccess', {
 			target: 'okazu',
+			profile: { fullName: 'サンプル太郎', studentId: '12345678' },
 		});
 
 		expect(result.ok).toBe(true);
 		expect(result.code).toBeNull();
-		expect(audits).toEqual([
-			{ actorId: admin.id, action: 'test.auditSuccess', target: undefined, detail: { input: { target: 'okazu' }, ok: true } },
-		]);
+		expect(audits).toEqual([{ actorId: admin.id, action: 'test.auditSuccess', target: undefined, detail: { ok: true } }]);
 	});
 
 	it('error は ok:false と code を残す', async () => {
@@ -793,7 +820,7 @@ describe('action の成否を監査に残す', () => {
 				actorId: admin.id,
 				action: 'test.auditError',
 				target: undefined,
-				detail: { input: { target: 'okazu' }, ok: false, code: 'conflict' },
+				detail: { ok: false, code: 'conflict' },
 			},
 		]);
 	});
@@ -806,7 +833,7 @@ describe('action の成否を監査に残す', () => {
 		expect(result.code).toBeNull();
 		expect(result.pendingId).toBeNull();
 		expect(result.message).toContain('モーダル');
-		expect(audits).toEqual([{ actorId: admin.id, action: 'test.auditModal', target: undefined, detail: { input: {}, ok: true } }]);
+		expect(audits).toEqual([{ actorId: admin.id, action: 'test.auditModal', target: undefined, detail: { ok: true } }]);
 	});
 
 	it('権限拒否は forbidden で ok:false を残す', async () => {
@@ -817,22 +844,19 @@ describe('action の成否を監査に残す', () => {
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe('forbidden');
-		expect(audits).toEqual([
-			{ actorId: member.id, action: 'test.adminOnly', target: '2', detail: { input: { grade: 2 }, ok: false, code: 'forbidden' } },
-		]);
+		expect(audits).toEqual([{ actorId: member.id, action: 'test.adminOnly', target: '2', detail: { ok: false, code: 'forbidden' } }]);
 	});
 
 	it('入力不正は invalid で ok:false を残す', async () => {
 		const { ledger, audits } = ledgerWithAudits();
 		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, ledger, rest: testRest }, 'test.adminOnly', {
-			grade: 'nope',
+			user: 'サンプル太郎',
+			grade: 12345678,
 		});
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe('invalid');
-		expect(audits).toEqual([
-			{ actorId: admin.id, action: 'test.adminOnly', target: undefined, detail: { input: { grade: 'nope' }, ok: false, code: 'invalid' } },
-		]);
+		expect(audits).toEqual([{ actorId: admin.id, action: 'test.adminOnly', target: undefined, detail: { ok: false, code: 'invalid' } }]);
 	});
 
 	it('未登録の action は invalid で ok:false を残す', async () => {
@@ -841,9 +865,7 @@ describe('action の成否を監査に残す', () => {
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe('invalid');
-		expect(audits).toEqual([
-			{ actorId: admin.id, action: 'test.missing', target: undefined, detail: { input: {}, ok: false, code: 'invalid' } },
-		]);
+		expect(audits).toEqual([{ actorId: admin.id, action: 'test.missing', target: undefined, detail: { ok: false, code: 'invalid' } }]);
 	});
 
 	it('台帳に居ない対象は invalid で ok:false を残す', async () => {
@@ -857,7 +879,7 @@ describe('action の成否を監査に残す', () => {
 			expect(result.ok, actionId).toBe(false);
 			expect(result.code, actionId).toBe('invalid');
 			expect(audits, actionId).toEqual([
-				{ actorId: admin.id, action: actionId, target: discordId, detail: { input: { user: discordId }, ok: false, code: 'invalid' } },
+				{ actorId: admin.id, action: actionId, target: discordId, detail: { ok: false, code: 'invalid' } },
 			]);
 		}
 	});
@@ -871,9 +893,7 @@ describe('action の成否を監査に残す', () => {
 
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe('invalid');
-		expect(audits).toEqual([
-			{ actorId: admin.id, action: 'member.reset', target: discordId, detail: { input: { user: discordId }, ok: false, code: 'invalid' } },
-		]);
+		expect(audits).toEqual([{ actorId: admin.id, action: 'member.reset', target: discordId, detail: { ok: false, code: 'invalid' } }]);
 	});
 
 	it('承認で実行した action も監査に残し、code を返す', async () => {
@@ -894,7 +914,7 @@ describe('action の成否を監査に残す', () => {
 				actorId: admin.id,
 				action: 'test.approvalError',
 				target: undefined,
-				detail: { input: { target: 'okazu' }, ok: false, code: 'conflict' },
+				detail: { ok: false, code: 'conflict' },
 			},
 		]);
 	});

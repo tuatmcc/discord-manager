@@ -1,3 +1,4 @@
+import type { GradeRoleSetResult, ResetCounts } from './api';
 import type {
 	Member,
 	MemberStatus,
@@ -8,9 +9,9 @@ import type {
 	PromotionCampaign,
 	PromotionTarget,
 	YearRecord,
-} from './types';
-import { DEFAULT_FISCAL_START_MONTH } from './grade';
-import { isPromotionTarget } from './promotion';
+} from '../domain/types';
+import { DEFAULT_FISCAL_START_MONTH } from '../domain/grade';
+import { isPromotionTarget } from '../domain/promotion';
 import type { SqlDatabase } from './sql';
 
 type MemberRow = {
@@ -94,46 +95,48 @@ export function getMember(db: SqlDatabase, discordId: string): Member | null {
  * `grade` は undefined なら既存値を残し、null を渡すと「学年不明」にする。
  */
 export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Date.now()): Member {
-	const existing = getMember(db, input.discordId);
-	const status = input.status ?? existing?.status ?? 'pending';
-	const approvedAt = status === 'active' ? (existing?.approvedAt ?? now) : (existing?.approvedAt ?? null);
+	return db.transactionSync(() => {
+		const existing = getMember(db, input.discordId);
+		const status = input.status ?? existing?.status ?? 'pending';
+		const approvedAt = status === 'active' ? (existing?.approvedAt ?? now) : (existing?.approvedAt ?? null);
 
-	db.exec(
-		`INSERT INTO members (
-			discord_id, display_name, status, grade,
-			joined_at, approved_at, left_at, consent_at, source, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(discord_id) DO UPDATE SET
-			display_name = excluded.display_name,
-			status       = excluded.status,
-			grade        = CASE WHEN ? THEN excluded.grade ELSE members.grade END,
-			joined_at    = COALESCE(members.joined_at, excluded.joined_at),
-			approved_at  = excluded.approved_at,
-			left_at      = CASE WHEN excluded.status = 'left' THEN ? ELSE members.left_at END,
-			consent_at   = COALESCE(excluded.consent_at, members.consent_at),
-			source       = COALESCE(excluded.source, members.source),
-			updated_at   = excluded.updated_at`,
-		input.discordId,
-		input.displayName,
-		status,
-		input.grade ?? null,
-		input.joinedAt ?? existing?.joinedAt ?? now,
-		approvedAt,
-		status === 'left' ? now : null,
-		input.consentAt ?? null,
-		input.source ?? null,
-		now,
-		input.grade === undefined ? 0 : 1,
-		now,
-	);
+		db.exec(
+			`INSERT INTO members (
+				discord_id, display_name, status, grade,
+				joined_at, approved_at, left_at, consent_at, source, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(discord_id) DO UPDATE SET
+				display_name = excluded.display_name,
+				status       = excluded.status,
+				grade        = CASE WHEN ? THEN excluded.grade ELSE members.grade END,
+				joined_at    = COALESCE(members.joined_at, excluded.joined_at),
+				approved_at  = excluded.approved_at,
+				left_at      = CASE WHEN excluded.status = 'left' THEN ? ELSE members.left_at END,
+				consent_at   = COALESCE(excluded.consent_at, members.consent_at),
+				source       = COALESCE(excluded.source, members.source),
+				updated_at   = excluded.updated_at`,
+			input.discordId,
+			input.displayName,
+			status,
+			input.grade ?? null,
+			input.joinedAt ?? existing?.joinedAt ?? now,
+			approvedAt,
+			status === 'left' ? now : null,
+			input.consentAt ?? null,
+			input.source ?? null,
+			now,
+			input.grade === undefined ? 0 : 1,
+			now,
+		);
 
-	for (const [key, value] of Object.entries(input.profile ?? {})) {
-		setProfileField(db, input.discordId, key, value, now);
-	}
+		for (const [key, value] of Object.entries(input.profile ?? {})) {
+			setProfileField(db, input.discordId, key, value, now);
+		}
 
-	const member = getMember(db, input.discordId);
-	if (!member) throw new Error('member upsert failed');
-	return member;
+		const member = getMember(db, input.discordId);
+		if (!member) throw new Error('member upsert failed');
+		return member;
+	});
 }
 
 export function setMemberStatus(db: SqlDatabase, discordId: string, status: MemberStatus, now: number = Date.now()): Member | null {
@@ -231,8 +234,6 @@ export function clearSetting(db: SqlDatabase, key: string): void {
 	db.exec('DELETE FROM guild_settings WHERE key = ?', key);
 }
 
-export type GradeRoleSetResult = { settings: GuildSettings; conflictGrade: number | null };
-
 /** 学年 -> ロールの対応を書く。`readSettings` が拾うキー名に合わせる。 */
 export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now: number = Date.now()): GradeRoleSetResult {
 	const settings = readSettings(db);
@@ -288,22 +289,7 @@ export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: numbe
 	);
 }
 
-// --- モーダル送信の冪等性 ---
-
-/**
- * 使い捨てトークンを1度だけ受け付ける。
- *
- * 期限切れの行を先に消してから存在確認する。DO は1インスタンス内で直列なので、
- * この確認と INSERT の間に別のリクエストは入らない。
- */
-/** リセットで消えるものの件数。実行前の確認に出す。 */
-export type ResetCounts = {
-	profileFields: number;
-	yearRecords: number;
-	pending: number;
-	promotionTargets: number;
-	queuedRoles: number;
-};
+// --- 登録のリセット ---
 
 function countRows(db: SqlDatabase, query: string, ...bindings: unknown[]): number {
 	return Number(db.exec<{ count: number }>(query, ...bindings).toArray()[0]?.count ?? 0);
@@ -333,10 +319,14 @@ function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 
 /** 登録を消す前に、何が消えるかを数える。 */
 export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
+	return countResetRows(db, discordId, pendingIdsFor(db, discordId).length);
+}
+
+function countResetRows(db: SqlDatabase, discordId: string, pending: number): ResetCounts {
 	return {
 		profileFields: countRows(db, 'SELECT COUNT(*) AS count FROM member_profile_fields WHERE discord_id = ?', discordId),
 		yearRecords: countRows(db, 'SELECT COUNT(*) AS count FROM member_year_records WHERE discord_id = ?', discordId),
-		pending: pendingIdsFor(db, discordId).length,
+		pending,
 		promotionTargets: countRows(db, 'SELECT COUNT(*) AS count FROM promotion_targets WHERE discord_id = ?', discordId),
 		queuedRoles: countRows(db, "SELECT COUNT(*) AS count FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId),
 	};
@@ -349,17 +339,19 @@ export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
  * 監査ログは履歴なので残す。ロールの付け外しは action 側で（消す前に）キューに積む。
  */
 export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
-	const counts = resetStats(db, discordId);
-	const pendingIds = pendingIdsFor(db, discordId);
+	return db.transactionSync(() => {
+		const pendingIds = pendingIdsFor(db, discordId);
+		const counts = countResetRows(db, discordId, pendingIds.length);
 
-	db.exec('DELETE FROM member_profile_fields WHERE discord_id = ?', discordId);
-	db.exec('DELETE FROM member_year_records WHERE discord_id = ?', discordId);
-	db.exec('DELETE FROM promotion_targets WHERE discord_id = ?', discordId);
-	db.exec('DELETE FROM members WHERE discord_id = ?', discordId);
-	for (const id of pendingIds) db.exec('DELETE FROM pending_actions WHERE id = ?', id);
-	db.exec("DELETE FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId);
+		db.exec('DELETE FROM member_profile_fields WHERE discord_id = ?', discordId);
+		db.exec('DELETE FROM member_year_records WHERE discord_id = ?', discordId);
+		db.exec('DELETE FROM promotion_targets WHERE discord_id = ?', discordId);
+		db.exec('DELETE FROM members WHERE discord_id = ?', discordId);
+		for (const id of pendingIds) db.exec('DELETE FROM pending_actions WHERE id = ?', id);
+		db.exec("DELETE FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId);
 
-	return counts;
+		return counts;
+	});
 }
 
 // --- 進級確認（4月の DM） ---

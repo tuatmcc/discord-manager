@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ComponentType } from 'discord-api-types/v10';
 import type { APILabelComponent } from 'discord-api-types/v10';
 import type { GuildAgentApi } from '../agent/api';
-import type { MemberView } from '../agent/types';
+import type { Member } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
@@ -15,7 +15,7 @@ function replyText(result: ActionResult): string {
 	return plainText(result.components);
 }
 
-function member(grade: number | null): MemberView {
+function member(grade: number | null): Member {
 	return {
 		discordId: ACTOR,
 		displayName: 'OKAZU',
@@ -35,7 +35,7 @@ function context(
 		answer?: Awaited<ReturnType<GuildAgentApi['answerPromotion']>>;
 		correct?: Awaited<ReturnType<GuildAgentApi['correctPromotion']>>;
 		other?: boolean;
-		member?: MemberView | null;
+		member?: Member | null;
 		syncError?: Error;
 	} = {},
 ) {

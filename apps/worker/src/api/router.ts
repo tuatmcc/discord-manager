@@ -1,14 +1,16 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildAgentApi } from '../agent/api';
-import type { RoleJobView } from '../agent/role-queue';
-import { isKnownGrade } from '../agent/grade';
-import { maskProfile } from '../agent/privacy';
+import type { RoleJobView } from '../domain/role-job';
+import { isKnownGrade } from '../domain/grade';
+import { maskProfile } from '../domain/privacy';
 import { assignableRoles } from '../discord/roles';
 import { logError } from '../errors';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
 import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/protocol';
+
+export type { ApplyApiType } from './apply';
 
 /**
  * ダッシュボード向けの JSON API。
@@ -26,6 +28,22 @@ export type RunAction = (
 	actionId: string,
 	input: Record<string, unknown>,
 ) => Promise<{ ok: boolean; message: string; pendingId: string | null; code: ActionErrorCode | null }>;
+
+export type ResolvePending = (
+	verb: 'approve' | 'deny',
+	id: string,
+) => Promise<{ ok: boolean; message: string; code: ActionErrorCode | null }>;
+
+type GuildApiEnv = {
+	Variables: {
+		ledger: GuildAgentApi;
+		rest: DiscordRest;
+		guildId: string;
+		runAction: RunAction;
+		askAssistant: AskAssistant;
+		resolvePending: ResolvePending;
+	};
+};
 
 export function actionErrorStatus(code: ActionErrorCode | null): 400 | 403 | 409 | 500 | 502 {
 	switch (code) {
@@ -60,9 +78,15 @@ function parseFiscalYear(value: string): number | null {
 	return Number.isInteger(fiscalYear) && fiscalYear >= 2000 && fiscalYear <= 2100 ? fiscalYear : null;
 }
 
-export const api = new Hono<{
-	Variables: { ledger: GuildAgentApi; rest: DiscordRest; guildId: string; runAction: RunAction; askAssistant: AskAssistant };
-}>()
+function pendingDecision(verb: 'approve' | 'deny') {
+	return async (c: Context<GuildApiEnv, `/pending/:id/${typeof verb}`>) => {
+		const { ok, message, code } = await c.get('resolvePending')(verb, c.req.param('id'));
+		if (!ok) return c.json({ ok, message }, actionErrorStatus(code));
+		return c.json({ ok, message });
+	};
+}
+
+export const api = new Hono<GuildApiEnv>()
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
@@ -107,10 +131,23 @@ export const api = new Hono<{
 		return c.json({ settings: await c.get('ledger').getSettings() });
 	})
 	.get('/pending', async (c) => {
-		// 承認 UI（dashboard）。個人情報は summary に入れない方針なので、そのまま返す。
-		const pending = await c.get('ledger').listPending('open');
+		const rows = await c.get('ledger').listPending('open');
+		const pending = rows.map((row) => ({
+			id: row.id,
+			actionId: row.actionId,
+			fields: row.fields.map(({ label, value, emphasis }) => ({ label, value, emphasis })),
+			summary: row.summary,
+			requestedBy: row.requestedBy,
+			requestedAt: row.requestedAt,
+			expiresAt: row.expiresAt,
+			state: row.state,
+			resolvedBy: row.resolvedBy,
+			resolvedAt: row.resolvedAt,
+		}));
 		return c.json({ pending });
 	})
+	.post('/pending/:id/approve', pendingDecision('approve'))
+	.post('/pending/:id/deny', pendingDecision('deny'))
 	.post(
 		'/assistant',
 		validator('json', (value, c) => {

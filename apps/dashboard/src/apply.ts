@@ -5,21 +5,12 @@
  * 送信は POST /api/apply。承認待ちの重複・二重送信・期限はサーバ側でも止める。
  */
 
+import type { InferResponseType } from 'hono/client';
+import { applyApi } from './api';
 import { formatJst, gradeText } from './format';
 
-type Option = { label: string; value: string };
-
-type ApplyState = {
-	authenticated: boolean;
-	user: { id: string; name: string } | null;
-	inGuild: boolean | null;
-	needsReauth: boolean;
-	member: { displayName: string; grade: number | null; status: string } | null;
-	status: 'none' | 'pending' | 'approved' | 'denied' | 'expired';
-	pending: { id: string; summary: string; expiresAt: number; requestedAt: number } | null;
-	csrf: string | null;
-	options: { grades: Option[]; departments: Option[]; genders: Option[]; insurances: Option[] };
-};
+type ApplyState = InferResponseType<typeof applyApi.$get, 200>;
+type Option = ApplyState['options'][keyof ApplyState['options']][number];
 
 function el<T extends HTMLElement>(selector: string): T | null {
 	return document.querySelector<T>(selector);
@@ -129,28 +120,32 @@ async function submit(state: ApplyState, event: SubmitEvent): Promise<void> {
 	if (button) button.disabled = true;
 	notice('送信中…');
 	try {
-		const response = await fetch('/api/apply', {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'content-type': 'application/json', 'x-csrf-token': state.csrf ?? '' },
-			body: JSON.stringify(payload),
+		const response = await applyApi.$post({
+			json: payload,
+			header: { 'x-csrf-token': state.csrf ?? '' },
 		});
-		const body = (await response.json()) as { error?: string; issues?: { path: string; message: string }[] };
 		if (response.status === 401) {
 			notice('ログインが切れている。もう一度ログインしてくれ。');
 			show('form', true);
 			show('login');
 			return;
 		}
-		if (response.status === 403 && body.error === 'reauth required') {
+		if (response.status === 400) {
+			const body = await response.json();
+			notice(body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ') ?? `送信できなかった（${response.status}）`);
+			return;
+		}
+		const body = await response.json();
+		if (response.status === 403 && 'error' in body && body.error === 'reauth required') {
 			notice('参加の確認ができなかった。Discord と連携し直してくれ。');
 			show('form', true);
 			show('reauth');
 			return;
 		}
 		if (!response.ok) {
-			const issues = body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ');
-			notice(body.error === 'already pending' ? 'すでに承認待ちの申請がある。' : (issues ?? `送信できなかった（${response.status}）`));
+			notice(
+				'error' in body && body.error === 'already pending' ? 'すでに承認待ちの申請がある。' : `送信できなかった（${response.status}）`,
+			);
 			return;
 		}
 		notice('送信した。承認されると登録される。');
@@ -162,9 +157,9 @@ async function submit(state: ApplyState, event: SubmitEvent): Promise<void> {
 }
 
 async function load(): Promise<void> {
-	const response = await fetch('/api/apply', { credentials: 'include' });
+	const response = await applyApi.$get();
 	if (!response.ok) throw new Error(`apply: ${response.status}`);
-	const state = (await response.json()) as ApplyState;
+	const state = await response.json();
 
 	const session = el<HTMLDivElement>('#session');
 	if (session) session.textContent = state.user ? state.user.name : '';

@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { GuildAgentApi } from '../agent/api';
-import type { PendingField } from '../agent/types';
+import type { PendingField } from '../domain/types';
 import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from './error';

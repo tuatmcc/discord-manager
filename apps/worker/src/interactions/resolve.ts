@@ -6,8 +6,7 @@ import type {
 } from 'discord-api-types/v10';
 import type { SupportedInteraction } from '../discord/protocol';
 
-/** ボタン等の custom_id は `act:<actionId>:<arg>`。パラメータ本体は台帳側に持たせる。 */
-export const COMPONENT_ID_PREFIX = 'act';
+import { COMPONENT_ID_PREFIX } from '../discord/component-id';
 
 export type ResolvedInteraction =
 	| { kind: 'action'; actionId: string; input: Record<string, unknown> }
@@ -18,10 +17,6 @@ export class InteractionResolutionError extends Error {
 		super(message);
 		this.name = 'InteractionResolutionError';
 	}
-}
-
-export function encodeComponentId(actionId: string, arg: string): string {
-	return `${COMPONENT_ID_PREFIX}:${actionId}:${arg}`;
 }
 
 type SubCommandGroupOption = APIApplicationCommandInteractionDataSubcommandGroupOption;

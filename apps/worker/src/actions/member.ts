@@ -1,12 +1,13 @@
+import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import { z } from 'zod';
 import type { APIGuildMember } from 'discord-api-types/v10';
 import { defineAction } from './registry';
 import { logError } from '../errors';
 import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
-import type { MemberView } from '../agent/types';
-import { describeRoleDrift, diffGradeRoles } from '../agent/role-sync';
-import { gradeLabel } from '../agent/grade';
+import type { Member } from '../domain/types';
+import { describeRoleDrift, diffGradeRoles } from '../domain/role-sync';
+import { gradeLabel } from '../domain/grade';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
 
@@ -22,8 +23,6 @@ const PROFILE_LABELS: Record<string, string> = {
 	insurance: '保険',
 	note: 'その他',
 };
-/** 入部申請の承認後に走る action id。apply 側（join.ts）も同じ id で承認待ちを積む。 */
-export const REGISTER_EXECUTE_ACTION_ID = 'member.register.execute';
 
 /** 空欄は「未入力」として扱う。モーダルの任意項目は空文字で返る。 */
 function blankToUndefined(value: unknown): unknown {
@@ -90,7 +89,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	return memberReply(lines.join('\n'));
 }
 
-function describeMember(member: MemberView): string {
+function describeMember(member: Member): string {
 	const grade = member.grade === null ? '学年不明' : gradeLabel(member.grade);
 	return `- <@${member.discordId}> ${grade} / ${member.status}`;
 }

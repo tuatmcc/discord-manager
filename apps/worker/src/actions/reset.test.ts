@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildAgentApi } from '../agent/api';
-import type { MemberView } from '../agent/types';
-import type { ResetCounts } from '../agent/ledger';
+import type { GuildAgentApi, ResetCounts } from '../agent/api';
+import type { Member } from '../domain/types';
+
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
@@ -9,7 +9,7 @@ import { memberReset, memberResetExecute } from './settings';
 
 const TARGET = '222222222222222222';
 
-const MEMBER: MemberView = {
+const MEMBER: Member = {
 	discordId: TARGET,
 	displayName: 'OKAZU',
 	status: 'active',
@@ -29,7 +29,7 @@ function replyText(result: ActionResult): string {
 	return plainText(result.components);
 }
 
-function context(options: { member?: MemberView | null; counts?: ResetCounts; roles?: string[]; restStatus?: number } = {}) {
+function context(options: { member?: Member | null; counts?: ResetCounts; roles?: string[]; restStatus?: number } = {}) {
 	const getMember = vi.fn(async () => options.member ?? null);
 	const resetStats = vi.fn(async () => options.counts ?? COUNTS);
 	const resetMember = vi.fn(async () => options.counts ?? COUNTS);
