@@ -944,20 +944,24 @@ describe('設定・ロール同期 API', () => {
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 
-	it('GET /api/roles は @everyone と連携アプリのロールを除いて返す', async () => {
+	it('GET /api/roles は @everyone と連携アプリのロール、bot より上のロールを除いて返す', async () => {
 		const { env } = tokenEnv();
-		const fetchMock = vi.fn(
-			async (_input: RequestInfo | URL) =>
-				new Response(
-					JSON.stringify([
-						{ id: GUILD_ID, name: '@everyone', position: 0, managed: false, colors: { primary_color: 0 } },
-						{ id: 'r1', name: '学部1年', position: 1, managed: false, colors: { primary_color: 0 } },
-						{ id: 'r2', name: 'BOT', position: 9, managed: true, colors: { primary_color: 0 } },
-						{ id: 'r3', name: '運営', position: 5, managed: false, colors: { primary_color: 5_797_746 } },
-					]),
-					{ status: 200, headers: { 'content-type': 'application/json' } },
-				),
-		);
+		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith(`/guilds/${GUILD_ID}/members/@me`)) {
+				return new Response(JSON.stringify({ roles: ['r2'] }), { status: 200, headers: { 'content-type': 'application/json' } });
+			}
+			return new Response(
+				JSON.stringify([
+					{ id: GUILD_ID, name: '@everyone', position: 0, managed: false, colors: { primary_color: 0 } },
+					{ id: 'r1', name: '学部1年', position: 1, managed: false, colors: { primary_color: 0 } },
+					{ id: 'r2', name: 'BOT', position: 9, managed: true, colors: { primary_color: 0 } },
+					{ id: 'r3', name: '運営', position: 5, managed: false, colors: { primary_color: 5_797_746 } },
+					{ id: 'r4', name: '管理者', position: 12, managed: false, colors: { primary_color: 0 } },
+				]),
+				{ status: 200, headers: { 'content-type': 'application/json' } },
+			);
+		});
 		vi.stubGlobal('fetch', fetchMock);
 
 		const response = await app.request(`/api/g/${GUILD_ID}/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
@@ -968,7 +972,10 @@ describe('設定・ロール同期 API', () => {
 				{ id: 'r1', name: '学部1年', color: 0, position: 1 },
 			],
 		});
-		expect(fetchMock.mock.calls[0]?.[0]).toBe(`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`);
+		expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([
+			`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`,
+			`https://discord.com/api/v10/guilds/${GUILD_ID}/members/@me`,
+		]);
 	});
 
 	it('GET /api/roles は Discord が落ちたら 502 で理由を返す', async () => {
