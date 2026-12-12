@@ -1,6 +1,16 @@
 import type { RoleJobView, RoleOp, RoleQueueState } from '../domain/role-job';
 import type { SqlDatabase } from './sql';
 import { newId } from '../lib/id';
+import {
+	claimNextDue,
+	countByState,
+	markDone as markJobDone,
+	markFailed as markJobFailed,
+	markRetry as markJobRetry,
+	nextDueDelay as nextJobDueDelay,
+	type JobQueueCounts,
+	type JobQueueTable,
+} from './job-queue';
 
 /**
  * Discord のロール変更はギルド単位のレート制限があり、まとめて投げると 429 になる。
@@ -14,9 +24,10 @@ export type RoleJob = {
 	attempts: number;
 };
 
+const ROLE_JOBS: JobQueueTable = { name: 'role_jobs', keyColumn: 'id' };
+const RESYNC_JOBS: JobQueueTable = { name: 'role_resync_jobs', keyColumn: 'discord_id' };
+
 export const ROLE_QUEUE_SPACING_MS = 1200;
-export const ROLE_QUEUE_MAX_ATTEMPTS = 4;
-export const ROLE_QUEUE_BACKOFF_MS = 30_000;
 export const ROLE_QUEUE_MAX_DELAY_MS = 5 * 60 * 1000;
 
 type JobRow = {
@@ -104,51 +115,12 @@ export function queueRoleDiff(
 }
 
 export function claimDueJob(db: SqlDatabase, now: number = Date.now()): RoleJob | null {
-	const row = db
-		.exec<JobRow>(
-			`SELECT id, discord_id, role_id, op, attempts FROM role_jobs
-			 WHERE state = 'queued' AND not_before <= ?
-			 ORDER BY not_before, created_at LIMIT 1`,
-			now,
-		)
-		.toArray()[0];
+	const row = claimNextDue<JobRow>(db, ROLE_JOBS, 'id, discord_id, role_id, op, attempts', now);
 	return row ? toJob(row) : null;
 }
 
-export function markDone(db: SqlDatabase, id: string, now: number = Date.now()): void {
-	db.exec(`UPDATE role_jobs SET state = 'done', updated_at = ? WHERE id = ?`, now, id);
-}
-
-export function markRetry(db: SqlDatabase, id: string, error: string, now: number = Date.now()): void {
-	db.exec(
-		`UPDATE role_jobs
-		 SET attempts = attempts + 1,
-		     last_error = ?,
-		     not_before = ?,
-		     state = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END,
-		     updated_at = ?
-		 WHERE id = ?`,
-		error.slice(0, 300),
-		now + ROLE_QUEUE_BACKOFF_MS,
-		ROLE_QUEUE_MAX_ATTEMPTS,
-		now,
-		id,
-	);
-}
-
-export function markFailed(db: SqlDatabase, id: string, error: string, now: number = Date.now()): void {
-	db.exec(`UPDATE role_jobs SET state = 'failed', last_error = ?, updated_at = ? WHERE id = ?`, error.slice(0, 300), now, id);
-}
-
-export function queueCounts(db: SqlDatabase): { queued: number; done: number; failed: number } {
-	const rows = db.exec<{ state: string; count: number }>('SELECT state, COUNT(*) AS count FROM role_jobs GROUP BY state').toArray();
-	const counts = { queued: 0, done: 0, failed: 0 };
-	for (const row of rows) {
-		if (row.state === 'queued') counts.queued = row.count;
-		if (row.state === 'done') counts.done = row.count;
-		if (row.state === 'failed') counts.failed = row.count;
-	}
-	return counts;
+export function queueCounts(db: SqlDatabase): JobQueueCounts {
+	return countByState(db, ROLE_JOBS);
 }
 
 export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[]; limit: number }): RoleJobView[] {
@@ -171,11 +143,7 @@ export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[
 }
 
 export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
-	const row = db
-		.exec<{ not_before: number }>(`SELECT not_before FROM role_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
-		.toArray()[0];
-	if (!row) return null;
-	return Math.max(0, row.not_before - now);
+	return nextJobDueDelay(db, ROLE_JOBS, now);
 }
 
 export type RoleResyncJob = {
@@ -214,55 +182,24 @@ export function enqueueResyncJob(db: SqlDatabase, discordId: string, now: number
 }
 
 export function claimDueResync(db: SqlDatabase, now: number = Date.now()): RoleResyncJob | null {
-	const row = db
-		.exec<ResyncJobRow>(
-			`SELECT discord_id, attempts FROM role_resync_jobs
-			 WHERE state = 'queued' AND not_before <= ?
-			 ORDER BY not_before, created_at LIMIT 1`,
-			now,
-		)
-		.toArray()[0];
+	const row = claimNextDue<ResyncJobRow>(db, RESYNC_JOBS, 'discord_id, attempts', now);
 	return row ? { discordId: row.discord_id, attempts: row.attempts } : null;
 }
 
 export function markResyncDone(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
-	db.exec(`UPDATE role_resync_jobs SET state = 'done', updated_at = ? WHERE discord_id = ?`, now, discordId);
+	markJobDone(db, RESYNC_JOBS, discordId, now);
 }
 
 export function markResyncRetry(db: SqlDatabase, discordId: string, error: string, now: number = Date.now()): void {
-	db.exec(
-		`UPDATE role_resync_jobs
-		 SET attempts = attempts + 1,
-		     last_error = ?,
-		     not_before = ?,
-		     state = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END,
-		     updated_at = ?
-		 WHERE discord_id = ?`,
-		error.slice(0, 300),
-		now + ROLE_QUEUE_BACKOFF_MS,
-		ROLE_QUEUE_MAX_ATTEMPTS,
-		now,
-		discordId,
-	);
+	markJobRetry(db, RESYNC_JOBS, discordId, error, now);
 }
 
-export function resyncCounts(db: SqlDatabase): { queued: number; done: number; failed: number } {
-	const rows = db.exec<{ state: string; count: number }>('SELECT state, COUNT(*) AS count FROM role_resync_jobs GROUP BY state').toArray();
-	const counts = { queued: 0, done: 0, failed: 0 };
-	for (const row of rows) {
-		if (row.state === 'queued') counts.queued = row.count;
-		if (row.state === 'done') counts.done = row.count;
-		if (row.state === 'failed') counts.failed = row.count;
-	}
-	return counts;
+export function resyncCounts(db: SqlDatabase): JobQueueCounts {
+	return countByState(db, RESYNC_JOBS);
 }
 
 export function nextResyncDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
-	const row = db
-		.exec<{ not_before: number }>(`SELECT not_before FROM role_resync_jobs WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
-		.toArray()[0];
-	if (!row) return null;
-	return Math.max(0, row.not_before - now);
+	return nextJobDueDelay(db, RESYNC_JOBS, now);
 }
 
 export type RoleQueueRest = {
@@ -305,16 +242,16 @@ export async function runRoleQueueOnce(params: {
 		} else {
 			await params.rest.removeMemberRole(params.guildId, job.discordId, job.roleId);
 		}
-		markDone(params.db, job.id, now);
+		markJobDone(params.db, ROLE_JOBS, job.id, now);
 		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: true });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		const status = (error as { status?: number }).status;
 		const detail = failureDetail(status, message);
 		if (status === 403 || status === 404) {
-			markFailed(params.db, job.id, detail, now);
+			markJobFailed(params.db, ROLE_JOBS, job.id, detail, now);
 		} else {
-			markRetry(params.db, job.id, detail, now);
+			markJobRetry(params.db, ROLE_JOBS, job.id, detail, now);
 		}
 		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: false, error: detail });
 	}
