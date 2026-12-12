@@ -48,19 +48,15 @@ function fakeGuildStore(): GuildStoreApi {
 			if (input.profile) profiles.set(row.discordId, { ...input.profile });
 			return row;
 		},
-		async setMemberStatus(id, status) {
-			const member = members.get(id);
-			if (!member) return null;
-			const next = { ...member, status };
-			members.set(id, next);
-			return next;
-		},
 		async setMemberGrade(id, grade) {
 			const member = members.get(id);
 			if (!member) return null;
 			const next = { ...member, grade };
 			members.set(id, next);
 			return next;
+		},
+		async reconcileMembership() {
+			return { checked: 0, left: 0, reactivated: 0 };
 		},
 		async getSettings() {
 			return settings;
@@ -750,7 +746,6 @@ describe('dispatch', () => {
 			'member.roles.clear',
 			'member.roles.show',
 			'member.grade',
-			'member.leave',
 			'member.sync_roles',
 			'year.snapshot',
 			'year.rollover',
@@ -920,7 +915,7 @@ describe('action の成否を監査に残す', () => {
 
 	it('登録されていない対象は invalid で ok:false を残す', async () => {
 		const discordId = '111111111111111111';
-		for (const actionId of ['member.grade', 'member.leave']) {
+		for (const actionId of ['member.grade', 'member.reset']) {
 			const { guildStore, audits } = guildStoreWithAudits();
 			const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, guildStore, rest: testRest }, actionId, {
 				user: discordId,

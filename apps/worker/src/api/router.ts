@@ -210,6 +210,14 @@ export const api = new Hono<GuildApiEnv>()
 		const members = await c.get('guildStore').listMembers({ status, grade });
 		return c.json({ members });
 	})
+	.post('/members/sync', async (c) => {
+		try {
+			return c.json(await c.get('guildStore').reconcileMembership());
+		} catch (error) {
+			logError('api: failed to reconcile membership', error, { guildId: c.get('guildId') });
+			return c.json({ error: 'Discord との同期に失敗しました。時間をおいてもう一度試してください。' }, 502);
+		}
+	})
 	.post('/members/:discordId/sync-roles', async (c) => {
 		const guildStore = c.get('guildStore');
 		const result = await guildStore.syncMemberRoles(c.req.param('discordId'));
@@ -238,14 +246,6 @@ export const api = new Hono<GuildApiEnv>()
 			return c.json({ member: await c.get('guildStore').getMember(discordId), message });
 		},
 	)
-	.post('/members/:discordId/leave', async (c) => {
-		const discordId = c.req.param('discordId');
-		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
-
-		const { ok, message, code } = await c.get('runAction')('member.leave', { user: discordId });
-		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ member: await c.get('guildStore').getMember(discordId), message });
-	})
 	.post('/members/:discordId/reset', async (c) => {
 		const discordId = c.req.param('discordId');
 		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);

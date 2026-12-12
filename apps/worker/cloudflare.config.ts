@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineWorker, exports } from 'cf/config';
+import { bindings, defineConfig, defineWorker, exports, triggers } from 'cf/config';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
 /**
@@ -30,6 +30,8 @@ const worker = defineWorker({
 export default defineConfig({
 	worker: {
 		...worker,
+		// 毎日 03:00 JST に Discord の在籍状況を登録情報へ反映する。
+		triggers: [triggers.scheduled({ schedule: '0 18 * * *' })],
 		env: {
 			DISCORD_APPLICATION_ID: bindings.text('1579856792328999015'),
 			DISCORD_GUILD_ID: bindings.text('967510601578446941'),

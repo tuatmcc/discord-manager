@@ -11,7 +11,7 @@ import { formatJst, gradeText, profileLabel, statusText } from '../../format';
 import { plainMessage } from '../../plain-message';
 import { BASE_GRADE_CHOICES } from './grade-choices';
 
-type DetailMutation = { kind: 'grade'; grade: number | null } | { kind: 'leave' } | { kind: 'sync' } | { kind: 'reset' };
+type DetailMutation = { kind: 'grade'; grade: number | null } | { kind: 'sync' } | { kind: 'reset' };
 
 function missingMemberMessage(body: Record<string, unknown>): string | null {
 	return body.member === null && typeof body.message === 'string' ? body.message : null;
@@ -71,18 +71,6 @@ export function MemberDetailPanel({
 				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 				return;
 			}
-			if (input.kind === 'leave') {
-				const response = await client.members[':discordId'].leave.$post({ param: { discordId } });
-				if (isAuthStatus(response.status)) return requireLogin();
-				const body = await readBody(response);
-				if (!response.ok) {
-					showNotice(errorMessage(body, '退部にできませんでした', response.status), true);
-					return;
-				}
-				showNotice(missingMemberMessage(body) ?? `${memberName} を退部にしました。`);
-				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
-				return;
-			}
 			if (input.kind === 'sync') {
 				const response = await client.members[':discordId']['sync-roles'].$post({ param: { discordId } });
 				if (isAuthStatus(response.status)) return requireLogin();
@@ -112,18 +100,12 @@ export function MemberDetailPanel({
 	});
 
 	const busy = mutation.isPending;
-	const leaveDisabled = busy || detail?.member.status === 'left';
 	const errorTextValue =
 		detailError === null || isAuthError(detailError) || (detailError instanceof ApiError && detailError.status === 404)
 			? ''
 			: detailError instanceof ApiError
 				? `詳細を取得できませんでした（${detailError.status}）`
 				: `詳細: ${errorText(detailError)}`;
-
-	const leave = () => {
-		if (!confirm(`${memberName} を退部にします。登録情報とロールに反映されます。よろしいですか？`)) return;
-		mutation.mutate({ kind: 'leave' });
-	};
 
 	const reset = () => {
 		if (
@@ -152,6 +134,12 @@ export function MemberDetailPanel({
 						<dd>{detail.member.approvedAt === null ? '-' : formatJst(detail.member.approvedAt)}</dd>
 						<dt>参加</dt>
 						<dd>{detail.member.joinedAt === null ? '-' : formatJst(detail.member.joinedAt)}</dd>
+						{detail.member.status === 'left' ? (
+							<>
+								<dt>脱退</dt>
+								<dd>{detail.member.leftAt === null ? '-' : formatJst(detail.member.leftAt)}</dd>
+							</>
+						) : null}
 					</dl>
 					<h3>学年</h3>
 					<p className="note">
@@ -184,9 +172,6 @@ export function MemberDetailPanel({
 					<div className="detail-actions">
 						<button id="detail-sync" type="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
 							ロールを同期
-						</button>
-						<button id="detail-leave" type="button" disabled={leaveDisabled} onClick={leave}>
-							退部にする
 						</button>
 						<button id="detail-reset" type="button" disabled={busy} onClick={reset}>
 							登録リセットを申請

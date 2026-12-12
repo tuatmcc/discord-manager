@@ -82,13 +82,12 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('member.roles.show')).toBeUndefined();
 	});
 
-	it('学年の変更と退部はコマンドに無い（dashboard の部員詳細から action を呼ぶ）', () => {
+	it('学年の変更はコマンドに無い（dashboard の部員詳細から action を呼ぶ）', () => {
 		const member = commands.find((command) => command.name === 'member');
 		const names = (member?.options ?? []).map((option) => option.name);
 		expect(names).not.toContain('grade');
 		expect(names).not.toContain('leave');
 		expect(getAction('member.grade')).toBeDefined();
-		expect(getAction('member.leave')).toBeDefined();
 	});
 
 	it('sync_roles はコマンドに無い（全員の再同期はダッシュボードから追加する）', () => {

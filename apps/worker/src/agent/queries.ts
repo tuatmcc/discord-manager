@@ -107,7 +107,11 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 				grade        = CASE WHEN ? THEN excluded.grade ELSE members.grade END,
 				joined_at    = COALESCE(members.joined_at, excluded.joined_at),
 				approved_at  = excluded.approved_at,
-				left_at      = CASE WHEN excluded.status = 'left' THEN ? ELSE members.left_at END,
+				left_at      = CASE
+					WHEN excluded.status = 'left' THEN COALESCE(members.left_at, excluded.left_at)
+					WHEN excluded.status = 'active' THEN NULL
+					ELSE members.left_at
+				END,
 				consent_at   = COALESCE(excluded.consent_at, members.consent_at),
 				source       = COALESCE(excluded.source, members.source),
 				updated_at   = excluded.updated_at`,
@@ -122,7 +126,6 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 			input.source ?? null,
 			now,
 			input.grade === undefined ? 0 : 1,
-			now,
 		);
 
 		for (const [key, value] of Object.entries(input.profile ?? {})) {
@@ -135,20 +138,26 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 	});
 }
 
-export function setMemberStatus(db: SqlDatabase, discordId: string, status: MemberStatus, now: number = Date.now()): Member | null {
-	const approvedAt = status === 'active' ? now : null;
-	const leftAt = status === 'left' ? now : null;
+/** Discord サーバーからいなくなった部員を脱退にする。すでに脱退なら脱退日は変えない。 */
+export function markMemberLeft(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
 	db.exec(
-		`UPDATE members SET status = ?, approved_at = COALESCE(?, approved_at),
-		 left_at = CASE WHEN status = 'left' THEN left_at ELSE COALESCE(?, left_at) END, updated_at = ?
-		 WHERE discord_id = ?`,
-		status,
-		approvedAt,
-		leftAt,
+		`UPDATE members SET status = 'left', left_at = COALESCE(left_at, ?), updated_at = ?
+		 WHERE discord_id = ? AND status = 'active'`,
+		now,
 		now,
 		discordId,
 	);
-	return getMember(db, discordId);
+}
+
+/** 脱退していた部員がサーバーに戻ってきたら在籍に戻す。 */
+export function markMemberPresent(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
+	db.exec(
+		`UPDATE members SET status = 'active', left_at = NULL, approved_at = COALESCE(approved_at, ?), updated_at = ?
+		 WHERE discord_id = ? AND status = 'left'`,
+		now,
+		now,
+		discordId,
+	);
 }
 
 export function setMemberGrade(db: SqlDatabase, discordId: string, grade: number | null, now: number = Date.now()): Member | null {
