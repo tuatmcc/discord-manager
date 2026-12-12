@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { APIInteractionGuildMember, APIUser } from 'discord-api-types/v10';
-import { DiscordRest } from '../discord/rest';
+import { discordRestFor } from '../discord/rest';
 import { PONG, deferredResponseFor, isPing, isSupportedInteraction, readInteraction, type SupportedInteraction } from '../discord/protocol';
 import { container, text, v2Message, type Component } from '../discord/components';
 import { getGuildStore } from '../guild-store/client';
@@ -41,7 +41,7 @@ export function componentsFor(reply: Reply): Component[] {
 }
 
 async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
-	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
+	const rest = discordRestFor(env);
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const guildStore = getGuildStore(env, guildId);
 	const stage = (name: string, extra: Record<string, unknown> = {}) =>
@@ -109,7 +109,7 @@ async function answerWithModal(
 	| { type: InteractionResponseType.ChannelMessageWithSource; data: unknown }
 	| null
 > {
-	const rest = new DiscordRest({ token: env.DISCORD_BOT_TOKEN });
+	const rest = discordRestFor(env);
 	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const guildStore = getGuildStore(env, guildId);
 	const resolved = resolveInteraction(interaction);

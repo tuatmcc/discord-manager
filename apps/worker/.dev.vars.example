@@ -2,3 +2,5 @@
 DISCORD_PUBLIC_KEY=
 # Discord Developer Portal -> Bot -> Token（レート制限を避けるため bot は 1 トークンだけ使う）
 DISCORD_BOT_TOKEN=
+# 手元の simulate を使うときだけ有効にする。偽 Discord API の向き先。
+# DISCORD_API_BASE=http://127.0.0.1:8788

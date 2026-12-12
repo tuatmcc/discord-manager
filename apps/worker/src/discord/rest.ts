@@ -8,7 +8,7 @@ import type {
 	RESTPatchAPIWebhookWithTokenMessageResult,
 } from 'discord-api-types/v10';
 
-const API_BASE = 'https://discord.com/api/v10';
+export const DISCORD_API_BASE = 'https://discord.com/api/v10';
 
 export class DiscordApiError extends Error {
 	constructor(
@@ -23,6 +23,8 @@ export class DiscordApiError extends Error {
 
 type RestOptions = {
 	token: string;
+	/** ローカルの偽 Discord API に向けるための差し替え口。既定は本物の Discord。 */
+	apiBase?: string;
 	fetcher?: typeof fetch;
 	sleep?: (ms: number) => Promise<void>;
 	/** 429 を含めた最大試行回数。 */
@@ -39,12 +41,14 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
  */
 export class DiscordRest {
 	readonly #token: string;
+	readonly #apiBase: string;
 	readonly #fetcher: typeof fetch;
 	readonly #sleep: (ms: number) => Promise<void>;
 	readonly #maxAttempts: number;
 
 	constructor(options: RestOptions) {
 		this.#token = options.token;
+		this.#apiBase = options.apiBase ?? DISCORD_API_BASE;
 		this.#fetcher = options.fetcher ?? fetch;
 		this.#sleep = options.sleep ?? defaultSleep;
 		this.#maxAttempts = options.maxAttempts ?? 3;
@@ -54,7 +58,7 @@ export class DiscordRest {
 		for (let attempt = 1; attempt <= this.#maxAttempts; attempt += 1) {
 			// `this.#fetcher(...)` で呼ぶと `this` が DiscordRest になり、workerd の fetch が
 			// "Illegal invocation" で落ちる。グローバルに束縛して呼ぶ。
-			const response = await this.#fetcher.call(globalThis, `${API_BASE}${path}`, {
+			const response = await this.#fetcher.call(globalThis, `${this.#apiBase}${path}`, {
 				method,
 				headers: {
 					Authorization: `Bot ${this.#token}`,
@@ -144,4 +148,14 @@ export class DiscordRest {
 	sendMessage(channelId: string, body: unknown): Promise<{ id: string }> {
 		return this.request('POST', Routes.channelMessages(channelId), body);
 	}
+}
+
+type RestEnv = {
+	DISCORD_BOT_TOKEN: string;
+	DISCORD_API_BASE?: string;
+};
+
+/** 本番は Discord、ローカルは `.dev.vars` の `DISCORD_API_BASE` で偽サーバーに向けられる。 */
+export function discordRestFor(env: RestEnv): DiscordRest {
+	return new DiscordRest({ token: env.DISCORD_BOT_TOKEN, apiBase: env.DISCORD_API_BASE || DISCORD_API_BASE });
 }

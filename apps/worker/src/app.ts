@@ -8,7 +8,7 @@ import { getGuildStore, isGuildId } from './guild-store/client';
 import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
-import { DiscordRest } from './discord/rest';
+import { discordRestFor, type DiscordRest } from './discord/rest';
 import { resolvePendingForApi, dispatchActionForApi } from './api/actions';
 import { logError } from './discord/errors';
 import type { RunAction } from './api/router';
@@ -62,7 +62,7 @@ app.use('/api/*', async (c, next) => {
 	}
 	c.set('session', session);
 	c.set('origin', new URL(c.req.url).origin);
-	c.set('rest', new DiscordRest({ token: c.env.DISCORD_BOT_TOKEN }));
+	c.set('rest', discordRestFor(c.env));
 	if (isApply) {
 		c.set('sessionSecret', secret);
 		c.set('guildId', c.env.DISCORD_GUILD_ID);

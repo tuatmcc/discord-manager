@@ -1,6 +1,6 @@
 import { getGuildStore } from '../guild-store/client';
 import { plainText } from '../discord/components';
-import { DiscordRest } from '../discord/rest';
+import { discordRestFor, type DiscordRest } from '../discord/rest';
 import { runActionWithAudit } from '../actions/execute';
 import type { AssistantActionExecutor } from './tools';
 
@@ -12,7 +12,7 @@ export function createActionExecutor(options: { env: Env; rest?: DiscordRest }):
 				guildId: run.guildId,
 				actor: run.actor,
 				guildStore: getGuildStore(options.env, run.guildId),
-				rest: options.rest ?? new DiscordRest({ token: options.env.DISCORD_BOT_TOKEN }),
+				rest: options.rest ?? discordRestFor(options.env),
 			},
 			actionId,
 			input,
