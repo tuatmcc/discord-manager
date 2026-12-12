@@ -478,6 +478,10 @@ export class GuildAgent extends DurableObject<Env> {
 			.map(toPendingView);
 	}
 
+	/**
+	 * 確認してから作るので、途中で別のリクエストが割り込むと二重申請になる。
+	 * Durable Object は await を挟まないメソッドを最後まで実行するため、ここは同期のまま保つこと。
+	 */
 	createApplyPending(input: {
 		user: string;
 		actionId: string;
