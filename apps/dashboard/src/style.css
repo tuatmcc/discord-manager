@@ -5,12 +5,19 @@ body {
 	margin: 0;
 	padding: 2rem;
 	line-height: 1.6;
+	background: var(--color-bg);
 	color: var(--color-fg);
 }
 
 main {
 	max-width: 60rem;
 	margin: 0 auto;
+}
+
+h1,
+h2,
+h3 {
+	color: var(--color-fg-strong);
 }
 
 h1 {
@@ -20,7 +27,7 @@ h1 {
 
 .note {
 	margin: 0 0 2rem;
-	opacity: 0.7;
+	color: var(--color-fg-muted);
 	font-size: var(--font-size-sm);
 }
 
@@ -36,7 +43,7 @@ dl {
 }
 
 dt {
-	opacity: 0.7;
+	color: var(--color-fg-muted);
 }
 
 dd {
@@ -121,7 +128,7 @@ td {
 	display: inline-block;
 	padding: 0.5rem 1rem;
 	border: 1px solid currentColor;
-	border-radius: 6px;
+	border-radius: var(--radius-sm);
 	text-decoration: none;
 	color: inherit;
 }
@@ -228,8 +235,12 @@ button.primary {
 	border: 0;
 	border-radius: var(--radius-sm);
 	background: var(--color-accent);
-	color: #fff;
+	color: var(--color-on-accent);
 	cursor: pointer;
+}
+
+button.primary:hover:not(:disabled) {
+	background: var(--color-accent-hover);
 }
 
 button.primary:disabled {
@@ -285,25 +296,25 @@ button.primary:disabled {
 	font: inherit;
 	font-size: 0.95rem;
 	font-weight: 500;
+	color: var(--color-fg-muted);
 	white-space: nowrap;
-	opacity: 0.7;
 	cursor: pointer;
-	transition: opacity 0.15s ease;
+	transition: color 0.15s ease;
 }
 
 .tabs-tab:hover {
-	opacity: 1;
+	color: var(--color-fg);
 }
 
 .tabs-tab[data-active] {
-	opacity: 1;
+	color: var(--color-fg-strong);
 	font-weight: 600;
 }
 
 .tabs-tab:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: -2px;
-	border-radius: 0.25rem;
+	border-radius: var(--radius-sm);
 }
 
 .tabs-indicator {
@@ -329,7 +340,7 @@ button.primary:disabled {
 	padding: 0 0.35rem;
 	border-radius: 999px;
 	background: var(--color-accent);
-	color: #fff;
+	color: var(--color-on-accent);
 	font-size: 0.75rem;
 	font-weight: 600;
 	line-height: 1;
