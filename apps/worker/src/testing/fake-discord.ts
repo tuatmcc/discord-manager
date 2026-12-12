@@ -17,13 +17,13 @@ export type FakeDiscordReply = {
 	body?: unknown;
 };
 
-const BOT_MEMBER = { user: { id: 'sim-bot', username: 'simulated bot' }, roles: [] };
+const BOT_USER = { id: 'sim-bot', username: 'simulated bot' };
 
 export function fakeDiscordReply(method: string, path: string, fixture: FakeDiscordRouteFixture = {}): FakeDiscordReply {
 	const pathname = new URL(path, 'http://fake-discord').pathname;
 
 	if (method === 'GET') {
-		if (/^\/users\/@me\/guilds\/[^/]+\/member$/.test(pathname)) return { status: 200, body: BOT_MEMBER };
+		if (pathname === '/users/@me') return { status: 200, body: BOT_USER };
 		if (/^\/users\/@me\/guilds$/.test(pathname)) return { status: 200, body: [] };
 		// GET では `@me` を受け付けない（Discord も 404 を返す）。ここを許すと取り違えを見逃す。
 		const member = /^\/guilds\/[^/]+\/members\/(?!@me$)([^/]+)$/.exec(pathname);
