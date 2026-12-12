@@ -1,0 +1,33 @@
+.data-table {
+	overflow-x: auto;
+}
+
+.data-table td {
+	vertical-align: top;
+}
+
+.data-table select,
+.data-table button {
+	font: inherit;
+	padding: 0.2rem 0.7rem;
+	cursor: pointer;
+}
+
+.data-table select {
+	min-width: 12rem;
+}
+
+.data-table button:disabled,
+.data-table select:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.data-table-actions {
+	white-space: nowrap;
+}
+
+.data-table-empty {
+	color: var(--color-fg-muted);
+	text-align: center;
+}
