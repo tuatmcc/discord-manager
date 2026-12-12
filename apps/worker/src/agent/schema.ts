@@ -182,4 +182,8 @@ export const MIGRATIONS: Migration[] = [
 		version: 9,
 		statements: ['ALTER TABLE promotion_campaigns ADD COLUMN unreachable_reported_at INTEGER'],
 	},
+	{
+		version: 10,
+		statements: ['ALTER TABLE promotion_campaigns ADD COLUMN origin TEXT'],
+	},
 ];

@@ -52,10 +52,12 @@ export function YearSection() {
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
-				showNotice(errorMessage(body, '進級確認を始められなかった', response.status), true);
+				showNotice(errorMessage(body, '一括進級を始められなかった', response.status), true);
 				return;
 			}
-			showNotice(body.pendingId === null ? plainMessage(body.message) : '承認待ちに積んだ。承認待ちの欄で承認すると DM を送る。');
+			showNotice(
+				body.pendingId === null ? plainMessage(body.message) : '承認待ちに積んだ。承認待ちの欄で承認すると学年を進めて DM を送る。',
+			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 		},
 		onError: (error) => showNotice(errorText(error), true),
@@ -69,7 +71,7 @@ export function YearSection() {
 	const rollover = () => {
 		if (
 			!confirm(
-				`${rolloverFiscalYear}年度の進級確認を承認待ちに積む。承認すると対象者へ DM を送り、この年度の履歴に進級後の学年を書く。人数分の時間がかかる。いいか？`,
+				`${rolloverFiscalYear}年度の一括進級を承認待ちに積む。承認すると対象者の学年を1つ進め、変更者全員に DM で報告する。留年・院進・転科・退学などは、DM のリンクからそれぞれ更新する。人数分の時間がかかる。いいか？`,
 			)
 		)
 			return;
@@ -88,8 +90,8 @@ export function YearSection() {
 		<section>
 			<h2>年度</h2>
 			<p className="note">
-				スナップショットは、今の登録情報を選んだ「履歴の年度」に書く（既存の記録は上書き、備考は残る）。進級確認は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行い、対象者への
-				DM は承認待ちで承認したときに送る。
+				スナップショットは、今の登録情報を選んだ「履歴の年度」に書く（既存の記録は上書き、備考は残る）。一括進級は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行う。承認すると対象者の学年を先に進め、変更者へ更新リンク付きの
+				DM を送る。留年・院進・転科・退学などは、本人がリンクから更新する。
 			</p>
 			<div className="filters">
 				<label>

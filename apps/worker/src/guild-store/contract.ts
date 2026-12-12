@@ -2,7 +2,6 @@ import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import type {
 	PendingField,
 	PromotionCampaign,
-	PromotionChoice,
 	PromotionTarget,
 	AuditEntry,
 	GuildSettings,
@@ -55,27 +54,10 @@ export type GuildStoreApi = {
 	startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
+		origin: string | null,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }>;
 	listPromotionTargets(fiscalYear: number): Promise<PromotionTarget[]>;
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
-	markPromotionOther(fiscalYear: number, discordId: string, note: string): Promise<boolean>;
-	answerPromotion(
-		fiscalYear: number,
-		discordId: string,
-		choice: PromotionChoice,
-	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
-		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
-	>;
-	correctPromotion(
-		fiscalYear: number,
-		discordId: string,
-		grade: number,
-	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
-		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
-	>;
-	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<Member | null>;
 
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;

@@ -11,7 +11,7 @@ const DASHBOARD_ONLY_ACTIONS = new Map([
 	['member.leave', '退部はダッシュボードの部員詳細から行う。'],
 	['member.sync_roles', 'ロールの再同期はダッシュボードのロール同期から「全員を再同期」で積める。'],
 	['year.snapshot', '年度のスナップショットはダッシュボードの「年度」から記録する。'],
-	['year.rollover', '4月の進級確認はダッシュボードの「年度」から始める。'],
+	['year.rollover', '4月の一括進級はダッシュボードの「年度」から始める。'],
 ]);
 
 type InteractionDispatchArgs = ActionExecutionContext & { resolved: ResolvedInteraction };

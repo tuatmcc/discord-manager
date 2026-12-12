@@ -380,11 +380,11 @@ describe('app', () => {
 			managedGuildIds: [GUILD_ID],
 			exp: Date.now() + 60_000,
 		});
-		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null };
+		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null, origin: 'http://localhost' };
 		const pending = {
 			id: 'pa_background',
 			actionId: 'year.rollover.start',
-			input: { fiscal_year: 2026, deadline_at: 2_000 },
+			input: { fiscal_year: 2026 },
 			fields: [],
 			summary: '2026年度の進級確認',
 			requestedBy: 'admin',
@@ -407,6 +407,7 @@ describe('app', () => {
 					resolvePending: async () => true,
 					recordAudit,
 					startPromotionCampaign,
+					enqueueRoleResync: async () => ({ enqueued: 0 }),
 				}),
 			},
 		} as unknown as Env;
@@ -437,7 +438,7 @@ describe('app', () => {
 			managedGuildIds: [GUILD_ID],
 			exp: Date.now() + 60_000,
 		});
-		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null };
+		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null, origin: 'http://localhost' };
 		const pending = {
 			id: 'pa_sync',
 			actionId: 'year.rollover.start',
@@ -463,6 +464,7 @@ describe('app', () => {
 					resolvePending: async () => true,
 					recordAudit: async () => {},
 					startPromotionCampaign,
+					enqueueRoleResync: async () => ({ enqueued: 0 }),
 				}),
 			},
 		} as unknown as Env;
@@ -476,8 +478,8 @@ describe('app', () => {
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { ok: boolean; message: string };
 		expect(body.ok).toBe(true);
-		expect(body.message).toContain('進級確認を始めた');
-		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number));
+		expect(body.message).toContain('一括進級を適用した');
+		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number), 'http://localhost');
 	});
 
 	it('/auth/login は設定が無ければ 503 で理由を返す', async () => {

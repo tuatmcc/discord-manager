@@ -23,7 +23,7 @@ export type PromotionDmBatch = {
 };
 
 /**
- * 未送信の進級確認 DM を少しずつ送る。送信済みの印を都度付けるので、
+ * 未送信の一括進級の報告 DM を少しずつ送る。送信済みの印を都度付けるので、
  * alarm が途中で切れても次の tick で続きから再開できる。
  */
 export async function deliverPromotionDms(params: {

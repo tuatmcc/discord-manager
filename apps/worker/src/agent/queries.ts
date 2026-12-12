@@ -11,7 +11,7 @@ import type {
 	YearRecord,
 } from '../domain/types';
 import { DEFAULT_FISCAL_START_MONTH } from '../domain/grade';
-import { isPromotionTarget } from '../domain/promotion';
+import { isPromotionTarget, nextPromotionGrade, promotionNote } from '../domain/promotion';
 import type { SqlDatabase } from './sql';
 
 type MemberRow = {
@@ -342,6 +342,7 @@ type PromotionCampaignRow = {
 	started_at: number;
 	deadline_at: number;
 	closed_at: number | null;
+	origin: string | null;
 };
 
 type PromotionTargetRow = {
@@ -350,7 +351,6 @@ type PromotionTargetRow = {
 	grade_from: number | null;
 	dm_state: string;
 	dm_error: string | null;
-	reminders: number;
 	answered_at: number | null;
 	choice: string | null;
 	note: string | null;
@@ -358,7 +358,13 @@ type PromotionTargetRow = {
 };
 
 function toPromotionCampaign(row: PromotionCampaignRow): PromotionCampaign {
-	return { fiscalYear: row.fiscal_year, startedAt: row.started_at, deadlineAt: row.deadline_at, closedAt: row.closed_at };
+	return {
+		fiscalYear: row.fiscal_year,
+		startedAt: row.started_at,
+		deadlineAt: row.deadline_at,
+		closedAt: row.closed_at,
+		origin: row.origin,
+	};
 }
 
 function toPromotionTarget(row: PromotionTargetRow): PromotionTarget {
@@ -368,7 +374,6 @@ function toPromotionTarget(row: PromotionTargetRow): PromotionTarget {
 		gradeFrom: row.grade_from,
 		dmState: row.dm_state as PromotionTarget['dmState'],
 		dmError: row.dm_error,
-		reminders: row.reminders,
 		answeredAt: row.answered_at,
 		choice: row.choice as PromotionTarget['choice'],
 		note: row.note,
@@ -388,10 +393,13 @@ export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | n
 	return row ? toPromotionCampaign(row) : null;
 }
 
-/** open なキャンペーンは常に1つだけ（別年度のものが実行中なら作らない）。 */
+/**
+ * open なキャンペーンは常に1つだけ（別年度のものが実行中なら作らない）。
+ * 作成と同時に対象者の学年を機械的に進め、履歴を残す。
+ */
 export function startPromotionCampaign(
 	db: SqlDatabase,
-	input: { fiscalYear: number; startedAt: number; deadlineAt: number },
+	input: { fiscalYear: number; startedAt: number; deadlineAt: number; origin: string | null },
 ): { created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] } {
 	const open = getOpenPromotionCampaign(db);
 	if (open) return { created: false, campaign: open, targets: listPromotionTargets(db, open.fiscalYear) };
@@ -399,41 +407,76 @@ export function startPromotionCampaign(
 	const existing = getPromotionCampaign(db, input.fiscalYear);
 	if (existing) return { created: false, campaign: existing, targets: listPromotionTargets(db, input.fiscalYear) };
 
-	createPromotionCampaign(db, { fiscalYear: input.fiscalYear, startedAt: input.startedAt, deadlineAt: input.deadlineAt, closedAt: null });
-	const targets = listMembers(db, { status: 'active' }).flatMap((member) =>
-		isPromotionTarget(member.grade) ? [{ discordId: member.discordId, gradeFrom: member.grade }] : [],
-	);
-	addPromotionTargets(db, input.fiscalYear, targets);
+	return db.transactionSync(() => {
+		createPromotionCampaign(db, {
+			fiscalYear: input.fiscalYear,
+			startedAt: input.startedAt,
+			deadlineAt: input.deadlineAt,
+			closedAt: null,
+			origin: input.origin,
+		});
 
-	const campaign = getPromotionCampaign(db, input.fiscalYear);
-	if (!campaign) throw new Error('promotion campaign create failed');
-	return { created: true, campaign, targets: listPromotionTargets(db, input.fiscalYear) };
+		const advanced = listMembers(db, { status: 'active' }).flatMap((member) => {
+			if (!isPromotionTarget(member.grade)) return [];
+			const gradeTo = nextPromotionGrade(member.grade);
+			if (gradeTo === null) return [];
+			setMemberGrade(db, member.discordId, gradeTo);
+			upsertYearRecord(db, {
+				discordId: member.discordId,
+				fiscalYear: input.fiscalYear,
+				grade: gradeTo,
+				status: member.status,
+				note: promotionNote(member.grade, gradeTo),
+				recordedAt: input.startedAt,
+			});
+			return [{ discordId: member.discordId, gradeFrom: member.grade, gradeTo, choice: 'auto' as const, answeredAt: input.startedAt }];
+		});
+		addPromotionTargets(db, input.fiscalYear, advanced);
+
+		const campaign = getPromotionCampaign(db, input.fiscalYear);
+		if (!campaign) throw new Error('promotion campaign create failed');
+		return { created: true, campaign, targets: listPromotionTargets(db, input.fiscalYear) };
+	});
 }
 
 export function createPromotionCampaign(db: SqlDatabase, campaign: PromotionCampaign): void {
 	db.exec(
-		`INSERT INTO promotion_campaigns (fiscal_year, started_at, deadline_at, closed_at) VALUES (?, ?, ?, ?)
-		 ON CONFLICT(fiscal_year) DO UPDATE SET started_at = excluded.started_at, deadline_at = excluded.deadline_at, closed_at = NULL`,
+		`INSERT INTO promotion_campaigns (fiscal_year, started_at, deadline_at, closed_at, origin) VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT(fiscal_year) DO UPDATE SET
+			started_at = excluded.started_at,
+			deadline_at = excluded.deadline_at,
+			closed_at = NULL,
+			origin = excluded.origin`,
 		campaign.fiscalYear,
 		campaign.startedAt,
 		campaign.deadlineAt,
 		campaign.closedAt,
+		campaign.origin,
 	);
 }
 
 export function addPromotionTargets(
 	db: SqlDatabase,
 	fiscalYear: number,
-	targets: readonly { discordId: string; gradeFrom: number | null }[],
+	targets: readonly {
+		discordId: string;
+		gradeFrom: number | null;
+		gradeTo?: number | null;
+		choice?: PromotionTarget['choice'];
+		answeredAt?: number | null;
+	}[],
 ): void {
 	for (const target of targets) {
 		db.exec(
-			`INSERT INTO promotion_targets (fiscal_year, discord_id, grade_from, dm_state, reminders)
-			 VALUES (?, ?, ?, 'pending', 0)
+			`INSERT INTO promotion_targets (fiscal_year, discord_id, grade_from, grade_to, dm_state, answered_at, choice)
+			 VALUES (?, ?, ?, ?, 'pending', ?, ?)
 			 ON CONFLICT(fiscal_year, discord_id) DO NOTHING`,
 			fiscalYear,
 			target.discordId,
 			target.gradeFrom,
+			target.gradeTo ?? null,
+			target.answeredAt ?? null,
+			target.choice ?? null,
 		);
 	}
 }
@@ -471,31 +514,6 @@ export function markPromotionDm(
 	);
 }
 
-/** すでに回答済みなら false。 */
-export function markPromotionAnswered(
-	db: SqlDatabase,
-	fiscalYear: number,
-	discordId: string,
-	choice: PromotionTarget['choice'],
-	gradeTo: number | null,
-	note: string | null,
-	now: number = Date.now(),
-): boolean {
-	const target = getPromotionTarget(db, fiscalYear, discordId);
-	if (!target || target.answeredAt !== null) return false;
-	db.exec(
-		`UPDATE promotion_targets SET answered_at = ?, choice = ?, grade_to = ?, note = ?
-		 WHERE fiscal_year = ? AND discord_id = ? AND answered_at IS NULL`,
-		now,
-		choice,
-		gradeTo,
-		note,
-		fiscalYear,
-		discordId,
-	);
-	return true;
-}
-
 export function promotionUnreachableReportedAt(db: SqlDatabase, fiscalYear: number): number | null {
 	const row = db
 		.exec<{ unreachable_reported_at: number | null }>(
@@ -508,10 +526,6 @@ export function promotionUnreachableReportedAt(db: SqlDatabase, fiscalYear: numb
 
 export function markPromotionUnreachableReported(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): void {
 	db.exec('UPDATE promotion_campaigns SET unreachable_reported_at = ? WHERE fiscal_year = ?', now, fiscalYear);
-}
-
-export function bumpPromotionReminder(db: SqlDatabase, fiscalYear: number, discordId: string): void {
-	db.exec('UPDATE promotion_targets SET reminders = reminders + 1 WHERE fiscal_year = ? AND discord_id = ?', fiscalYear, discordId);
 }
 
 export function closePromotionCampaign(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): number {

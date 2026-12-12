@@ -2,6 +2,7 @@ import { ButtonStyle, ComponentType, MessageFlags, SeparatorSpacingSize, TextInp
 import type {
 	APIActionRowComponent,
 	APIButtonComponentWithCustomId,
+	APIButtonComponentWithURL,
 	APIComponentInContainer,
 	APIComponentInLabel,
 	APIComponentInMessageActionRow,
@@ -63,6 +64,10 @@ export function textButton(
 	disabled = false,
 ): APIButtonComponentWithCustomId {
 	return { type: ComponentType.Button, style, label, custom_id: customId, disabled };
+}
+
+export function linkButton(url: string, label: string): APIButtonComponentWithURL {
+	return { type: ComponentType.Button, style: ButtonStyle.Link, url, label };
 }
 
 export type V2Message = {

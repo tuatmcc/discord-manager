@@ -1,17 +1,12 @@
 import { z } from 'zod';
-import { ButtonStyle, ComponentType } from 'discord-api-types/v10';
-import type { APIButtonComponentWithURL } from 'discord-api-types/v10';
+import { ButtonStyle } from 'discord-api-types/v10';
 import { defineAction } from './registry';
-import { actionRow, container, separator, text, textButton } from '../discord/components';
+import { actionRow, container, linkButton, separator, text, textButton } from '../discord/components';
 import { encodeComponentId } from '../discord/component-id';
 import type { Reply } from './types';
 
 /** Web フォームのパス。dashboard の `/apply` が受ける。 */
 export const APPLY_PATH = '/apply';
-
-function linkButton(url: string, label: string): APIButtonComponentWithURL {
-	return { type: ComponentType.Button, style: ButtonStyle.Link, url, label };
-}
 
 function reply(body: string, components: ReturnType<typeof container>[] = []): Reply {
 	return { kind: 'reply', components: components.length > 0 ? components : [container([text(body)]), separator()] };

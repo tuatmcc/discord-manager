@@ -12,23 +12,29 @@ import { yearRollover, yearRolloverStart } from './year';
 
 const ACTOR = '111111111111111111';
 const TARGET = '222222222222222222';
+const ORIGIN = 'https://example.com';
 
 afterEach(() => {
 	vi.useRealTimers();
 });
 
-const CAMPAIGN: PromotionCampaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: Date.now() + 1000, closedAt: null };
+const CAMPAIGN: PromotionCampaign = {
+	fiscalYear: 2026,
+	startedAt: 1,
+	deadlineAt: Date.now() + 1000,
+	closedAt: null,
+	origin: ORIGIN,
+};
 const TARGET_ROW: PromotionTarget = {
 	fiscalYear: 2026,
 	discordId: TARGET,
 	gradeFrom: 2,
 	dmState: 'pending',
 	dmError: null,
-	reminders: 0,
-	answeredAt: null,
-	choice: null,
+	answeredAt: 1,
+	choice: 'auto',
 	note: null,
-	gradeTo: null,
+	gradeTo: 3,
 };
 
 function member(discordId: string, grade: number | null): Member {
@@ -59,17 +65,19 @@ function context(
 		created?: boolean;
 		campaign?: PromotionCampaign;
 		targets?: PromotionTarget[];
+		origin?: string | undefined;
 	} = {},
 ) {
 	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, applyApprovalChannelId: null }));
 	const getOpenPromotionCampaign = vi.fn(async () => options.open ?? null);
 	const getPromotionCampaign = vi.fn(async () => options.existing ?? null);
 	const listMembers = vi.fn(async () => options.members ?? []);
-	const startPromotionCampaign = vi.fn(async (fiscalYear: number, deadlineAt: number) => ({
+	const startPromotionCampaign = vi.fn(async (fiscalYear: number, deadlineAt: number, origin: string | null) => ({
 		created: options.created ?? true,
-		campaign: options.campaign ?? { ...CAMPAIGN, fiscalYear, deadlineAt },
+		campaign: options.campaign ?? { ...CAMPAIGN, fiscalYear, deadlineAt, origin },
 		targets: options.targets ?? [TARGET_ROW],
 	}));
+	const enqueueRoleResync = vi.fn(async () => ({ enqueued: 1 }));
 	const recordAudit = vi.fn(async () => {});
 	const guildStore = {
 		getSettings,
@@ -77,31 +85,39 @@ function context(
 		getPromotionCampaign,
 		listMembers,
 		startPromotionCampaign,
+		enqueueRoleResync,
 		recordAudit,
 	} as unknown as GuildStoreApi;
 	const ctx: ActionContext = {
 		env: {} as Env,
 		guildId: 'g',
+		origin: 'origin' in options ? options.origin : ORIGIN,
 		actor: { id: ACTOR, name: 'admin', isAdmin: true },
 		guildStore,
 		rest: {} as DiscordRest,
 		approval: null,
 	};
-	return { ctx, startPromotionCampaign, recordAudit };
+	return { ctx, startPromotionCampaign, enqueueRoleResync, recordAudit };
 }
 
 describe('year.rollover（プレビュー）', () => {
-	it('対象者と期限を見せて承認待ちに積む', async () => {
+	it('対象者と進める学年を見せて承認待ちに積む', async () => {
 		const { ctx } = context({ members: [member(TARGET, 2), member(ACTOR, 10), member('333', null)] });
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
 		expect(result.kind).toBe('pending');
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.actionId).toBe('year.rollover.start');
-		expect(result.input).toEqual({ fiscal_year: 2026, deadline_at: expect.any(Number) });
+		expect(result.input).toEqual({ fiscal_year: 2026 });
 		expect(result.fields?.find((field) => field.label === '対象者')?.value).toContain('1 名');
-		expect(result.fields?.find((field) => field.label === '回答期限')?.value).toContain(
-			formatJst((result.input as { deadline_at: number }).deadline_at),
-		);
+		expect(result.fields?.find((field) => field.label === '進める学年')?.value).toContain('学部2年 → 学部3年: 1 名');
+		expect(result.fields?.find((field) => field.label === '更新の受付')?.value).toContain('2週間');
+	});
+
+	it('修士2年は OB/OG に進める', async () => {
+		const { ctx } = context({ members: [member(TARGET, 6)] });
+		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
+		if (result.kind !== 'pending') throw new Error('pending を期待した');
+		expect(result.fields?.find((field) => field.label === '進める学年')?.value).toContain('修士2年 → OB・OG: 1 名');
 	});
 
 	it('4月前は進級後の学年が属する年度を既定にする', async () => {
@@ -138,19 +154,24 @@ describe('year.rollover（プレビュー）', () => {
 });
 
 describe('year.rollover.start', () => {
-	it('キャンペーンを作り、DM の送信は Durable Object に任せる', async () => {
-		const { ctx, startPromotionCampaign } = context();
+	it('学年を進め、DM の送信は Durable Object に任せる', async () => {
+		const { ctx, startPromotionCampaign, enqueueRoleResync } = context();
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
-		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number));
-		expect(replyText(result)).toContain('DM: 1 名に順次送る');
+		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number), ORIGIN);
+		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
+		const body = replyText(result);
+		expect(body).toContain('一括進級を適用した');
+		expect(body).toContain('1 名を1つ進めた');
+		expect(body).toContain('DM: 1 名に順次送る');
 	});
 
-	it('承認待ちに積んだ期限で開始する（承認が遅れても期限は伸びない）', async () => {
-		const { ctx, startPromotionCampaign } = context();
-		const deadlineAt = Date.now() + 1234;
-		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026, deadline_at: deadlineAt });
-		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, deadlineAt);
-		expect(replyText(result)).toContain(formatJst(deadlineAt));
+	it('origin が無ければ何も進めない', async () => {
+		const { ctx, startPromotionCampaign } = context({ origin: undefined });
+		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
+		expect(startPromotionCampaign).not.toHaveBeenCalled();
+		expect(result.kind).toBe('error');
+		if (result.kind !== 'error') return;
+		expect(replyText(result)).toContain('origin が分からない');
 	});
 
 	it('実行済みなら conflict で何もしない', async () => {
@@ -163,20 +184,20 @@ describe('year.rollover.start', () => {
 		expect(replyText(result)).toContain('実行済み');
 	});
 
-	it('別年度の進級確認が実行中なら conflict で開始せず、その年度を返す', async () => {
+	it('別年度の一括進級が実行中なら conflict で開始せず、その年度を返す', async () => {
 		const { ctx } = context({ created: false, campaign: CAMPAIGN });
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2027 });
 		expect(result.kind).toBe('error');
 		if (result.kind !== 'error') return;
 		expect(result.code).toBe('conflict');
 		const body = replyText(result);
-		expect(body).toContain('2026年度の進級確認が実行中');
+		expect(body).toContain('2026年度の一括進級が実行中');
 		expect(body).toContain(formatJst(CAMPAIGN.deadlineAt));
 	});
 });
 
 describe('year.rollover（実際の登録情報）', () => {
-	it('2件の承認待ちを積んで両方承認しても、open なキャンペーンは1つだけ', async () => {
+	it('学年を進め、履歴と対象者を残し、open なキャンペーンは1つだけ', async () => {
 		const db = testDatabase();
 		migrate(db);
 		queries.upsertMember(db, { discordId: TARGET, displayName: 'OKAZU', status: 'active', grade: 2 });
@@ -186,13 +207,15 @@ describe('year.rollover（実際の登録情報）', () => {
 			getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
 			getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
 			listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
-			startPromotionCampaign: async (fiscalYear: number, deadlineAt: number) =>
-				queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt }),
+			startPromotionCampaign: async (fiscalYear: number, deadlineAt: number, origin: string | null) =>
+				queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
+			enqueueRoleResync: async () => ({ enqueued: 1 }),
 			recordAudit: async () => {},
 		} as unknown as GuildStoreApi;
 		const ctx: ActionContext = {
 			env: {} as Env,
 			guildId: 'g',
+			origin: ORIGIN,
 			actor: { id: ACTOR, name: 'admin', isAdmin: true },
 			guildStore,
 			rest: {} as DiscordRest,
@@ -203,11 +226,18 @@ describe('year.rollover（実際の登録情報）', () => {
 		const second = await yearRollover.run(ctx, { fiscal_year: 2027 });
 		if (first.kind !== 'pending' || second.kind !== 'pending') throw new Error('pending を期待した');
 
-		await yearRolloverStart.run(ctx, first.input as { fiscal_year: number; deadline_at: number });
-		const result = await yearRolloverStart.run(ctx, second.input as { fiscal_year: number; deadline_at: number });
+		await yearRolloverStart.run(ctx, first.input as { fiscal_year: number });
+		const result = await yearRolloverStart.run(ctx, second.input as { fiscal_year: number });
 
-		expect(replyText(result)).toContain('2026年度の進級確認が実行中');
+		expect(replyText(result)).toContain('2026年度の一括進級が実行中');
 		expect(queries.getPromotionCampaign(db, 2027)).toBeNull();
+		expect(queries.getMember(db, TARGET)?.grade).toBe(3);
+		expect(queries.listYearRecords(db, 2026).find((record) => record.discordId === TARGET)?.grade).toBe(3);
+		expect(queries.listPromotionTargets(db, 2026).find((target) => target.discordId === TARGET)).toMatchObject({
+			gradeFrom: 2,
+			gradeTo: 3,
+			choice: 'auto',
+		});
 		db.close();
 	});
 });

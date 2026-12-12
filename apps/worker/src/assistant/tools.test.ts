@@ -31,17 +31,7 @@ const EXPOSED = [
 	'year.rollover',
 ];
 
-const HIDDEN = [
-	'member.apply',
-	'member.register.execute',
-	'member.reset.execute',
-	'year.rollover.start',
-	'member.promotion.apply',
-	'member.promotion.unreachable',
-	'promotion.answer',
-	'promotion.correct',
-	'promotion.correct.submit',
-];
+const HIDDEN = ['member.apply', 'member.register.execute', 'member.reset.execute', 'year.rollover.start', 'member.promotion.unreachable'];
 
 function outputText(result: Awaited<ReturnType<ToolRegistration['execute']>>): string {
 	if (!('output' in result) || result.output === undefined) return '';

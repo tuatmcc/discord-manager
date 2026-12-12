@@ -119,6 +119,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 			{
 				env: c.env,
 				guildId,
+				origin: new URL(c.req.url).origin,
 				actor,
 				guildStore: c.get('guildStore'),
 				rest: c.get('rest'),
