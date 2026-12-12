@@ -9,6 +9,7 @@ import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, profileLabel, statusText } from '../../format';
 import { plainMessage } from '../../plain-message';
+import { Select } from '../../ui/select';
 import { BASE_GRADE_CHOICES } from './grade-choices';
 
 type DetailMutation = { kind: 'grade'; grade: number | null } | { kind: 'sync' } | { kind: 'reset' };
@@ -34,11 +35,12 @@ export function MemberDetailPanel({
 	const detail = detailResult.data;
 	const detailError = detailResult.error;
 	const [grade, setGrade] = useState('');
-	const selectRef = useRef<HTMLSelectElement>(null);
+	const selectRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		if (detail === undefined) return;
 		if (selectRef.current === document.activeElement) return;
+		if (selectRef.current?.getAttribute('aria-expanded') === 'true') return;
 		setGrade(detail.member.grade === null ? '' : String(detail.member.grade));
 	}, [detail]);
 
@@ -146,20 +148,18 @@ export function MemberDetailPanel({
 						変更すると登録情報に反映され、学年ロールをキューに追加します。ロールのずれは下の「ロールを同期」で修正できます。
 					</p>
 					<div className="detail-actions">
-						<select
+						<Select
 							id="detail-grade"
-							ref={selectRef}
-							aria-label="学年"
+							ariaLabel="学年"
+							triggerRef={selectRef}
 							value={grade}
 							disabled={busy}
-							onChange={(event) => setGrade(event.target.value)}
-						>
-							{BASE_GRADE_CHOICES.map((choice) => (
-								<option key={choice === null ? 'none' : choice} value={choice === null ? '' : String(choice)}>
-									{gradeText(choice)}
-								</option>
-							))}
-						</select>
+							onValueChange={setGrade}
+							options={BASE_GRADE_CHOICES.map((choice) => ({
+								value: choice === null ? '' : String(choice),
+								label: gradeText(choice),
+							}))}
+						/>
 						<button
 							id="detail-save"
 							type="button"

@@ -9,6 +9,7 @@ import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, statusText } from '../../format';
+import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 
@@ -77,23 +78,34 @@ export function MembersSection() {
 				<div className="filters">
 					<label>
 						状態
-						<select id="member-status" value={status} onChange={(event) => setStatus(event.target.value)}>
-							<option value="">すべて</option>
-							<option value="pending">{statusText('pending')}</option>
-							<option value="active">{statusText('active')}</option>
-							<option value="left">{statusText('left')}</option>
-						</select>
+						<Select
+							id="member-status"
+							ariaLabel="状態"
+							value={status}
+							onValueChange={setStatus}
+							options={[
+								{ value: '', label: 'すべて' },
+								{ value: 'pending', label: statusText('pending') },
+								{ value: 'active', label: statusText('active') },
+								{ value: 'left', label: statusText('left') },
+							]}
+						/>
 					</label>
 					<label>
 						学年
-						<select id="member-grade" value={grade} onChange={(event) => setGrade(event.target.value)}>
-							<option value="">すべて</option>
-							{gradeChoices(members ?? []).map((choice) => (
-								<option key={choice === null ? 'none' : choice} value={choice === null ? 'null' : String(choice)}>
-									{gradeText(choice)}
-								</option>
-							))}
-						</select>
+						<Select
+							id="member-grade"
+							ariaLabel="学年"
+							value={grade}
+							onValueChange={setGrade}
+							options={[
+								{ value: '', label: 'すべて' },
+								...gradeChoices(members ?? []).map((choice) => ({
+									value: choice === null ? 'null' : String(choice),
+									label: gradeText(choice),
+								})),
+							]}
+						/>
 					</label>
 					<span id="member-count" className="note">
 						{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
