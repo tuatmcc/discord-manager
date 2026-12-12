@@ -205,6 +205,67 @@ describe('GuildAgent', () => {
 		expect(jobs).toEqual([{ role_id: 'r1', op: 'remove' }]);
 	});
 
+	it('再同期の処理中に学年ロールの対応が変わっても、新しい対応で積み直す', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+		});
+
+		const roles = new Set<string>(['r1']);
+		let blockMemberFetch = false;
+		let memberFetchStarted = false;
+		const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			const method = init?.method ?? 'GET';
+			if (url.endsWith('/roles') && method === 'GET') {
+				return Response.json([{ id: 'r1' }, { id: 'r2' }]);
+			}
+			if (url.includes('/members/u1') && !url.includes('/roles/')) {
+				if (blockMemberFetch) {
+					memberFetchStarted = true;
+					await sleep(300);
+				}
+				return Response.json({ user: { username: 'u1' }, roles: [...roles] });
+			}
+			const match = /\/members\/u1\/roles\/(r\d)$/.exec(url);
+			if (match) {
+				if (method === 'PUT') roles.add(match[1]!);
+				if (method === 'DELETE') roles.delete(match[1]!);
+				return new Response(null, { status: 204 });
+			}
+			throw new Error(`unexpected ${method} ${url}`);
+		});
+
+		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r1'));
+		for (let i = 0; i < 20; i += 1) {
+			if (!(await runDurableObjectAlarm(stub))) break;
+		}
+		expect([...roles]).toEqual(['r1']);
+
+		// ダッシュボードの保存は DELETE → PUT の順に届く。DELETE の再同期が会員を取得して
+		// いる間に PUT が割り込み、その積み込みが queued 判定で弾かれる状況を作る。
+		await runInDurableObject(stub, (instance) => instance.clearGradeRole(2));
+		blockMemberFetch = true;
+		const alarmRun = runDurableObjectAlarm(stub);
+		while (!memberFetchStarted) await sleep(5);
+		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r2'));
+		await alarmRun;
+
+		for (let i = 0; i < 20; i += 1) {
+			if (!(await runDurableObjectAlarm(stub))) break;
+		}
+
+		expect([...roles]).toEqual(['r2']);
+	});
+
 	it('対応を削除すると、そのロールを外すジョブを積む', async () => {
 		const stub = guildStub();
 		const now = Date.now();

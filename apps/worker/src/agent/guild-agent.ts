@@ -186,6 +186,11 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.readSettings(this.db).gradeRoleIds[grade] ?? null;
 	}
 
+	/** 再同期の処理中に学年ロールの対応が変わったか比べるためのスナップショット。 */
+	private gradeRoleSnapshot(): string {
+		return JSON.stringify(queries.readSettings(this.db).gradeRoleIds);
+	}
+
 	setApprovalChannel(channelId: string | null): GuildSettings {
 		const db = this.db;
 		queries.clearSetting(db, queries.SETTINGS_KEYS.legacyApplyApprovalChannel);
@@ -389,6 +394,7 @@ export class GuildAgent extends DurableObject<Env> {
 		const job = claimDueResync(this.db, now);
 		if (!job) return null;
 
+		const gradeRolesBefore = this.gradeRoleSnapshot();
 		try {
 			await this.syncMemberRoles(job.discordId);
 			markResyncDone(this.db, job.discordId, now);
@@ -396,6 +402,9 @@ export class GuildAgent extends DurableObject<Env> {
 			console.error('role resync failed', { discordId: job.discordId, error: String(error) });
 			markResyncRetry(this.db, job.discordId, error instanceof Error ? error.message : String(error), now);
 		}
+		// 処理中にジョブは queued のままなので、その間に保存された対応は enqueueResyncJob に
+		// 弾かれる。対応が変わっていたら、古い対応で計算した結果を捨てて積み直す。
+		if (gradeRolesBefore !== this.gradeRoleSnapshot()) enqueueResyncJob(this.db, job.discordId);
 
 		const delay = nextResyncDueDelay(this.db, now);
 		if (delay === null) return null;
