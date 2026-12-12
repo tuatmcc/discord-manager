@@ -2,6 +2,7 @@ import { Routes } from 'discord-api-types/v10';
 import type {
 	APIGuildMember,
 	APIRole,
+	APIUser,
 	RESTAPIPartialCurrentUserGuild,
 	RESTGetAPIGuildChannelsResult,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
@@ -113,11 +114,12 @@ export class DiscordRest {
 	/**
 	 * bot 自身のギルドメンバー。付いているロールから、付与できる上限を調べるのに使う。
 	 *
-	 * `GET /guilds/{id}/members/@me` は存在せず 404 になる（`@me` は snowflake ではない）。
-	 * bot が使えるのは `GET /users/@me/guilds/{id}/member`。
+	 * bot トークンでは `GET /users/@me/guilds/{id}/member` は 403（code 20001）になる。
+	 * `/users/@me` で bot のユーザー ID を引いてから、メンバーを取る。
 	 */
-	getCurrentUserGuildMember(guildId: string): Promise<APIGuildMember> {
-		return this.request('GET', Routes.userGuildMember(guildId));
+	async getCurrentUserGuildMember(guildId: string): Promise<APIGuildMember> {
+		const me = await this.request<APIUser>('GET', Routes.user());
+		return this.request('GET', Routes.guildMember(guildId, me.id));
 	}
 
 	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */

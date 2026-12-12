@@ -46,15 +46,17 @@ describe('DiscordRest', () => {
 		expect(requested).toBe('http://127.0.0.1:8788/guilds/1/members/2');
 	});
 
-	it('bot 自身のメンバーは /users/@me/guilds/{id}/member で取る', async () => {
-		let requested = '';
+	it('bot 自身のメンバーは /users/@me で ID を引いてから /guilds/{id}/members/{id} で取る', async () => {
+		const requested: string[] = [];
 		const fetcher = (async (input: RequestInfo | URL) => {
-			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-			return new Response('{"roles":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			requested.push(url);
+			const body = url.endsWith('/users/@me') ? { id: 'bot-id' } : { roles: [] };
+			return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 		}) as typeof fetch;
 		const rest = new DiscordRest({ token: 't', apiBase: 'http://127.0.0.1:8788', fetcher });
 		await rest.getCurrentUserGuildMember('1');
-		expect(requested).toBe('http://127.0.0.1:8788/users/@me/guilds/1/member');
+		expect(requested).toEqual(['http://127.0.0.1:8788/users/@me', 'http://127.0.0.1:8788/guilds/1/members/bot-id']);
 	});
 
 	it('エラー応答は DiscordApiError にする', async () => {

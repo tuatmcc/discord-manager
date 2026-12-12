@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { fakeDiscordReply } from './fake-discord';
 
 describe('fakeDiscordReply', () => {
-	it('bot 自身のメンバーは /users/@me/guilds/{id}/member だけを受け付ける', () => {
-		expect(fakeDiscordReply('GET', '/users/@me/guilds/1/member')).toMatchObject({
-			status: 200,
-			body: { user: { id: 'sim-bot' }, roles: [] },
-		});
-		// Discord に存在しないルート。ここが 200 になると同じ取り違えを見逃す。
+	it('bot 自身のメンバーは /users/@me の ID で /guilds/{id}/members/{id} から取る', () => {
+		expect(fakeDiscordReply('GET', '/users/@me')).toMatchObject({ status: 200, body: { id: 'sim-bot' } });
+		expect(fakeDiscordReply('GET', '/guilds/1/members/sim-bot')).toMatchObject({ status: 200, body: { user: { id: 'sim-bot' } } });
+	});
+
+	it('bot が使えないルートは 404 にする', () => {
+		// Discord は bot トークンに 403 (code 20001) を返す。ここが 200 になると同じ取り違えを見逃す。
+		expect(fakeDiscordReply('GET', '/users/@me/guilds/1/member').status).toBe(404);
 		expect(fakeDiscordReply('GET', '/guilds/1/members/@me').status).toBe(404);
 	});
 
