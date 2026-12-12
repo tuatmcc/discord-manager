@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { AssignableRole, GuildChannel, GuildSettings } from '../../api';
 import { guildApi } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
@@ -9,16 +9,81 @@ import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { DescriptionList } from '../../components/description-list';
 import { gradeText } from '../../format';
-import { gradeRoleOptions, gradeRoleRowGrades, gradeRoleStatus, roleLabel } from '../../grade-roles';
+import { gradeRoleOptions, gradeRoleRowGrades, roleLabel } from '../../grade-roles';
 import { DataTable } from '../../ui/data-table';
 import { Section } from '../../ui/section';
 import { Select } from '../../ui/select';
+import { UnsavedChangesBar } from '../../ui/unsaved-changes-bar';
+
+type SettingsChanges = {
+	approvalChannelId: string | null;
+	gradeRoles: { grade: number; roleId: string }[];
+};
 
 export function SettingsSection() {
 	const { guildId } = useGuild();
 	const settings = useQuery(settingsQuery(guildId)).data;
 	const roles = useQuery(rolesQuery(guildId)).data;
 	const channels = useQuery(channelsQuery(guildId)).data;
+	const queryClient = useQueryClient();
+	const { showNotice } = useNotice();
+	const requireLogin = useRequireLogin();
+	const [approvalDraft, setApprovalDraft] = useState<string | null>(null);
+	const [gradeDrafts, setGradeDrafts] = useState<Record<number, string>>({});
+	const savedApprovalChannelId = settings?.approvalChannelId ?? '';
+
+	const changeGradeRole = (grade: number, roleId: string) => {
+		setGradeDrafts((current) => {
+			const next = { ...current };
+			if (roleId === (settings?.gradeRoleIds[grade] ?? '')) delete next[grade];
+			else next[grade] = roleId;
+			return next;
+		});
+	};
+
+	const discardDrafts = () => {
+		setApprovalDraft(null);
+		setGradeDrafts({});
+	};
+
+	const pendingCount = (approvalDraft === null ? 0 : 1) + Object.keys(gradeDrafts).length;
+
+	const save = useMutation({
+		mutationFn: async (changes: SettingsChanges) => {
+			const client = guildApi(guildId);
+			const applySettings = (next: unknown) => queryClient.setQueryData(guildQueryKeys.settings(guildId), next as GuildSettings);
+			if (changes.approvalChannelId !== null) {
+				const path = client.settings['approval-channel'];
+				const response =
+					changes.approvalChannelId === '' ? await path.$delete() : await path.$put({ json: { channelId: changes.approvalChannelId } });
+				if (isAuthStatus(response.status)) return requireLogin();
+				const body = await readBody(response);
+				if (!response.ok || body.settings === undefined) {
+					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					return;
+				}
+				applySettings(body.settings);
+			}
+			for (const { grade, roleId } of changes.gradeRoles) {
+				const path = client.settings['grade-roles'][':grade'];
+				const response =
+					roleId === ''
+						? await path.$delete({ param: { grade: String(grade) } })
+						: await path.$put({ param: { grade: String(grade) }, json: { roleId } });
+				if (isAuthStatus(response.status)) return requireLogin();
+				const body = await readBody(response);
+				if (!response.ok || body.settings === undefined) {
+					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					return;
+				}
+				applySettings(body.settings);
+			}
+			discardDrafts();
+			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			showNotice(savedNotice(changes, roles ?? null, channels ?? []));
+		},
+		onError: (error) => showNotice(errorText(error), true),
+	});
 
 	return (
 		<Section title="設定">
@@ -30,80 +95,87 @@ export function SettingsSection() {
 			<p className="note">
 				承認待ちの申請が作成されたとき、ここで選んだチャンネルに承認・却下ボタン付きのメッセージを送信します。入部申請だけでなく、一括進級や登録リセットの承認依頼も送信します。（未設定）の場合は送信しません。
 			</p>
-			{settings === undefined ? null : <ApprovalChannelTable settings={settings} channels={channels} />}
+			{settings === undefined ? null : (
+				<ApprovalChannelTable
+					channelId={approvalDraft ?? savedApprovalChannelId}
+					channels={channels}
+					disabled={save.isPending}
+					onChange={(channelId) => setApprovalDraft(channelId === savedApprovalChannelId ? null : channelId)}
+				/>
+			)}
 			<h3>学年とロールの対応</h3>
 			<p className="note">
 				登録情報の学年に応じて付与する Discord ロールです。候補はサーバーのロール一覧から @everyone
 				と連携アプリのロールを除いたものです。bot
 				のロールより下に置いてください。変更は「全員を再同期」を押したときから反映されます。同じロールは1つの学年にだけ割り当てられます。既存の重複は「重複」と表示されるので、片方を（未設定）にして保存してください。
 			</p>
-			{settings === undefined || roles === undefined ? null : <GradeRoleTable settings={settings} roles={roles} />}
+			{settings === undefined || roles === undefined ? null : (
+				<GradeRoleTable settings={settings} roles={roles} drafts={gradeDrafts} disabled={save.isPending} onChange={changeGradeRole} />
+			)}
+			<UnsavedChangesBar
+				count={pendingCount}
+				saving={save.isPending}
+				onSave={() =>
+					save.mutate({
+						approvalChannelId: approvalDraft,
+						gradeRoles: Object.entries(gradeDrafts).map(([grade, roleId]) => ({ grade: Number(grade), roleId })),
+					})
+				}
+				onCancel={discardDrafts}
+			/>
 		</Section>
 	);
 }
 
-function ApprovalChannelTable({ settings, channels }: { settings: GuildSettings; channels: GuildChannel[] | undefined }) {
-	const { guildId } = useGuild();
-	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
-	const requireLogin = useRequireLogin();
-	const saved = settings.approvalChannelId ?? '';
-	const [draft, setDraft] = useState<string | null>(null);
-	useEffect(() => setDraft(null), [saved]);
-	const value = draft ?? saved;
+function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] | null, channels: readonly GuildChannel[]): string {
+	if (changes.approvalChannelId !== null && changes.gradeRoles.length === 0) {
+		if (changes.approvalChannelId === '') return '承認依頼を送信しないようにしました。';
+		const name = channels.find((channel) => channel.id === changes.approvalChannelId)?.name ?? changes.approvalChannelId;
+		return `承認依頼を #${name} に送信するようにしました。`;
+	}
+	if (changes.approvalChannelId === null && changes.gradeRoles.length === 1) {
+		const change = changes.gradeRoles[0];
+		if (change !== undefined) {
+			return change.roleId === ''
+				? `${gradeText(change.grade)}のロールの対応を削除しました。`
+				: `${gradeText(change.grade)}に「${roleLabel(roles, change.roleId)}」を割り当てました。`;
+		}
+	}
+	return '設定を保存しました。';
+}
+
+function ApprovalChannelTable({
+	channelId,
+	channels,
+	disabled,
+	onChange,
+}: {
+	channelId: string;
+	channels: GuildChannel[] | undefined;
+	disabled: boolean;
+	onChange: (channelId: string) => void;
+}) {
 	const options = channels ?? [];
-	const savedChannel = options.find((channel) => channel.id === saved);
-	const current = saved === '' ? '通知しない' : savedChannel ? `#${savedChannel.name}` : `不明なチャンネル（${saved}）`;
-
-	const mutation = useMutation({
-		mutationFn: async (channelId: string) => {
-			const path = guildApi(guildId).settings['approval-channel'];
-			const response = channelId === '' ? await path.$delete() : await path.$put({ json: { channelId } });
-			if (isAuthStatus(response.status)) return requireLogin();
-			const body = await readBody(response);
-			if (!response.ok || body.settings === undefined) {
-				setDraft(null);
-				showNotice(errorMessage(body, '保存できませんでした', response.status), true);
-				return;
-			}
-			setDraft(null);
-			queryClient.setQueryData(guildQueryKeys.settings(guildId), body.settings as GuildSettings);
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
-			const name = options.find((channel) => channel.id === channelId)?.name ?? channelId;
-			showNotice(channelId === '' ? '承認依頼を送信しないようにしました。' : `承認依頼を #${name} に送信するようにしました。`);
-		},
-		onError: (error) => showNotice(errorText(error), true),
-	});
-
+	const known = options.some((channel) => channel.id === channelId);
 	return (
 		<DataTable
-			rows={[{ value, current, options }]}
+			rows={[channelId]}
 			rowKey={() => 'approval-channel'}
 			columns={[
 				{
 					header: 'チャンネル',
-					cell: (row) => (
+					cell: (value) => (
 						<Select
 							ariaLabel="承認待ちを送るチャンネル"
-							value={row.value}
-							disabled={mutation.isPending}
-							onValueChange={setDraft}
+							value={value}
+							disabled={disabled}
+							onValueChange={onChange}
 							options={[
 								{ value: '', label: '（未設定）' },
-								...row.options.map((channel) => ({ value: channel.id, label: `#${channel.name}` })),
-								...(saved !== '' && savedChannel === undefined ? [{ value: saved, label: `不明なチャンネル（${saved}）` }] : []),
+								...options.map((channel) => ({ value: channel.id, label: `#${channel.name}` })),
+								...(value !== '' && !known ? [{ value, label: `不明なチャンネル（${value}）` }] : []),
 							]}
 						/>
-					),
-				},
-				{ header: '現在', cell: (row) => row.current },
-				{
-					header: '操作',
-					className: 'data-table-actions',
-					cell: (row) => (
-						<button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(row.value)}>
-							保存
-						</button>
 					),
 				},
 			]}
@@ -111,46 +183,19 @@ function ApprovalChannelTable({ settings, channels }: { settings: GuildSettings;
 	);
 }
 
-function GradeRoleTable({ settings, roles }: { settings: GuildSettings; roles: AssignableRole[] }) {
-	const { guildId } = useGuild();
-	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
-	const requireLogin = useRequireLogin();
-	const [drafts, setDrafts] = useState<Record<number, string>>({});
-	const clearDraft = (grade: number) =>
-		setDrafts((current) => {
-			const next = { ...current };
-			delete next[grade];
-			return next;
-		});
-	const savedRoleId = (grade: number) => settings.gradeRoleIds[grade] ?? '';
-
-	const mutation = useMutation({
-		mutationFn: async ({ grade, roleId }: { grade: number; roleId: string }) => {
-			const path = guildApi(guildId).settings['grade-roles'][':grade'];
-			const response =
-				roleId === ''
-					? await path.$delete({ param: { grade: String(grade) } })
-					: await path.$put({ param: { grade: String(grade) }, json: { roleId } });
-			if (isAuthStatus(response.status)) return requireLogin();
-			const body = await readBody(response);
-			if (!response.ok || body.settings === undefined) {
-				clearDraft(grade);
-				showNotice(errorMessage(body, '保存できませんでした', response.status), true);
-				return;
-			}
-			clearDraft(grade);
-			queryClient.setQueryData(guildQueryKeys.settings(guildId), body.settings as GuildSettings);
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
-			showNotice(
-				roleId === ''
-					? `${gradeText(grade)}のロールの対応を削除しました。`
-					: `${gradeText(grade)}に「${roleLabel(roles, roleId)}」を割り当てました。`,
-			);
-		},
-		onError: (error) => showNotice(errorText(error), true),
-	});
-
+function GradeRoleTable({
+	settings,
+	roles,
+	drafts,
+	disabled,
+	onChange,
+}: {
+	settings: GuildSettings;
+	roles: AssignableRole[];
+	drafts: Record<number, string>;
+	disabled: boolean;
+	onChange: (grade: number, roleId: string) => void;
+}) {
 	return (
 		<DataTable
 			rows={gradeRoleRowGrades(settings.gradeRoleIds)}
@@ -160,38 +205,17 @@ function GradeRoleTable({ settings, roles }: { settings: GuildSettings; roles: A
 				{
 					header: 'ロール',
 					cell: (grade) => {
-						const value = drafts[grade] ?? savedRoleId(grade);
-						const options = gradeRoleOptions({ grade, currentRoleId: value, gradeRoleIds: settings.gradeRoleIds, roles });
+						const value = drafts[grade] ?? settings.gradeRoleIds[grade] ?? '';
 						return (
 							<Select
 								ariaLabel={`${gradeText(grade)}のロール`}
 								value={value}
-								disabled={mutation.isPending}
-								onValueChange={(roleId) => setDrafts((current) => ({ ...current, [grade]: roleId }))}
-								options={options}
+								disabled={disabled}
+								onValueChange={(roleId) => onChange(grade, roleId)}
+								options={gradeRoleOptions({ grade, currentRoleId: value, gradeRoleIds: settings.gradeRoleIds, roles })}
 							/>
 						);
 					},
-				},
-				{
-					header: '現在',
-					cell: (grade) => {
-						const status = gradeRoleStatus({ grade, roleId: savedRoleId(grade), gradeRoleIds: settings.gradeRoleIds, roles });
-						return <span className={status.duplicate ? 'error' : undefined}>{status.text}</span>;
-					},
-				},
-				{
-					header: '操作',
-					className: 'data-table-actions',
-					cell: (grade) => (
-						<button
-							type="button"
-							disabled={mutation.isPending}
-							onClick={() => mutation.mutate({ grade, roleId: drafts[grade] ?? savedRoleId(grade) })}
-						>
-							保存
-						</button>
-					),
 				},
 			]}
 		/>
