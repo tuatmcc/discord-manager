@@ -162,9 +162,13 @@ export type RoleQueueTickResult = {
 
 /** Discord がロール変更を拒否したときに、管理者が直すべき設定。 */
 const PERMISSION_HINT = 'Bot のロールを対象のロールより上に置き、「ロールの管理」権限を付けてから再同期してください。';
+const NOT_FOUND_HINT =
+	'部員がサーバーにいないか、ロールが削除されています。「学年とロールの対応」を確認し、「全員を再同期」で直してください。';
 
 function failureDetail(status: number | undefined, message: string): string {
-	return status === 403 ? `${message}（${PERMISSION_HINT}）` : message;
+	if (status === 403) return `${message}（${PERMISSION_HINT}）`;
+	if (status === 404) return `${message}（${NOT_FOUND_HINT}）`;
+	return message;
 }
 
 /**

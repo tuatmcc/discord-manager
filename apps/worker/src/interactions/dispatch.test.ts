@@ -85,11 +85,11 @@ function fakeGuildStore(): GuildStoreApi {
 		async markPromotionDm() {},
 		async setGradeRole(grade, roleId) {
 			settings.gradeRoleIds[grade] = roleId;
-			return { settings, conflictGrade: null };
+			return { settings, conflictGrade: null, enqueued: 0 };
 		},
 		async clearGradeRole(grade) {
 			delete settings.gradeRoleIds[grade];
-			return settings;
+			return { settings, enqueued: 0 };
 		},
 		async setApprovalChannel(channelId) {
 			settings.approvalChannelId = channelId;
@@ -99,7 +99,7 @@ function fakeGuildStore(): GuildStoreApi {
 			return { queued: 0 };
 		},
 		async enqueueRoleResync() {
-			return { enqueued: 0 };
+			return { enqueued: 0, clearedRoles: 0 };
 		},
 		async roleQueueStatus() {
 			return { queued: 0, done: 0, failed: 0, resyncing: 0, resyncFailed: 0 };

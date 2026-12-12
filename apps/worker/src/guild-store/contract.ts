@@ -14,7 +14,10 @@ import type {
 	YearRecord,
 } from '../domain/types';
 
-export type GradeRoleSetResult = { settings: GuildSettings; conflictGrade: number | null };
+export type GradeRoleUpdate = { settings: GuildSettings; conflictGrade: number | null };
+/** `enqueued` は、対応を変えたことで再同期の対象になった部員数。 */
+export type GradeRoleSetResult = GradeRoleUpdate & { enqueued: number };
+export type GradeRoleClearResult = { settings: GuildSettings; enqueued: number };
 
 export type ResetCounts = {
 	profileFields: number;
@@ -46,11 +49,12 @@ export type GuildStoreApi = {
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
-	clearGradeRole(grade: number): Promise<GuildSettings>;
+	clearGradeRole(grade: number): Promise<GradeRoleClearResult>;
 	setApprovalChannel(channelId: string | null): Promise<GuildSettings>;
 
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
-	enqueueRoleResync(): Promise<{ enqueued: number }>;
+	/** 削除済みロールの対応を解除してから、全員を再同期キューに積む。 */
+	enqueueRoleResync(): Promise<{ enqueued: number; clearedRoles: number }>;
 	/** `resyncing` / `resyncFailed` は再同期キューの人数。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number; resyncing: number; resyncFailed: number }>;
 	/** 新しい順。 */

@@ -38,6 +38,30 @@ describe('diffGradeRoles', () => {
 		const drift = diffGradeRoles({ grade: 5, settings, actualRoleIds: [] });
 		expect(drift.blocker).toBe('no-mapping');
 	});
+
+	it('対応先のロールが Discord に無ければ、付与できないので missing に積まない', () => {
+		const drift = diffGradeRoles({
+			grade: 3,
+			settings,
+			actualRoleIds: [],
+			existingRoleIds: new Set(['r1', 'r2', 'r4']),
+		});
+
+		expect(drift).toMatchObject({ expectedRoleId: 'r3', blocker: 'missing-role', evaluable: false, inSync: false });
+		expect(drift.missing).toEqual([]);
+	});
+
+	it('対応先のロールが実在するなら、これまでどおり missing に積む', () => {
+		const drift = diffGradeRoles({
+			grade: 3,
+			settings,
+			actualRoleIds: [],
+			existingRoleIds: new Set(['r1', 'r2', 'r3', 'r4']),
+		});
+
+		expect(drift).toMatchObject({ blocker: null, evaluable: true, inSync: false });
+		expect(drift.missing).toEqual(['r3']);
+	});
 });
 
 describe('describeRoleDrift', () => {
@@ -94,5 +118,17 @@ describe('describeRoleDrift', () => {
 	it('学年不明でも学年ロールが付いていれば指摘する', () => {
 		const lines = describeRoleDrift({ userId, drift: diffGradeRoles({ grade: null, settings, actualRoleIds: ['r2'] }) });
 		expect(lines.join('\n')).toContain('学年は不明ですが、学年ロールが付いています: <@&r2>');
+	});
+
+	it('対応先のロールが削除済みなら、設定し直すか解除するよう案内する', () => {
+		const lines = describeRoleDrift({
+			userId,
+			drift: diffGradeRoles({ grade: 3, settings, actualRoleIds: [], existingRoleIds: new Set(['r1', 'r2', 'r4']) }),
+		});
+		const body = lines.join('\n');
+		expect(body).toContain('Discord に存在しません');
+		expect(body).toContain('全員を再同期');
+		expect(body).not.toContain('不足しているロール');
+		expect(body).not.toContain('ずれはありません');
 	});
 });

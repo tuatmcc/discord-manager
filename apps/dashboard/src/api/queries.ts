@@ -2,9 +2,9 @@ import { queryOptions } from '@tanstack/react-query';
 import { guildApi, guildsApi } from './client';
 import { readJson } from './error';
 import type {
-	AssignableRole,
 	AuthMe,
 	GuildChannel,
+	GuildRoles,
 	GuildSettings,
 	GuildSummary,
 	MemberDetail,
@@ -47,10 +47,8 @@ export const guildQueryKeys = {
 export function rolesQuery(guildId: string) {
 	return queryOptions({
 		queryKey: rolesQueryKey(guildId),
-		queryFn: async (): Promise<AssignableRole[]> => {
-			const body = await readJson<{ roles: AssignableRole[] }>(await guildApi(guildId).roles.$get(), 'ロール一覧を取得できませんでした');
-			return body.roles;
-		},
+		queryFn: async (): Promise<GuildRoles> =>
+			readJson<GuildRoles>(await guildApi(guildId).roles.$get(), 'ロール一覧を取得できませんでした'),
 		staleTime: Number.POSITIVE_INFINITY,
 	});
 }

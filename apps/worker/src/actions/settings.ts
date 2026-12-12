@@ -50,11 +50,18 @@ export const gradeRoleSet = defineAction({
 			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているため、学年ロールにはできません。`);
 		}
 
-		const { conflictGrade } = await ctx.guildStore.setGradeRole(input.grade, input.roleId);
+		const { conflictGrade, enqueued } = await ctx.guildStore.setGradeRole(input.grade, input.roleId);
 		if (conflictGrade !== null) {
 			return errorReply('conflict', `${gradeName(conflictGrade)} はすでにこのロールを使っています。先にそちらを外してください。`);
 		}
-		return reply(`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定しました。`);
+		return reply(
+			[
+				`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定しました。`,
+				enqueued > 0
+					? `在籍中の${gradeLabel(input.grade)}の部員 ${enqueued} 人を再同期キューに追加しました。`
+					: `在籍中の${gradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
+			].join('\n'),
+		);
 	},
 });
 
@@ -67,8 +74,15 @@ export const gradeRoleClear = defineAction({
 		grade: z.coerce.number().int().min(1).max(99),
 	}),
 	async run(ctx, input) {
-		await ctx.guildStore.clearGradeRole(input.grade);
-		return reply(`**${gradeName(input.grade)}** の対応を削除しました。`);
+		const { enqueued } = await ctx.guildStore.clearGradeRole(input.grade);
+		return reply(
+			[
+				`**${gradeName(input.grade)}** の対応を削除しました。`,
+				enqueued > 0
+					? `在籍中の${gradeName(input.grade)}の部員 ${enqueued} 人を再同期キューに追加しました。`
+					: `在籍中の${gradeName(input.grade)}の部員がいないため、反映するロールはありません。`,
+			].join('\n'),
+		);
 	},
 });
 

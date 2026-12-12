@@ -131,6 +131,171 @@ describe('GuildAgent', () => {
 		expect(job?.last_error).toContain('500');
 	});
 
+	it('学年ロールの対応を保存すると、その学年の在籍者だけを再同期キューに積む', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			for (const [id, grade, status] of [
+				['u1', 2, 'active'],
+				['u2', 3, 'active'],
+				['u3', 2, 'left'],
+			] as const) {
+				state.storage.sql.exec(
+					`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+					 VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+					id,
+					id,
+					status,
+					grade,
+					now,
+					now,
+					now,
+				);
+			}
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r1'));
+
+		expect(result).toMatchObject({ conflictGrade: null, enqueued: 1 });
+		const queued = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ discord_id: string }>('SELECT discord_id FROM role_resync_jobs ORDER BY discord_id').toArray(),
+		);
+		expect(queued.map((row) => row.discord_id)).toEqual(['u1']);
+		expect(await runInDurableObject(stub, (_instance, state) => state.storage.getAlarm())).not.toBeNull();
+	});
+
+	it('重複した対応は保存せず、再同期も積まない', async () => {
+		const stub = guildStub();
+		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r1'));
+
+		const result = await runInDurableObject(stub, (instance) => instance.setGradeRole(3, 'r1'));
+
+		expect(result).toMatchObject({ conflictGrade: 2, enqueued: 0 });
+		expect(await runInDurableObject(stub, (instance) => instance.getSettings())).toMatchObject({ gradeRoleIds: { 2: 'r1' } });
+	});
+
+	it('対応するロールを変えると、前のロールを外すジョブも積む', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (!url.endsWith('/roles')) throw new Error(`unexpected request: ${url}`);
+			return new Response(JSON.stringify([{ id: 'r1' }, { id: 'r2' }]), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		});
+
+		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r1'));
+		const result = await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r2'));
+
+		expect(result).toMatchObject({ enqueued: 1 });
+		const jobs = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ role_id: string; op: string }>('SELECT role_id, op FROM role_jobs ORDER BY role_id').toArray(),
+		);
+		expect(jobs).toEqual([{ role_id: 'r1', op: 'remove' }]);
+	});
+
+	it('対応を削除すると、そのロールを外すジョブを積む', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r1', ?)", now);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (!url.endsWith('/roles')) throw new Error(`unexpected request: ${url}`);
+			return new Response(JSON.stringify([{ id: 'r1' }]), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.clearGradeRole(2));
+
+		expect(result).toMatchObject({ enqueued: 1, settings: { gradeRoleIds: {} } });
+		const jobs = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ role_id: string; op: string }>('SELECT role_id, op FROM role_jobs').toArray(),
+		);
+		expect(jobs).toEqual([{ role_id: 'r1', op: 'remove' }]);
+	});
+
+	it('全員を再同期すると、削除済みロールの対応を解除してから積む', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r-gone', ?)", now);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (!url.endsWith('/roles')) throw new Error(`unexpected request: ${url}`);
+			return new Response(JSON.stringify([{ id: 'r-keep', name: '在籍' }]), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.enqueueRoleResync());
+
+		expect(result.clearedRoles).toBe(1);
+		expect(await runInDurableObject(stub, (instance) => instance.getSettings())).toMatchObject({ gradeRoleIds: {} });
+	});
+
+	it('対応先のロールが Discord に無ければ、付与ジョブを積まない', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r-gone', ?)", now);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith('/roles')) {
+				return new Response(JSON.stringify([{ id: 'r-keep', name: '在籍' }]), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			if (url.includes('/members/u1')) {
+				return new Response(JSON.stringify({ roles: [], user: { username: 'u1' } }), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			throw new Error(`unexpected request: ${url}`);
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.syncMemberRoles('u1'));
+
+		expect(result).toEqual({ queued: 0 });
+		const jobs = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ id: string }>('SELECT id FROM role_jobs').toArray(),
+		);
+		expect(jobs).toEqual([]);
+	});
+
 	it('入部申請は同時に来ても1件しか作らない', async () => {
 		const stub = guildStub();
 		const input = {

@@ -166,7 +166,14 @@ export const memberRoles = defineAction({
 
 		const settings = await ctx.guildStore.getSettings();
 		const discordMember = (await ctx.rest.getMember(ctx.guildId, userId)) as APIGuildMember;
-		const drift = diffGradeRoles({ grade: detail.member.grade, settings, actualRoleIds: discordMember.roles });
+		let existingRoleIds: ReadonlySet<string> | undefined;
+		try {
+			existingRoleIds = new Set((await ctx.rest.getGuildRoles(ctx.guildId)).map((role) => role.id));
+		} catch (error) {
+			// ロール一覧が引けなくても、ずれの内訳だけは出せる。
+			logError('role check: failed to fetch guild roles', error, { guildId: ctx.guildId });
+		}
+		const drift = diffGradeRoles({ grade: detail.member.grade, settings, actualRoleIds: discordMember.roles, existingRoleIds });
 
 		const facts = { grade: detail.member.grade };
 		return memberReply(describeRoleDrift({ userId, drift, facts }).join('\n'));
