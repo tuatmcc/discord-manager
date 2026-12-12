@@ -84,18 +84,6 @@ function fakeGuildStore(): GuildStoreApi {
 			return [];
 		},
 		async markPromotionDm() {},
-		async markPromotionOther() {
-			return false;
-		},
-		async correctPromotion() {
-			return { ok: true as const, gradeFrom: 2, gradeTo: 2, note: '本人の申告' };
-		},
-		async answerPromotion() {
-			return { ok: false, reason: 'not-target' as const };
-		},
-		async applyPromotionGrade() {
-			return null;
-		},
 		async setGradeRole(grade, roleId) {
 			settings.gradeRoleIds[grade] = roleId;
 			return { settings, conflictGrade: null };

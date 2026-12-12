@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	commandInteraction,
-	componentInteraction,
-	modalSubmitInteraction,
-	modalSummary,
-	simulateInteraction,
-} from '../testing/interaction-harness';
+import { commandInteraction, componentInteraction, simulateInteraction } from '../testing/interaction-harness';
 import { FakeGuildStore } from '../testing/fake-guild-store';
 
 const MEMBER_ID = '111111111111111111';
@@ -84,34 +78,5 @@ describe('interaction の通し確認', () => {
 		expect(result.replies[0]).toContain('学部4年');
 		expect((await store.getMember(MEMBER_ID))?.grade).toBe(4);
 		expect((await store.getPending(pending.id))?.state).toBe('approved');
-	});
-
-	it('モーダルを返す action は defer せず type 9 で応答する', async () => {
-		const result = await simulateInteraction(
-			componentInteraction({ customId: 'act:promotion.correct:2026', user: { id: MEMBER_ID, name: 'okazu' }, guildId: GUILD_ID }),
-			{ store: memberStore(), guildId: GUILD_ID },
-		);
-
-		expect(result.ack.body).toMatchObject({ type: 9 });
-		expect(modalSummary(result.ack.body)?.title).toBe('来年度の学年を教えてくれ');
-		expect(result.replies).toHaveLength(0);
-	});
-
-	it('モーダル送信の値が action の input に合成される', async () => {
-		const store = memberStore();
-		await store.startPromotionCampaign(2026, Date.now() + 60_000);
-
-		const result = await simulateInteraction(
-			modalSubmitInteraction({
-				customId: 'act:promotion.correct.submit:2026',
-				values: { grade: '4', note: '' },
-				user: { id: MEMBER_ID, name: 'okazu' },
-				guildId: GUILD_ID,
-			}),
-			{ store, guildId: GUILD_ID },
-		);
-
-		expect(result.replies[0]).toContain('学部4年');
-		expect((await store.getMember(MEMBER_ID))?.grade).toBe(4);
 	});
 });

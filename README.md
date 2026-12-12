@@ -27,7 +27,7 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 
 `/member apply` は入部申請の Web フォーム（`/apply`）を返し、`/member whoami` は自分の登録内容を返す。
 管理者は `/member list|pending|roles check|reset user` を使う。承認されると登録情報に反映される。
-学年ロールの対応づけと年度の操作は dashboard から行う。入部申請の承認依頼は dashboard で指定したチャンネルにも送れる。
+学年ロールの対応づけと年度の操作は dashboard から行う。ダッシュボードの「年度」から一括進級を承認すると、対象者の学年を先に進め、変更者へ更新リンク付きの DM を送る。入部申請の承認依頼は dashboard で指定したチャンネルにも送れる。
 
 ## 手元で interaction を試す
 
@@ -43,11 +43,9 @@ pnpm --filter @discord-manager/worker simulate member list \
   --admin --user 111111111111111111 \
   --member 111111111111111111,okazu,3,active
 
-# ボタン（モーダルを返す action）
-pnpm --filter @discord-manager/worker simulate --component act:promotion.correct:2026 --user 111111111111111111
 ```
 
-モーダル送信は `--modal <customId> --value key=value` で送れる。承認待ちや進級確認の状態が必要なものは、`src/interactions/scenario.test.ts` の seed 例を参考にしてくれ。
+承認待ちなど状態が必要なものは、`src/interactions/scenario.test.ts` の seed 例を参考にしてくれ。
 
 主な option は `--option key=value`（コマンドの引数）、`--profile key=value`、`--member id,name,grade,status`、`--json`。
 このモードは Node 上で動かすので、Durable Object の SQLite や alarm ではなく、action / dispatch / Discord REST との配線を見るためのもの。

@@ -5,7 +5,13 @@ import * as queries from './queries';
 import { migrate } from './sql';
 import { testDatabase } from './test-db';
 
-const CAMPAIGN: PromotionCampaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: Date.now() + 60_000, closedAt: null };
+const CAMPAIGN: PromotionCampaign = {
+	fiscalYear: 2026,
+	startedAt: 1,
+	deadlineAt: Date.now() + 60_000,
+	closedAt: null,
+	origin: 'https://example.com',
+};
 
 function setup(discordIds: string[]) {
 	const db = testDatabase();

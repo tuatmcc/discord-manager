@@ -3,9 +3,7 @@ import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { parseGuildAgentName } from '../guild-store/client';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
-import { fiscalYearOf, OB_OG_GRADE } from '../domain/grade';
-import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from '../domain/promotion';
-import { promotionDmMessage } from '../discord/promotion';
+import { fiscalYearOf } from '../domain/grade';
 import * as queries from './queries';
 import { deliverPromotionDms, PROMOTION_DM_BATCH_DELAY_MS } from './promotion-dm';
 import { diffGradeRoles } from '../domain/role-sync';
@@ -29,7 +27,6 @@ import { discordRestFor } from '../discord/rest';
 import type {
 	PendingField,
 	PromotionCampaign,
-	PromotionChoice,
 	PromotionTarget,
 	AuditEntry,
 	GuildSettings,
@@ -285,9 +282,10 @@ export class GuildAgent extends DurableObject<Env> {
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
+		origin: string | null,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
 		const db = this.db;
-		const result = queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt });
+		const result = queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin });
 		if (result.created) await this.scheduleAlarm(PROMOTION_DM_BATCH_DELAY_MS);
 		return result;
 	}
@@ -300,21 +298,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.getOpenPromotionCampaign(this.db);
 	}
 
-	applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Member | null {
-		const db = this.db;
-		const member = queries.setMemberGrade(db, discordId, grade);
-		if (!member) return null;
-		queries.upsertYearRecord(db, {
-			discordId,
-			fiscalYear,
-			grade,
-			status: member.status,
-			note,
-			recordedAt: Date.now(),
-		});
-		return queries.getMember(db, discordId);
-	}
-
 	listPromotionTargets(fiscalYear: number): PromotionTarget[] {
 		return queries.listPromotionTargets(this.db, fiscalYear);
 	}
@@ -323,93 +306,8 @@ export class GuildAgent extends DurableObject<Env> {
 		queries.markPromotionDm(this.db, fiscalYear, discordId, state, error);
 	}
 
-	answerPromotion(
-		fiscalYear: number,
-		discordId: string,
-		choice: PromotionChoice,
-	):
-		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
-		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
-		const db = this.db;
-		const campaign = queries.getPromotionCampaign(db, fiscalYear);
-		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
-		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
-
-		const target = queries.getPromotionTarget(db, fiscalYear, discordId);
-		if (!target) return { ok: false, reason: 'not-target' };
-		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
-
-		const member = queries.getMember(db, discordId);
-		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
-		const outcome = promotionOutcome(member.grade, choice);
-		if (!outcome) return { ok: false, reason: 'invalid' };
-
-		if (!queries.markPromotionAnswered(db, fiscalYear, discordId, choice, outcome.grade, null)) {
-			return { ok: false, reason: 'answered' };
-		}
-
-		const gradeFrom = member.grade;
-		queries.setMemberGrade(db, discordId, outcome.grade);
-		queries.upsertYearRecord(db, {
-			discordId,
-			fiscalYear,
-			grade: outcome.grade,
-			status: member.status,
-			note: outcome.note,
-			recordedAt: Date.now(),
-		});
-		return { ok: true, gradeFrom, gradeTo: outcome.grade, note: outcome.note };
-	}
-
-	correctPromotion(
-		fiscalYear: number,
-		discordId: string,
-		grade: number,
-	):
-		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
-		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' } {
-		const db = this.db;
-		const campaign = queries.getPromotionCampaign(db, fiscalYear);
-		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
-		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
-
-		const target = queries.getPromotionTarget(db, fiscalYear, discordId);
-		if (!target) return { ok: false, reason: 'not-target' };
-		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
-
-		const member = queries.getMember(db, discordId);
-		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
-		if (!isPlausibleCorrection(member.grade, grade)) return { ok: false, reason: 'invalid' };
-
-		if (!queries.markPromotionAnswered(db, fiscalYear, discordId, 'correct', grade, null)) {
-			return { ok: false, reason: 'answered' };
-		}
-
-		const gradeFrom = member.grade;
-		const note = grade === OB_OG_GRADE ? '卒業' : '本人の申告';
-		queries.setMemberGrade(db, discordId, grade);
-		queries.upsertYearRecord(db, {
-			discordId,
-			fiscalYear,
-			grade,
-			status: member.status,
-			note,
-			recordedAt: Date.now(),
-		});
-		return { ok: true, gradeFrom, gradeTo: grade, note };
-	}
-
-	markPromotionOther(fiscalYear: number, discordId: string, note: string): boolean {
-		const db = this.db;
-		const campaign = queries.getPromotionCampaign(db, fiscalYear);
-		if (!campaign || campaign.closedAt !== null || Date.now() > campaign.deadlineAt) return false;
-		const target = queries.getPromotionTarget(db, fiscalYear, discordId);
-		if (!target || target.answeredAt !== null) return false;
-		return queries.markPromotionAnswered(db, fiscalYear, discordId, 'other', null, note);
-	}
-
 	/**
-	 * 次の確認までのミリ秒を返す（無ければ null）。
+	 * 次の処理までのミリ秒を返す（無ければ null）。
 	 */
 	async promotionTick(): Promise<number | null> {
 		const db = this.db;
@@ -434,7 +332,7 @@ export class GuildAgent extends DurableObject<Env> {
 					fiscal_year: campaign.fiscalYear,
 					discord_ids: delivery.unreachable.map((target) => target.discordId),
 				},
-				summary: `${campaign.fiscalYear}年度の進級確認: DM を送れなかった人 ${delivery.unreachable.length} 名`,
+				summary: `${campaign.fiscalYear}年度の一括進級: DM を送れなかった人 ${delivery.unreachable.length} 名`,
 				fields: [
 					{ label: '年度', value: `${campaign.fiscalYear}年度` },
 					{ label: 'DM 送信', value: `${sent} / ${targets.length} 名` },
@@ -448,32 +346,7 @@ export class GuildAgent extends DurableObject<Env> {
 			});
 		}
 		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
-
-		for (const target of queries.listPromotionTargets(db, campaign.fiscalYear)) {
-			if (target.answeredAt !== null || target.dmState !== 'sent') continue;
-			if (target.reminders >= PROMOTION_REMINDER_OFFSETS_MS.length) continue;
-			const offset = PROMOTION_REMINDER_OFFSETS_MS[target.reminders];
-			if (offset === undefined) continue;
-			if (now < campaign.deadlineAt - offset) continue;
-			try {
-				const dm = await rest.createDM(target.discordId);
-				await rest.sendMessage(dm.id, promotionDmMessage(campaign, target, { reminder: true }));
-				queries.bumpPromotionReminder(db, campaign.fiscalYear, target.discordId);
-			} catch (error) {
-				console.error('promotion reminder failed', { discordId: target.discordId, error: String(error) });
-				queries.markPromotionDm(db, campaign.fiscalYear, target.discordId, 'failed', String(error));
-			}
-		}
-
-		let next = campaign.deadlineAt - now;
-		for (const target of queries.listPromotionTargets(db, campaign.fiscalYear)) {
-			if (target.answeredAt !== null || target.dmState !== 'sent') continue;
-			if (target.reminders >= PROMOTION_REMINDER_OFFSETS_MS.length) continue;
-			const offset = PROMOTION_REMINDER_OFFSETS_MS[target.reminders];
-			if (offset === undefined) continue;
-			next = Math.min(next, Math.max(0, campaign.deadlineAt - offset - now));
-		}
-		return next;
+		return campaign.deadlineAt - now;
 	}
 
 	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {

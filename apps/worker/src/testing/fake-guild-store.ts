@@ -10,12 +10,11 @@ import type {
 	PendingField,
 	PendingState,
 	PromotionCampaign,
-	PromotionChoice,
 	PromotionTarget,
 	YearRecord,
 } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
-import { isPromotionTarget, promotionOutcome, isPlausibleCorrection } from '../domain/promotion';
+import { isPromotionTarget, nextPromotionGrade, promotionNote } from '../domain/promotion';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 
 const EMPTY_COUNTS: ResetCounts = {
@@ -222,26 +221,43 @@ export class FakeGuildStore implements GuildStoreApi {
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
+		origin: string | null,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
+		const open = [...this.campaigns.values()].find((campaign) => campaign.closedAt === null);
+		if (open) {
+			return { created: false, campaign: open, targets: await this.listPromotionTargets(open.fiscalYear) };
+		}
 		const existing = this.campaigns.get(fiscalYear);
 		if (existing) {
 			return { created: false, campaign: existing, targets: await this.listPromotionTargets(fiscalYear) };
 		}
-		const campaign: PromotionCampaign = { fiscalYear, startedAt: Date.now(), deadlineAt, closedAt: null };
+		const now = Date.now();
+		const campaign: PromotionCampaign = { fiscalYear, startedAt: now, deadlineAt, closedAt: null, origin };
 		this.campaigns.set(fiscalYear, campaign);
 		for (const member of this.members.values()) {
 			if (member.status !== 'active' || !isPromotionTarget(member.grade)) continue;
+			const gradeFrom = member.grade;
+			const gradeTo = nextPromotionGrade(gradeFrom);
+			if (gradeTo === null) continue;
+			member.grade = gradeTo;
+			this.yearRecords.push({
+				discordId: member.discordId,
+				fiscalYear,
+				grade: gradeTo,
+				status: member.status,
+				note: promotionNote(gradeFrom, gradeTo),
+				recordedAt: now,
+			});
 			this.targets.set(`${fiscalYear}:${member.discordId}`, {
 				fiscalYear,
 				discordId: member.discordId,
-				gradeFrom: member.grade,
+				gradeFrom,
 				dmState: 'pending',
 				dmError: null,
-				reminders: 0,
-				answeredAt: null,
-				choice: null,
+				answeredAt: now,
+				choice: 'auto',
 				note: null,
-				gradeTo: null,
+				gradeTo,
 			});
 		}
 		return { created: true, campaign, targets: await this.listPromotionTargets(fiscalYear) };
@@ -254,76 +270,6 @@ export class FakeGuildStore implements GuildStoreApi {
 	async markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error: string | null = null): Promise<void> {
 		const target = this.targets.get(`${fiscalYear}:${discordId}`);
 		if (target) this.targets.set(`${fiscalYear}:${discordId}`, { ...target, dmState: state, dmError: error });
-	}
-
-	async markPromotionOther(fiscalYear: number, discordId: string, note: string): Promise<boolean> {
-		const target = this.targets.get(`${fiscalYear}:${discordId}`);
-		if (!target || target.answeredAt !== null) return false;
-		this.targets.set(`${fiscalYear}:${discordId}`, { ...target, choice: 'other', note, answeredAt: Date.now() });
-		return true;
-	}
-
-	async answerPromotion(
-		fiscalYear: number,
-		discordId: string,
-		choice: PromotionChoice,
-	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number; note: string | null }
-		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
-	> {
-		const campaign = this.campaigns.get(fiscalYear);
-		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
-		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
-		const target = this.targets.get(`${fiscalYear}:${discordId}`);
-		if (!target) return { ok: false, reason: 'not-target' };
-		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
-		const member = this.members.get(discordId);
-		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
-		const outcome = promotionOutcome(member.grade, choice);
-		if (!outcome) return { ok: false, reason: 'invalid' };
-		this.targets.set(`${fiscalYear}:${discordId}`, {
-			...target,
-			choice,
-			answeredAt: Date.now(),
-			gradeTo: outcome.grade,
-			note: outcome.note,
-		});
-		await this.setMemberGrade(discordId, outcome.grade);
-		return { ok: true, gradeFrom: member.grade, gradeTo: outcome.grade, note: outcome.note };
-	}
-
-	async correctPromotion(
-		fiscalYear: number,
-		discordId: string,
-		grade: number,
-	): Promise<
-		| { ok: true; gradeFrom: number; gradeTo: number; note: string }
-		| { ok: false; reason: 'closed' | 'deadline' | 'answered' | 'not-target' | 'unknown-grade' | 'invalid' }
-	> {
-		const campaign = this.campaigns.get(fiscalYear);
-		if (!campaign || campaign.closedAt !== null) return { ok: false, reason: 'closed' };
-		if (Date.now() > campaign.deadlineAt) return { ok: false, reason: 'deadline' };
-		const target = this.targets.get(`${fiscalYear}:${discordId}`);
-		if (!target) return { ok: false, reason: 'not-target' };
-		if (target.answeredAt !== null) return { ok: false, reason: 'answered' };
-		const member = this.members.get(discordId);
-		if (!member || member.grade === null) return { ok: false, reason: 'unknown-grade' };
-		if (!isPlausibleCorrection(member.grade, grade)) return { ok: false, reason: 'invalid' };
-		this.targets.set(`${fiscalYear}:${discordId}`, {
-			...target,
-			choice: 'correct',
-			answeredAt: Date.now(),
-			gradeTo: grade,
-		});
-		await this.setMemberGrade(discordId, grade);
-		return { ok: true, gradeFrom: member.grade, gradeTo: grade, note: '本人の申告' };
-	}
-
-	async applyPromotionGrade(discordId: string, fiscalYear: number, grade: number, note: string | null): Promise<Member | null> {
-		const member = await this.setMemberGrade(discordId, grade);
-		if (!member) return null;
-		this.yearRecords.push({ discordId, fiscalYear, grade, status: member.status, note, recordedAt: Date.now() });
-		return member;
 	}
 
 	async snapshotYear(fiscalYear = new Date().getFullYear()): Promise<{ fiscalYear: number; count: number }> {

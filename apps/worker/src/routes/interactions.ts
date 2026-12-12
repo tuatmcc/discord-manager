@@ -77,15 +77,6 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 	}
 }
 
-function isPromotionInteraction(interaction: SupportedInteraction): boolean {
-	try {
-		const resolved = resolveInteraction(interaction);
-		return resolved.kind === 'action' && resolved.actionId.startsWith('promotion.');
-	} catch {
-		return false;
-	}
-}
-
 function peekModalAction(interaction: SupportedInteraction): string | null {
 	// モーダル送信の応答でもう1枚のモーダルは開けない（Discord の制約）ので、コマンドとボタンだけ。
 	if (interaction.type !== InteractionType.ApplicationCommand && interaction.type !== InteractionType.MessageComponent) return null;
@@ -163,7 +154,7 @@ interactions.post('/', async (c) => {
 		return c.text('invalid interaction payload', 400);
 	}
 
-	if (!interaction.guild_id && !isPromotionInteraction(interaction)) {
+	if (!interaction.guild_id) {
 		return c.json({
 			type: InteractionResponseType.ChannelMessageWithSource,
 			data: v2Message([container([text('この操作は MCC サーバー内で実行してくれ（DM では使えない）。')])]),

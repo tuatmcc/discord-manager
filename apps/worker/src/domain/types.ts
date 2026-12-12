@@ -102,6 +102,8 @@ export type PendingAction = PendingActionView & {
 };
 
 export const PromotionChoice = {
+	/** 一括進級で機械的に反映した。 */
+	Auto: 'auto',
 	Confirm: 'confirm',
 	Stay: 'stay',
 	Graduate: 'graduate',
@@ -117,6 +119,8 @@ export type PromotionCampaign = {
 	startedAt: number;
 	deadlineAt: number;
 	closedAt: number | null;
+	/** DM に載せる登録情報更新フォームの origin。古いキャンペーンでは null。 */
+	origin: string | null;
 };
 
 export type PromotionTarget = {
@@ -125,7 +129,6 @@ export type PromotionTarget = {
 	gradeFrom: number | null;
 	dmState: 'pending' | 'sent' | 'failed';
 	dmError: string | null;
-	reminders: number;
 	answeredAt: number | null;
 	choice: PromotionChoice | null;
 	note: string | null;

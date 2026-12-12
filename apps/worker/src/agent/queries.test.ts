@@ -11,7 +11,6 @@ import {
 	resetMember,
 	resetStats,
 	listPromotionTargets,
-	markPromotionAnswered,
 	markPromotionDm,
 	defaultSettings,
 	getMember,
@@ -394,12 +393,14 @@ describe('resetStats / resetMember', () => {
 	});
 });
 
-describe('進級確認（キャンペーン）', () => {
+describe('一括進級（キャンペーン）', () => {
+	const ORIGIN = 'https://example.com';
+
 	function seed() {
-		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: null });
+		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: null, origin: ORIGIN });
 		addPromotionTargets(db, 2026, [
-			{ discordId: 'u1', gradeFrom: 2 },
-			{ discordId: 'u2', gradeFrom: 4 },
+			{ discordId: 'u1', gradeFrom: 2, gradeTo: 3, choice: 'auto', answeredAt: 1 },
+			{ discordId: 'u2', gradeFrom: 4, gradeTo: 5, choice: 'auto', answeredAt: 1 },
 		]);
 	}
 
@@ -411,40 +412,39 @@ describe('進級確認（キャンペーン）', () => {
 		expect(getPromotionTarget(db, 2026, 'u2')?.dmState).toBe('pending');
 	});
 
-	it('回答は1回だけ受け付ける', () => {
+	it('期限で閉じても進級済みの対象は据え置き扱いにしない', () => {
 		seed();
-		expect(markPromotionAnswered(db, 2026, 'u1', 'confirm', 3, null, 10)).toBe(true);
-		expect(markPromotionAnswered(db, 2026, 'u1', 'confirm', 2, null, 11)).toBe(false);
-		expect(getPromotionTarget(db, 2026, 'u1')?.choice).toBe('confirm');
-		expect(getPromotionTarget(db, 2026, 'u1')?.gradeTo).toBe(3);
-	});
-
-	it('期限で閉じると未回答は据え置き（学年を変えない）', () => {
-		seed();
-		markPromotionAnswered(db, 2026, 'u1', 'confirm', 3, null, 10);
-		expect(closePromotionCampaign(db, 2026, 2_000)).toBe(1);
+		expect(closePromotionCampaign(db, 2026, 2_000)).toBe(0);
 		expect(getOpenPromotionCampaign(db)).toBeNull();
-		const unanswered = getPromotionTarget(db, 2026, 'u2');
-		expect(unanswered?.choice).toBe('unanswered');
-		expect(unanswered?.gradeTo).toBe(4);
+		const target = getPromotionTarget(db, 2026, 'u2');
+		expect(target?.choice).toBe('auto');
+		expect(target?.gradeTo).toBe(5);
 	});
 
-	it('別年度の open なキャンペーンがあれば開始しない', () => {
+	it('対象者の学年を進め、履歴と対象者を残す', () => {
 		upsertMember(db, { discordId: 'u1', displayName: 'OKAZU', status: 'active', grade: 2 });
-		const first = startPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000 });
-		expect(first.created).toBe(true);
-		expect(first.targets.map((target) => target.discordId)).toEqual(['u1']);
+		upsertMember(db, { discordId: 'u2', displayName: 'KOME', status: 'active', grade: 6 });
+		upsertMember(db, { discordId: 'u3', displayName: 'OB', status: 'active', grade: 10 });
 
-		const second = startPromotionCampaign(db, { fiscalYear: 2027, startedAt: 2, deadlineAt: 2_000 });
+		const first = startPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, origin: ORIGIN });
+		expect(first.created).toBe(true);
+		expect(first.targets.map((target) => target.discordId).sort()).toEqual(['u1', 'u2']);
+		expect(getMember(db, 'u1')?.grade).toBe(3);
+		expect(getMember(db, 'u2')?.grade).toBe(10);
+		expect(getMember(db, 'u3')?.grade).toBe(10);
+		expect(listYearRecords(db, 2026).find((record) => record.discordId === 'u2')?.note).toBe('卒業');
+		expect(first.campaign.origin).toBe(ORIGIN);
+
+		const second = startPromotionCampaign(db, { fiscalYear: 2027, startedAt: 2, deadlineAt: 2_000, origin: ORIGIN });
 		expect(second.created).toBe(false);
 		expect(second.campaign).toEqual(first.campaign);
-		expect(second.targets.map((target) => target.discordId)).toEqual(['u1']);
+		expect(second.targets.map((target) => target.discordId).sort()).toEqual(['u1', 'u2']);
 		expect(getPromotionCampaign(db, 2027)).toBeNull();
 	});
 
 	it('同じ年度のキャンペーンは閉じていても作り直さない', () => {
-		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: 2_000 });
-		const result = startPromotionCampaign(db, { fiscalYear: 2026, startedAt: 3, deadlineAt: 4_000 });
+		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: 2_000, origin: ORIGIN });
+		const result = startPromotionCampaign(db, { fiscalYear: 2026, startedAt: 3, deadlineAt: 4_000, origin: ORIGIN });
 		expect(result.created).toBe(false);
 		expect(result.campaign.closedAt).toBe(2_000);
 	});
