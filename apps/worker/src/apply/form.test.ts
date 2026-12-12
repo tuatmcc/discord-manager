@@ -54,6 +54,7 @@ describe('承認待ちの組み立て', () => {
 		const pending = buildApplyPending({
 			user: '111111111111111111',
 			displayName: 'OKAZU',
+			username: 'okazu',
 			grade: 2,
 			profile: profileFromForm(form),
 			updating: false,
@@ -62,6 +63,7 @@ describe('承認待ちの組み立て', () => {
 		expect(pending.input).toMatchObject({
 			user: '111111111111111111',
 			display_name: 'OKAZU',
+			username: 'okazu',
 			grade: 2,
 			full_name: '岡図 太郎',
 			student_id: '1234567',

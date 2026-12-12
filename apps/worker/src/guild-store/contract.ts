@@ -33,6 +33,10 @@ export type MembershipReconcileResult = {
 
 export type GuildStoreApi = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
+	listDashboardMembers(filter?: {
+		status?: string;
+		grade?: number;
+	}): Promise<(Member & { fullName: string | null; department: string | null })[]>;
 	getMember(discordId: string): Promise<Member | null>;
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
 	upsertMember(input: NewMember): Promise<Member>;

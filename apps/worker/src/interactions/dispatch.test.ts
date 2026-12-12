@@ -24,6 +24,9 @@ function fakeGuildStore(): GuildStoreApi {
 		async listMembers() {
 			return [...members.values()];
 		},
+		async listDashboardMembers() {
+			throw new Error('ダッシュボード専用の操作です');
+		},
 		async getMember(id) {
 			return members.get(id) ?? null;
 		},

@@ -47,6 +47,7 @@ describe('member.register.execute', () => {
 		const { ctx, upsertMember, syncMemberRoles } = context();
 		const reply = await memberRegisterExecute.run(ctx, {
 			user: TARGET,
+			username: 'okazu',
 			display_name: 'OKAZU',
 			grade: 3,
 			full_name: '岡図 太郎',
@@ -58,6 +59,7 @@ describe('member.register.execute', () => {
 		expect(upsertMember).toHaveBeenCalledWith(
 			expect.objectContaining({
 				discordId: TARGET,
+				username: 'okazu',
 				displayName: 'OKAZU',
 				grade: 3,
 				status: 'active',

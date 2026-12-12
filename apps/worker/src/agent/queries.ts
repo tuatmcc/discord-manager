@@ -17,6 +17,7 @@ import type { SqlDatabase } from './sql';
 type MemberRow = {
 	discord_id: string;
 	display_name: string;
+	username: string | null;
 	status: string;
 	grade: number | null;
 	joined_at: number | null;
@@ -42,6 +43,7 @@ function toMember(row: MemberRow): Member {
 	return {
 		discordId: row.discord_id,
 		displayName: row.display_name,
+		username: row.username,
 		status: row.status as MemberStatus,
 		grade: row.grade,
 		joinedAt: row.joined_at,
@@ -64,7 +66,9 @@ function toYearRecord(row: YearRow): YearRecord {
 	};
 }
 
-export function listMembers(db: SqlDatabase, filter: { status?: string; grade?: number } = {}): Member[] {
+type MemberFilter = { status?: string; grade?: number };
+
+function memberFilter(filter: MemberFilter) {
 	const clauses: string[] = [];
 	const params: unknown[] = [];
 	if (filter.status) {
@@ -76,10 +80,29 @@ export function listMembers(db: SqlDatabase, filter: { status?: string; grade?: 
 		params.push(filter.grade);
 	}
 	const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+	return { where, params };
+}
+
+export function listMembers(db: SqlDatabase, filter: MemberFilter = {}): Member[] {
+	const { where, params } = memberFilter(filter);
 	return db
 		.exec<MemberRow>(`SELECT * FROM members ${where} ORDER BY grade NULLS LAST, display_name`, ...params)
 		.toArray()
 		.map(toMember);
+}
+
+export function listDashboardMembers(db: SqlDatabase, filter: MemberFilter = {}) {
+	const { where, params } = memberFilter(filter);
+	return db
+		.exec<MemberRow & { full_name: string | null; department: string | null }>(
+			`SELECT m.*, name.value AS full_name, dept.value AS department FROM members m
+			LEFT JOIN member_profile_fields name ON name.discord_id = m.discord_id AND name.field_key = 'full_name'
+			LEFT JOIN member_profile_fields dept ON dept.discord_id = m.discord_id AND dept.field_key = 'department'
+			${where} ORDER BY grade NULLS LAST, display_name`,
+			...params,
+		)
+		.toArray()
+		.map((row) => ({ ...toMember(row), fullName: row.full_name, department: row.department }));
 }
 
 export function getMember(db: SqlDatabase, discordId: string): Member | null {
@@ -98,11 +121,12 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 
 		db.exec(
 			`INSERT INTO members (
-				discord_id, display_name, status, grade,
+				discord_id, display_name, username, status, grade,
 				joined_at, approved_at, left_at, consent_at, source, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(discord_id) DO UPDATE SET
 				display_name = excluded.display_name,
+				username     = CASE WHEN ? THEN excluded.username ELSE members.username END,
 				status       = excluded.status,
 				grade        = CASE WHEN ? THEN excluded.grade ELSE members.grade END,
 				joined_at    = COALESCE(members.joined_at, excluded.joined_at),
@@ -117,6 +141,7 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 				updated_at   = excluded.updated_at`,
 			input.discordId,
 			input.displayName,
+			input.username ?? null,
 			status,
 			input.grade ?? null,
 			input.joinedAt ?? existing?.joinedAt ?? now,
@@ -125,6 +150,7 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 			input.consentAt ?? null,
 			input.source ?? null,
 			now,
+			input.username === undefined ? 0 : 1,
 			input.grade === undefined ? 0 : 1,
 		);
 
@@ -136,6 +162,11 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 		if (!member) throw new Error('member upsert failed');
 		return member;
 	});
+}
+
+/** Discord から取得したユーザー名だけを更新し、登録上の表示名は維持する。 */
+export function setMemberUsername(db: SqlDatabase, discordId: string, username: string, now: number = Date.now()): void {
+	db.exec('UPDATE members SET username = ?, updated_at = ? WHERE discord_id = ? AND username IS NOT ?', username, now, discordId, username);
 }
 
 /** Discord サーバーからいなくなった部員を脱退にする。すでに脱退なら脱退日は変えない。 */

@@ -8,6 +8,11 @@ const GRADE_LABELS: Record<number, string> = {
 	10: 'OB・OG',
 };
 
+export function departmentCode(department: string | null): string {
+	if (!department) return '学科未登録';
+	return department.match(/[（(]([A-Za-z]+)科[）)]$/)?.[1] ?? department;
+}
+
 export function gradeText(grade: number | null): string {
 	if (grade === null) return '学年不明';
 	return GRADE_LABELS[grade] ?? `${grade}年`;

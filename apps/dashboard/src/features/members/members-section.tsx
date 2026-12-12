@@ -7,8 +7,7 @@ import { guildQueryKeys, membersQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
-import { EmptyRow } from '../../components/empty-row';
-import { formatJst, gradeText, statusText } from '../../format';
+import { departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
@@ -114,37 +113,33 @@ export function MembersSection() {
 						{sync.isPending ? '同期中…' : 'Discord と同期'}
 					</button>
 				</div>
-				<p className="note">Discord サーバーにいない部員は脱退、戻ってきた部員は在籍として扱います。</p>
-				<table id="members">
-					<thead>
-						<tr>
-							<th>表示名</th>
-							<th>学年</th>
-							<th>状態</th>
-							<th>承認日 / 参加日</th>
-							<th>操作</th>
-						</tr>
-					</thead>
-					<tbody>
-						{members === undefined ? null : filtered.length === 0 ? (
-							<EmptyRow colSpan={5}>{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}</EmptyRow>
-						) : (
-							filtered.map((member) => (
-								<tr key={member.discordId}>
-									<td>{member.displayName}</td>
-									<td>{gradeText(member.grade)}</td>
-									<td>{statusText(member.status)}</td>
-									<td>{memberTimestamp(member)}</td>
-									<td className="actions">
-										<button type="button" onClick={() => setSelectedId(member.discordId)}>
-											詳細
-										</button>
-									</td>
-								</tr>
-							))
-						)}
-					</tbody>
-				</table>
+				<p className="note">同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍にします。</p>
+				{members !== undefined && filtered.length === 0 && (
+					<p>{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}</p>
+				)}
+				<ul id="members">
+					{filtered.map((member) => (
+						<li key={member.discordId}>
+							<div>
+								<strong>{member.displayName}</strong>
+								<small>{member.username ? `@${member.username}` : 'ユーザー名未取得'}</small>
+							</div>
+							<div className="member-profile">
+								<span>{member.fullName || '本名未登録'}</span>
+								<span>{gradeText(member.grade)}</span>
+								<span className="department" title={member.department ?? undefined}>
+									{departmentCode(member.department)}
+								</span>
+							</div>
+							<small className="member-status">
+								{statusText(member.status)} · {memberTimestamp(member)}
+							</small>
+							<button type="button" aria-label={`${member.displayName} の詳細`} onClick={() => setSelectedId(member.discordId)}>
+								詳細
+							</button>
+						</li>
+					))}
+				</ul>
 			</section>
 			<section id="member-detail" hidden={selectedId === null}>
 				{selectedId === null ? null : (

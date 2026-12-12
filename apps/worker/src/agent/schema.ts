@@ -186,4 +186,8 @@ export const MIGRATIONS: Migration[] = [
 		version: 10,
 		statements: ['ALTER TABLE promotion_campaigns ADD COLUMN origin TEXT'],
 	},
+	{
+		version: 11,
+		statements: ['ALTER TABLE members ADD COLUMN username TEXT'],
+	},
 ];

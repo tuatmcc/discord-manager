@@ -16,6 +16,7 @@ import {
 	getMember,
 	getMemberHistory,
 	getProfile,
+	listDashboardMembers,
 	listMembers,
 	listYearRecords,
 	markMemberLeft,
@@ -23,6 +24,7 @@ import {
 	readSettings,
 	setGradeRole,
 	setMemberGrade,
+	setMemberUsername,
 	setProfileField,
 	upsertMember,
 	upsertYearRecord,
@@ -126,6 +128,22 @@ describe('登録情報と個人情報の分離', () => {
 });
 
 describe('upsertMember', () => {
+	it('ユーザー名は表示名と区別して保存し、省略時は維持する', () => {
+		upsertMember(db, { discordId: 'u1', displayName: '表示名', username: 'discord_user' });
+		expect(listMembers(db)[0]).toMatchObject({ displayName: '表示名', username: 'discord_user' });
+		upsertMember(db, { discordId: 'u1', displayName: '変更後' });
+		expect(getMember(db, 'u1')?.username).toBe('discord_user');
+		upsertMember(db, { discordId: 'u1', displayName: '変更後', username: null });
+		expect(getMember(db, 'u1')?.username).toBeNull();
+	});
+
+	it('既存部員のユーザー名を補完しても表示名と登録情報を維持する', () => {
+		upsertMember(db, { discordId: 'u1', displayName: '登録名', status: 'active', grade: 3 });
+		expect(getMember(db, 'u1')?.username).toBeNull();
+		setMemberUsername(db, 'u1', 'current_username');
+		expect(getMember(db, 'u1')).toMatchObject({ username: 'current_username', displayName: '登録名', status: 'active', grade: 3 });
+	});
+
 	it('プロフィール保存が失敗したら登録情報と保存済み項目も復元する', () => {
 		upsertMember(db, { discordId: 'u1', displayName: '変更前', profile: { nickname: '旧名' } });
 		db.exec(`CREATE TRIGGER reject_profile_field BEFORE INSERT ON member_profile_fields
@@ -185,6 +203,19 @@ describe('upsertMember', () => {
 
 		expect(getMember(db, 'u1')?.status).toBe('active');
 		expect(getMember(db, 'u1')?.leftAt).toBeNull();
+	});
+
+	it('管理者一覧だけに本名と学科を追加し、未登録の部員も残す', () => {
+		const profile = { full_name: 'テスト 太郎', department: '生物生産学科(An科)', student_id: 'secret' };
+		upsertMember(db, { discordId: 'a', displayName: 'A', grade: 1, profile });
+		upsertMember(db, { discordId: 'b', displayName: 'B', grade: 1 });
+		upsertMember(db, { discordId: 'c', displayName: 'C', grade: 2 });
+		const [a, b] = listMembers(db);
+		expect(a).not.toHaveProperty('fullName');
+		expect(listDashboardMembers(db, { grade: 1 })).toEqual([
+			{ ...a, fullName: profile.full_name, department: profile.department },
+			{ ...b, fullName: null, department: null },
+		]);
 	});
 
 	it('一覧は学年の順（不明は最後）', () => {

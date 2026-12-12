@@ -157,6 +157,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 
 	const request = buildApplyPending({
 		user: session.userId,
+		username: discordMember.user.username,
 		displayName,
 		grade: Number(parsed.data.grade),
 		profile: profileFromForm(parsed.data),
