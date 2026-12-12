@@ -23,6 +23,15 @@ pnpm dev                                                  # http://127.0.0.1:878
 DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm register:commands
 ```
 
+## DB スキーマ
+
+ギルドの登録情報は Durable Object の SQLite に保存し、スキーマは Drizzle で定義する。
+`apps/worker/src/agent/schema.ts` を変えたらマイグレーションを生成し、`apps/worker/drizzle/` をコミットする。
+
+```sh
+pnpm --filter @discord-manager/worker db:generate
+```
+
 ## 使い方
 
 `/member apply` は入部申請の Web フォーム（`/apply`）の URL を返し、`/member whoami` は自分の登録内容を返す。

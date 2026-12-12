@@ -4,7 +4,7 @@ import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import type { GuildAgent } from './guild-agent';
 import { JOB_QUEUE_BACKOFF_MS } from './job-queue';
 import { ROLE_QUEUE_SPACING_MS } from './role-queue';
-import { MIGRATIONS } from './schema';
+import { MIGRATIONS } from './legacy-migrations';
 
 let sequence = 0;
 
@@ -32,13 +32,19 @@ afterEach(() => {
 });
 
 describe('GuildAgent', () => {
-	it('初期化時に schema を最新まで migrate する', async () => {
-		const version = await runInDurableObject(guildStub(), (_instance, state) => {
-			const row = state.storage.sql.exec<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'schema_version'").toArray()[0];
-			return Number(row?.value);
-		});
+	it('初期化時に旧スキーマと Drizzle のマイグレーションを適用する', async () => {
+		const result = await runInDurableObject(guildStub(), (_instance, state) => ({
+			version: Number(
+				state.storage.sql.exec<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'schema_version'").toArray()[0]?.value,
+			),
+			drizzle: state.storage.sql
+				.exec<{ hash: string }>('SELECT hash FROM __drizzle_migrations')
+				.toArray()
+				.map((row) => row.hash),
+		}));
 
-		expect(version).toBe(MIGRATIONS.at(-1)?.version);
+		expect(result.version).toBe(MIGRATIONS.at(-1)?.version);
+		expect(result.drizzle).toEqual(['legacy']);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {

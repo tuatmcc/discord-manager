@@ -4,5 +4,5 @@
 		"lib": ["es2024"],
 		"types": ["node"]
 	},
-	"include": [".cloudflare/types/index.d.ts", "scripts/**/*.ts"]
+	"include": [".cloudflare/types/index.d.ts", "scripts/**/*.ts", "drizzle.config.ts"]
 }

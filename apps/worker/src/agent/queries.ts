@@ -1,6 +1,7 @@
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { alias, type SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { GradeRoleSetResult, ResetCounts } from '../guild-store/contract';
 import type {
-	Member,
 	MemberStatus,
 	NewMember,
 	ProfileField,
@@ -12,147 +13,80 @@ import type {
 } from '../domain/types';
 import { DEFAULT_FISCAL_START_MONTH } from '../domain/grade';
 import { isPromotionTarget, nextPromotionGrade, promotionNote } from '../domain/promotion';
-import type { SqlDatabase } from './sql';
-
-type MemberRow = {
-	discord_id: string;
-	display_name: string;
-	username: string | null;
-	status: string;
-	grade: number | null;
-	joined_at: number | null;
-	approved_at: number | null;
-	left_at: number | null;
-	consent_at: number | null;
-	source: string | null;
-	updated_at: number;
-};
-
-type ProfileRow = { field_key: string; value: string | null; updated_at: number };
-
-type YearRow = {
-	discord_id: string;
-	fiscal_year: number;
-	grade: number | null;
-	status: string;
-	note: string | null;
-	recorded_at: number;
-};
-
-function toMember(row: MemberRow): Member {
-	return {
-		discordId: row.discord_id,
-		displayName: row.display_name,
-		username: row.username,
-		status: row.status as MemberStatus,
-		grade: row.grade,
-		joinedAt: row.joined_at,
-		approvedAt: row.approved_at,
-		leftAt: row.left_at,
-		consentAt: row.consent_at,
-		source: row.source,
-		updatedAt: row.updated_at,
-	};
-}
-
-function toYearRecord(row: YearRow): YearRecord {
-	return {
-		discordId: row.discord_id,
-		fiscalYear: row.fiscal_year,
-		grade: row.grade,
-		status: row.status as MemberStatus,
-		note: row.note,
-		recordedAt: row.recorded_at,
-	};
-}
+import * as tables from './schema';
+import type { Database } from './database';
 
 type MemberFilter = { status?: string; grade?: number };
 
-function memberFilter(filter: MemberFilter) {
-	const clauses: string[] = [];
-	const params: unknown[] = [];
-	if (filter.status) {
-		clauses.push('status = ?');
-		params.push(filter.status);
-	}
-	if (filter.grade !== undefined) {
-		clauses.push('grade = ?');
-		params.push(filter.grade);
-	}
-	const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-	return { where, params };
+function memberConditions(filter: MemberFilter): SQL[] {
+	const conditions: (SQL | undefined)[] = [];
+	if (filter.status) conditions.push(eq(tables.members.status, filter.status as MemberStatus));
+	if (filter.grade !== undefined) conditions.push(eq(tables.members.grade, filter.grade));
+	return conditions.filter((condition): condition is SQL => condition !== undefined);
 }
 
-export function listMembers(db: SqlDatabase, filter: MemberFilter = {}): Member[] {
-	const { where, params } = memberFilter(filter);
+const memberOrder = [sql`${tables.members.grade} NULLS LAST`, asc(tables.members.displayName)];
+
+export function listMembers(db: Database, filter: MemberFilter = {}) {
 	return db
-		.exec<MemberRow>(`SELECT * FROM members ${where} ORDER BY grade NULLS LAST, display_name`, ...params)
-		.toArray()
-		.map(toMember);
+		.select()
+		.from(tables.members)
+		.where(and(...memberConditions(filter)))
+		.orderBy(...memberOrder)
+		.all();
 }
 
-export function listDashboardMembers(db: SqlDatabase, filter: MemberFilter = {}) {
-	const { where, params } = memberFilter(filter);
+export function listDashboardMembers(db: Database, filter: MemberFilter = {}) {
+	const name = alias(tables.memberProfileFields, 'name');
+	const department = alias(tables.memberProfileFields, 'department');
 	return db
-		.exec<MemberRow & { full_name: string | null; department: string | null }>(
-			`SELECT m.*, name.value AS full_name, dept.value AS department FROM members m
-			LEFT JOIN member_profile_fields name ON name.discord_id = m.discord_id AND name.field_key = 'full_name'
-			LEFT JOIN member_profile_fields dept ON dept.discord_id = m.discord_id AND dept.field_key = 'department'
-			${where} ORDER BY grade NULLS LAST, display_name`,
-			...params,
-		)
-		.toArray()
-		.map((row) => ({ ...toMember(row), fullName: row.full_name, department: row.department }));
+		.select({ ...getTableColumns(tables.members), fullName: name.value, department: department.value })
+		.from(tables.members)
+		.leftJoin(name, and(eq(name.discordId, tables.members.discordId), eq(name.fieldKey, 'full_name')))
+		.leftJoin(department, and(eq(department.discordId, tables.members.discordId), eq(department.fieldKey, 'department')))
+		.where(and(...memberConditions(filter)))
+		.orderBy(...memberOrder)
+		.all();
 }
 
-export function getMember(db: SqlDatabase, discordId: string): Member | null {
-	const row = db.exec<MemberRow>('SELECT * FROM members WHERE discord_id = ?', discordId).toArray()[0];
-	return row ? toMember(row) : null;
+export function getMember(db: Database, discordId: string) {
+	return db.select().from(tables.members).where(eq(tables.members.discordId, discordId)).get() ?? null;
 }
 
 /**
  * `grade` は undefined なら既存値を残し、null を渡すと「学年不明」にする。
  */
-export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Date.now()): Member {
-	return db.transactionSync(() => {
+export function upsertMember(db: Database, input: NewMember, now: number = Date.now()) {
+	return db.transaction((tx) => {
 		const existing = getMember(db, input.discordId);
 		const status = input.status ?? existing?.status ?? 'pending';
+		const username = input.username === undefined ? (existing?.username ?? null) : input.username;
+		const grade = input.grade === undefined ? (existing?.grade ?? null) : input.grade;
+		const joinedAt = input.joinedAt ?? existing?.joinedAt ?? now;
 		const approvedAt = status === 'active' ? (existing?.approvedAt ?? now) : (existing?.approvedAt ?? null);
-
-		db.exec(
-			`INSERT INTO members (
-				discord_id, display_name, username, status, grade,
-				joined_at, approved_at, left_at, consent_at, source, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(discord_id) DO UPDATE SET
-				display_name = excluded.display_name,
-				username     = CASE WHEN ? THEN excluded.username ELSE members.username END,
-				status       = excluded.status,
-				grade        = CASE WHEN ? THEN excluded.grade ELSE members.grade END,
-				joined_at    = COALESCE(members.joined_at, excluded.joined_at),
-				approved_at  = excluded.approved_at,
-				left_at      = CASE
-					WHEN excluded.status = 'left' THEN COALESCE(members.left_at, excluded.left_at)
-					WHEN excluded.status = 'active' THEN NULL
-					ELSE members.left_at
-				END,
-				consent_at   = COALESCE(excluded.consent_at, members.consent_at),
-				source       = COALESCE(excluded.source, members.source),
-				updated_at   = excluded.updated_at`,
-			input.discordId,
-			input.displayName,
-			input.username ?? null,
+		const leftAt = status === 'left' ? (existing?.leftAt ?? now) : status === 'active' ? null : (existing?.leftAt ?? null);
+		const consentAt = input.consentAt ?? existing?.consentAt ?? null;
+		const source = input.source ?? existing?.source ?? null;
+		const values = {
+			discordId: input.discordId,
+			displayName: input.displayName,
+			username,
 			status,
-			input.grade ?? null,
-			input.joinedAt ?? existing?.joinedAt ?? now,
+			grade,
+			joinedAt,
 			approvedAt,
-			status === 'left' ? now : null,
-			input.consentAt ?? null,
-			input.source ?? null,
-			now,
-			input.username === undefined ? 0 : 1,
-			input.grade === undefined ? 0 : 1,
-		);
+			leftAt,
+			consentAt,
+			source,
+			updatedAt: now,
+		};
+
+		if (existing) {
+			const { discordId: _discordId, ...changes } = values;
+			tx.update(tables.members).set(changes).where(eq(tables.members.discordId, input.discordId)).run();
+		} else {
+			tx.insert(tables.members).values(values).run();
+		}
 
 		for (const [key, value] of Object.entries(input.profile ?? {})) {
 			setProfileField(db, input.discordId, key, value, now);
@@ -165,63 +99,72 @@ export function upsertMember(db: SqlDatabase, input: NewMember, now: number = Da
 }
 
 /** Discord から取得したユーザー名だけを更新し、登録上の表示名は維持する。 */
-export function setMemberUsername(db: SqlDatabase, discordId: string, username: string, now: number = Date.now()): void {
-	db.exec('UPDATE members SET username = ?, updated_at = ? WHERE discord_id = ? AND username IS NOT ?', username, now, discordId, username);
+export function setMemberUsername(db: Database, discordId: string, username: string, now: number = Date.now()): void {
+	db.update(tables.members)
+		.set({ username, updatedAt: now })
+		.where(and(eq(tables.members.discordId, discordId), sql`${tables.members.username} IS NOT ${username}`))
+		.run();
 }
 
 /** Discord サーバーからいなくなった部員を脱退にする。すでに脱退なら脱退日は変えない。 */
-export function markMemberLeft(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
-	db.exec(
-		`UPDATE members SET status = 'left', left_at = COALESCE(left_at, ?), updated_at = ?
-		 WHERE discord_id = ? AND status = 'active'`,
-		now,
-		now,
-		discordId,
-	);
+export function markMemberLeft(db: Database, discordId: string, now: number = Date.now()): void {
+	db.update(tables.members)
+		.set({ status: 'left', leftAt: sql`COALESCE(${tables.members.leftAt}, ${now})`, updatedAt: now })
+		.where(and(eq(tables.members.discordId, discordId), eq(tables.members.status, 'active')))
+		.run();
 }
 
 /** 脱退していた部員がサーバーに戻ってきたら在籍に戻す。 */
-export function markMemberPresent(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
-	db.exec(
-		`UPDATE members SET status = 'active', left_at = NULL, approved_at = COALESCE(approved_at, ?), updated_at = ?
-		 WHERE discord_id = ? AND status = 'left'`,
-		now,
-		now,
-		discordId,
-	);
+export function markMemberPresent(db: Database, discordId: string, now: number = Date.now()): void {
+	db.update(tables.members)
+		.set({
+			status: 'active',
+			leftAt: null,
+			approvedAt: sql`COALESCE(${tables.members.approvedAt}, ${now})`,
+			updatedAt: now,
+		})
+		.where(and(eq(tables.members.discordId, discordId), eq(tables.members.status, 'left')))
+		.run();
 }
 
-export function setMemberGrade(db: SqlDatabase, discordId: string, grade: number | null, now: number = Date.now()): Member | null {
-	db.exec('UPDATE members SET grade = ?, updated_at = ? WHERE discord_id = ?', grade, now, discordId);
+export function setMemberGrade(db: Database, discordId: string, grade: number | null, now: number = Date.now()) {
+	db.update(tables.members).set({ grade, updatedAt: now }).where(eq(tables.members.discordId, discordId)).run();
 	return getMember(db, discordId);
 }
 
-export function getProfileFields(db: SqlDatabase, discordId: string): ProfileField[] {
+export function getProfileFields(db: Database, discordId: string): ProfileField[] {
 	return db
-		.exec<ProfileRow>('SELECT field_key, value, updated_at FROM member_profile_fields WHERE discord_id = ? ORDER BY field_key', discordId)
-		.toArray()
-		.map((row) => ({ key: row.field_key, value: row.value, updatedAt: row.updated_at }));
+		.select({
+			key: tables.memberProfileFields.fieldKey,
+			value: tables.memberProfileFields.value,
+			updatedAt: tables.memberProfileFields.updatedAt,
+		})
+		.from(tables.memberProfileFields)
+		.where(eq(tables.memberProfileFields.discordId, discordId))
+		.orderBy(asc(tables.memberProfileFields.fieldKey))
+		.all();
 }
 
-export function getProfile(db: SqlDatabase, discordId: string): ProfileFields {
+export function getProfile(db: Database, discordId: string): ProfileFields {
 	const fields: ProfileFields = {};
 	for (const field of getProfileFields(db, discordId)) fields[field.key] = field.value;
 	return fields;
 }
 
-export function setProfileField(db: SqlDatabase, discordId: string, key: string, value: string | null, now: number = Date.now()): void {
+export function setProfileField(db: Database, discordId: string, key: string, value: string | null, now: number = Date.now()): void {
 	if (value === null) {
-		db.exec('DELETE FROM member_profile_fields WHERE discord_id = ? AND field_key = ?', discordId, key);
+		db.delete(tables.memberProfileFields)
+			.where(and(eq(tables.memberProfileFields.discordId, discordId), eq(tables.memberProfileFields.fieldKey, key)))
+			.run();
 		return;
 	}
-	db.exec(
-		`INSERT INTO member_profile_fields (discord_id, field_key, value, updated_at) VALUES (?, ?, ?, ?)
-		 ON CONFLICT(discord_id, field_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-		discordId,
-		key,
-		value,
-		now,
-	);
+	db.insert(tables.memberProfileFields)
+		.values({ discordId, fieldKey: key, value, updatedAt: now })
+		.onConflictDoUpdate({
+			target: [tables.memberProfileFields.discordId, tables.memberProfileFields.fieldKey],
+			set: { value, updatedAt: now },
+		})
+		.run();
 }
 
 export const SETTINGS_KEYS = {
@@ -236,9 +179,9 @@ export function defaultSettings(): GuildSettings {
 	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null };
 }
 
-export function readSettings(db: SqlDatabase): GuildSettings {
+export function readSettings(db: Database): GuildSettings {
 	const settings = defaultSettings();
-	const rows = db.exec<{ key: string; value: string }>('SELECT key, value FROM guild_settings').toArray();
+	const rows = db.select({ key: tables.guildSettings.key, value: tables.guildSettings.value }).from(tables.guildSettings).all();
 	const channelId = channelIdFrom(rows, SETTINGS_KEYS.approvalChannel) ?? channelIdFrom(rows, SETTINGS_KEYS.legacyApplyApprovalChannel);
 	settings.approvalChannelId = channelId;
 
@@ -262,21 +205,18 @@ function channelIdFrom(rows: { key: string; value: string }[], key: string): str
 	return row !== undefined && /^\d{17,20}$/.test(row.value) ? row.value : null;
 }
 
-export function writeSetting(db: SqlDatabase, key: string, value: string, now: number = Date.now()): void {
-	db.exec(
-		`INSERT INTO guild_settings (key, value, updated_at) VALUES (?, ?, ?)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-		key,
-		value,
-		now,
-	);
+export function writeSetting(db: Database, key: string, value: string, now: number = Date.now()): void {
+	db.insert(tables.guildSettings)
+		.values({ key, value, updatedAt: now })
+		.onConflictDoUpdate({ target: tables.guildSettings.key, set: { value, updatedAt: now } })
+		.run();
 }
 
-export function clearSetting(db: SqlDatabase, key: string): void {
-	db.exec('DELETE FROM guild_settings WHERE key = ?', key);
+export function clearSetting(db: Database, key: string): void {
+	db.delete(tables.guildSettings).where(eq(tables.guildSettings.key, key)).run();
 }
 
-export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now: number = Date.now()): GradeRoleSetResult {
+export function setGradeRole(db: Database, grade: number, roleId: string, now: number = Date.now()): GradeRoleSetResult {
 	const settings = readSettings(db);
 	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
 		const otherGrade = Number(key);
@@ -287,8 +227,8 @@ export function setGradeRole(db: SqlDatabase, grade: number, roleId: string, now
 	return { settings: readSettings(db), conflictGrade: null };
 }
 
-export function clearGradeRole(db: SqlDatabase, grade: number): void {
-	const rows = db.exec<{ key: string }>('SELECT key FROM guild_settings').toArray();
+export function clearGradeRole(db: Database, grade: number): void {
+	const rows = db.select({ key: tables.guildSettings.key }).from(tables.guildSettings).all();
 	for (const { key } of rows) {
 		if (!key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) continue;
 		if (Number(key.slice(SETTINGS_KEYS.gradeRolePrefix.length)) !== grade) continue;
@@ -296,54 +236,62 @@ export function clearGradeRole(db: SqlDatabase, grade: number): void {
 	}
 }
 
-export function listYearRecords(db: SqlDatabase, fiscalYear: number): YearRecord[] {
+export function listYearRecords(db: Database, fiscalYear: number): YearRecord[] {
 	return db
-		.exec<YearRow>('SELECT * FROM member_year_records WHERE fiscal_year = ? ORDER BY grade NULLS LAST, discord_id', fiscalYear)
-		.toArray()
-		.map(toYearRecord);
+		.select()
+		.from(tables.memberYearRecords)
+		.where(eq(tables.memberYearRecords.fiscalYear, fiscalYear))
+		.orderBy(sql`${tables.memberYearRecords.grade} NULLS LAST`, asc(tables.memberYearRecords.discordId))
+		.all();
 }
 
-export function getMemberHistory(db: SqlDatabase, discordId: string): YearRecord[] {
+export function getMemberHistory(db: Database, discordId: string): YearRecord[] {
 	return db
-		.exec<YearRow>('SELECT * FROM member_year_records WHERE discord_id = ? ORDER BY fiscal_year DESC', discordId)
-		.toArray()
-		.map(toYearRecord);
+		.select()
+		.from(tables.memberYearRecords)
+		.where(eq(tables.memberYearRecords.discordId, discordId))
+		.orderBy(desc(tables.memberYearRecords.fiscalYear))
+		.all();
 }
 
-export function upsertYearRecord(db: SqlDatabase, record: YearRecord, now: number = Date.now()): void {
-	db.exec(
-		`INSERT INTO member_year_records (discord_id, fiscal_year, grade, status, note, recorded_at)
-		 VALUES (?, ?, ?, ?, ?, ?)
-		 ON CONFLICT(discord_id, fiscal_year) DO UPDATE SET
-			grade = excluded.grade,
-			status = excluded.status,
-			note = COALESCE(excluded.note, member_year_records.note),
-			recorded_at = excluded.recorded_at`,
-		record.discordId,
-		record.fiscalYear,
-		record.grade,
-		record.status,
-		record.note,
-		record.recordedAt || now,
-	);
+export function upsertYearRecord(db: Database, record: YearRecord, now: number = Date.now()): void {
+	db.insert(tables.memberYearRecords)
+		.values({
+			discordId: record.discordId,
+			fiscalYear: record.fiscalYear,
+			grade: record.grade,
+			status: record.status,
+			note: record.note,
+			recordedAt: record.recordedAt || now,
+		})
+		.onConflictDoUpdate({
+			target: [tables.memberYearRecords.discordId, tables.memberYearRecords.fiscalYear],
+			set: {
+				grade: record.grade,
+				status: record.status,
+				note: sql`COALESCE(${record.note}, ${tables.memberYearRecords.note})`,
+				recordedAt: record.recordedAt || now,
+			},
+		})
+		.run();
 }
 
-function countRows(db: SqlDatabase, query: string, ...bindings: unknown[]): number {
-	return Number(db.exec<{ count: number }>(query, ...bindings).toArray()[0]?.count ?? 0);
+function countRows(db: Database, table: SQLiteTable, where: SQL | undefined): number {
+	return db.select({ count: count() }).from(table).where(where).get()?.count ?? 0;
 }
 
-function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
+function pendingIdsFor(db: Database, discordId: string): string[] {
 	const rows = db
-		.exec<{ id: string; requested_by: string; input_json: string }>(
-			"SELECT id, requested_by, input_json FROM pending_actions WHERE state = 'open'",
-		)
-		.toArray();
+		.select({ id: tables.pendingActions.id, requestedBy: tables.pendingActions.requestedBy, inputJson: tables.pendingActions.inputJson })
+		.from(tables.pendingActions)
+		.where(eq(tables.pendingActions.state, 'open'))
+		.all();
 	return rows
 		.filter((row) => {
-			if (row.requested_by === discordId) return true;
+			if (row.requestedBy === discordId) return true;
 			let parsed: { user?: unknown };
 			try {
-				parsed = JSON.parse(row.input_json) as { user?: unknown };
+				parsed = JSON.parse(row.inputJson) as { user?: unknown };
 			} catch (error) {
 				throw new Error(`承認待ち ${row.id} の入力を読み取れません: ${error instanceof Error ? error.message : String(error)}`);
 			}
@@ -352,90 +300,52 @@ function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 		.map((row) => row.id);
 }
 
-export function resetStats(db: SqlDatabase, discordId: string): ResetCounts {
+export function resetStats(db: Database, discordId: string): ResetCounts {
 	return countResetRows(db, discordId, pendingIdsFor(db, discordId).length);
 }
 
-function countResetRows(db: SqlDatabase, discordId: string, pending: number): ResetCounts {
+function countResetRows(db: Database, discordId: string, pending: number): ResetCounts {
 	return {
-		profileFields: countRows(db, 'SELECT COUNT(*) AS count FROM member_profile_fields WHERE discord_id = ?', discordId),
-		yearRecords: countRows(db, 'SELECT COUNT(*) AS count FROM member_year_records WHERE discord_id = ?', discordId),
+		profileFields: countRows(db, tables.memberProfileFields, eq(tables.memberProfileFields.discordId, discordId)),
+		yearRecords: countRows(db, tables.memberYearRecords, eq(tables.memberYearRecords.discordId, discordId)),
 		pending,
-		promotionTargets: countRows(db, 'SELECT COUNT(*) AS count FROM promotion_targets WHERE discord_id = ?', discordId),
-		queuedRoles: countRows(db, "SELECT COUNT(*) AS count FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId),
+		promotionTargets: countRows(db, tables.promotionTargets, eq(tables.promotionTargets.discordId, discordId)),
+		queuedRoles: countRows(db, tables.roleJobs, and(eq(tables.roleJobs.discordId, discordId), eq(tables.roleJobs.state, 'queued'))),
 	};
 }
 
-export function resetMember(db: SqlDatabase, discordId: string): ResetCounts {
-	return db.transactionSync(() => {
+export function resetMember(db: Database, discordId: string): ResetCounts {
+	return db.transaction(() => {
 		const pendingIds = pendingIdsFor(db, discordId);
 		const counts = countResetRows(db, discordId, pendingIds.length);
 
-		db.exec('DELETE FROM member_profile_fields WHERE discord_id = ?', discordId);
-		db.exec('DELETE FROM member_year_records WHERE discord_id = ?', discordId);
-		db.exec('DELETE FROM promotion_targets WHERE discord_id = ?', discordId);
-		db.exec('DELETE FROM members WHERE discord_id = ?', discordId);
-		for (const id of pendingIds) db.exec('DELETE FROM pending_actions WHERE id = ?', id);
-		db.exec("DELETE FROM role_jobs WHERE discord_id = ? AND state = 'queued'", discordId);
+		db.delete(tables.memberProfileFields).where(eq(tables.memberProfileFields.discordId, discordId)).run();
+		db.delete(tables.memberYearRecords).where(eq(tables.memberYearRecords.discordId, discordId)).run();
+		db.delete(tables.promotionTargets).where(eq(tables.promotionTargets.discordId, discordId)).run();
+		db.delete(tables.members).where(eq(tables.members.discordId, discordId)).run();
+		if (pendingIds.length > 0) db.delete(tables.pendingActions).where(inArray(tables.pendingActions.id, pendingIds)).run();
+		db.delete(tables.roleJobs)
+			.where(and(eq(tables.roleJobs.discordId, discordId), eq(tables.roleJobs.state, 'queued')))
+			.run();
 
 		return counts;
 	});
 }
 
-type PromotionCampaignRow = {
-	fiscal_year: number;
-	started_at: number;
-	deadline_at: number;
-	closed_at: number | null;
-	origin: string | null;
-};
-
-type PromotionTargetRow = {
-	fiscal_year: number;
-	discord_id: string;
-	grade_from: number | null;
-	dm_state: string;
-	dm_error: string | null;
-	answered_at: number | null;
-	choice: string | null;
-	note: string | null;
-	grade_to: number | null;
-};
-
-function toPromotionCampaign(row: PromotionCampaignRow): PromotionCampaign {
-	return {
-		fiscalYear: row.fiscal_year,
-		startedAt: row.started_at,
-		deadlineAt: row.deadline_at,
-		closedAt: row.closed_at,
-		origin: row.origin,
-	};
+export function getPromotionCampaign(db: Database, fiscalYear: number): PromotionCampaign | null {
+	return db.select().from(tables.promotionCampaigns).where(eq(tables.promotionCampaigns.fiscalYear, fiscalYear)).get() ?? null;
 }
 
-function toPromotionTarget(row: PromotionTargetRow): PromotionTarget {
-	return {
-		fiscalYear: row.fiscal_year,
-		discordId: row.discord_id,
-		gradeFrom: row.grade_from,
-		dmState: row.dm_state as PromotionTarget['dmState'],
-		dmError: row.dm_error,
-		answeredAt: row.answered_at,
-		choice: row.choice as PromotionTarget['choice'],
-		note: row.note,
-		gradeTo: row.grade_to,
-	};
-}
-
-export function getPromotionCampaign(db: SqlDatabase, fiscalYear: number): PromotionCampaign | null {
-	const row = db.exec<PromotionCampaignRow>('SELECT * FROM promotion_campaigns WHERE fiscal_year = ?', fiscalYear).toArray()[0];
-	return row ? toPromotionCampaign(row) : null;
-}
-
-export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | null {
-	const row = db
-		.exec<PromotionCampaignRow>('SELECT * FROM promotion_campaigns WHERE closed_at IS NULL ORDER BY fiscal_year DESC LIMIT 1')
-		.toArray()[0];
-	return row ? toPromotionCampaign(row) : null;
+export function getOpenPromotionCampaign(db: Database): PromotionCampaign | null {
+	return (
+		db
+			.select()
+			.from(tables.promotionCampaigns)
+			.where(isNull(tables.promotionCampaigns.closedAt))
+			.orderBy(desc(tables.promotionCampaigns.fiscalYear))
+			.limit(1)
+			.get() ?? null
+	);
 }
 
 /**
@@ -443,7 +353,7 @@ export function getOpenPromotionCampaign(db: SqlDatabase): PromotionCampaign | n
  * 作成と同時に対象者の学年を機械的に進め、履歴を残す。
  */
 export function startPromotionCampaign(
-	db: SqlDatabase,
+	db: Database,
 	input: { fiscalYear: number; startedAt: number; deadlineAt: number; origin: string | null },
 ): { created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] } {
 	const open = getOpenPromotionCampaign(db);
@@ -452,7 +362,7 @@ export function startPromotionCampaign(
 	const existing = getPromotionCampaign(db, input.fiscalYear);
 	if (existing) return { created: false, campaign: existing, targets: listPromotionTargets(db, input.fiscalYear) };
 
-	return db.transactionSync(() => {
+	return db.transaction(() => {
 		createPromotionCampaign(db, {
 			fiscalYear: input.fiscalYear,
 			startedAt: input.startedAt,
@@ -484,24 +394,23 @@ export function startPromotionCampaign(
 	});
 }
 
-export function createPromotionCampaign(db: SqlDatabase, campaign: PromotionCampaign): void {
-	db.exec(
-		`INSERT INTO promotion_campaigns (fiscal_year, started_at, deadline_at, closed_at, origin) VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(fiscal_year) DO UPDATE SET
-			started_at = excluded.started_at,
-			deadline_at = excluded.deadline_at,
-			closed_at = NULL,
-			origin = excluded.origin`,
-		campaign.fiscalYear,
-		campaign.startedAt,
-		campaign.deadlineAt,
-		campaign.closedAt,
-		campaign.origin,
-	);
+export function createPromotionCampaign(db: Database, campaign: PromotionCampaign): void {
+	db.insert(tables.promotionCampaigns)
+		.values(campaign)
+		.onConflictDoUpdate({
+			target: tables.promotionCampaigns.fiscalYear,
+			set: {
+				startedAt: campaign.startedAt,
+				deadlineAt: campaign.deadlineAt,
+				closedAt: null,
+				origin: campaign.origin,
+			},
+		})
+		.run();
 }
 
 export function addPromotionTargets(
-	db: SqlDatabase,
+	db: Database,
 	fiscalYear: number,
 	targets: readonly {
 		discordId: string;
@@ -512,80 +421,92 @@ export function addPromotionTargets(
 	}[],
 ): void {
 	for (const target of targets) {
-		db.exec(
-			`INSERT INTO promotion_targets (fiscal_year, discord_id, grade_from, grade_to, dm_state, answered_at, choice)
-			 VALUES (?, ?, ?, ?, 'pending', ?, ?)
-			 ON CONFLICT(fiscal_year, discord_id) DO NOTHING`,
-			fiscalYear,
-			target.discordId,
-			target.gradeFrom,
-			target.gradeTo ?? null,
-			target.answeredAt ?? null,
-			target.choice ?? null,
-		);
+		db.insert(tables.promotionTargets)
+			.values({
+				fiscalYear,
+				discordId: target.discordId,
+				gradeFrom: target.gradeFrom,
+				gradeTo: target.gradeTo ?? null,
+				answeredAt: target.answeredAt ?? null,
+				choice: target.choice ?? null,
+			})
+			.onConflictDoNothing({ target: [tables.promotionTargets.fiscalYear, tables.promotionTargets.discordId] })
+			.run();
 	}
 }
 
-export function listPromotionTargets(db: SqlDatabase, fiscalYear: number): PromotionTarget[] {
+export function listPromotionTargets(db: Database, fiscalYear: number): PromotionTarget[] {
 	return db
-		.exec<PromotionTargetRow>(
-			'SELECT * FROM promotion_targets WHERE fiscal_year = ? ORDER BY grade_from NULLS LAST, discord_id',
-			fiscalYear,
-		)
-		.toArray()
-		.map(toPromotionTarget);
+		.select()
+		.from(tables.promotionTargets)
+		.where(eq(tables.promotionTargets.fiscalYear, fiscalYear))
+		.orderBy(sql`${tables.promotionTargets.gradeFrom} NULLS LAST`, asc(tables.promotionTargets.discordId))
+		.all();
 }
 
-export function getPromotionTarget(db: SqlDatabase, fiscalYear: number, discordId: string): PromotionTarget | null {
-	const row = db
-		.exec<PromotionTargetRow>('SELECT * FROM promotion_targets WHERE fiscal_year = ? AND discord_id = ?', fiscalYear, discordId)
-		.toArray()[0];
-	return row ? toPromotionTarget(row) : null;
+export function getPromotionTarget(db: Database, fiscalYear: number, discordId: string): PromotionTarget | null {
+	return (
+		db
+			.select()
+			.from(tables.promotionTargets)
+			.where(and(eq(tables.promotionTargets.fiscalYear, fiscalYear), eq(tables.promotionTargets.discordId, discordId)))
+			.get() ?? null
+	);
 }
 
 export function markPromotionDm(
-	db: SqlDatabase,
+	db: Database,
 	fiscalYear: number,
 	discordId: string,
 	state: 'sent' | 'failed',
 	error: string | null = null,
 ): void {
-	db.exec(
-		'UPDATE promotion_targets SET dm_state = ?, dm_error = ? WHERE fiscal_year = ? AND discord_id = ?',
-		state,
-		error,
-		fiscalYear,
-		discordId,
+	db.update(tables.promotionTargets)
+		.set({ dmState: state, dmError: error })
+		.where(and(eq(tables.promotionTargets.fiscalYear, fiscalYear), eq(tables.promotionTargets.discordId, discordId)))
+		.run();
+}
+
+export function promotionUnreachableReportedAt(db: Database, fiscalYear: number): number | null {
+	return (
+		db
+			.select({ value: tables.promotionCampaigns.unreachableReportedAt })
+			.from(tables.promotionCampaigns)
+			.where(eq(tables.promotionCampaigns.fiscalYear, fiscalYear))
+			.get()?.value ?? null
 	);
 }
 
-export function promotionUnreachableReportedAt(db: SqlDatabase, fiscalYear: number): number | null {
-	const row = db
-		.exec<{ unreachable_reported_at: number | null }>(
-			'SELECT unreachable_reported_at FROM promotion_campaigns WHERE fiscal_year = ?',
-			fiscalYear,
-		)
-		.toArray()[0];
-	return row?.unreachable_reported_at ?? null;
+export function markPromotionUnreachableReported(db: Database, fiscalYear: number, now: number = Date.now()): void {
+	db.update(tables.promotionCampaigns)
+		.set({ unreachableReportedAt: now })
+		.where(eq(tables.promotionCampaigns.fiscalYear, fiscalYear))
+		.run();
 }
 
-export function markPromotionUnreachableReported(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): void {
-	db.exec('UPDATE promotion_campaigns SET unreachable_reported_at = ? WHERE fiscal_year = ?', now, fiscalYear);
-}
-
-export function closePromotionCampaign(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): number {
+export function closePromotionCampaign(db: Database, fiscalYear: number, now: number = Date.now()): number {
 	const unanswered = db
-		.exec<{ discord_id: string }>('SELECT discord_id FROM promotion_targets WHERE fiscal_year = ? AND answered_at IS NULL', fiscalYear)
-		.toArray();
+		.select({ discordId: tables.promotionTargets.discordId })
+		.from(tables.promotionTargets)
+		.where(and(eq(tables.promotionTargets.fiscalYear, fiscalYear), isNull(tables.promotionTargets.answeredAt)))
+		.all();
 	for (const row of unanswered) {
-		db.exec(
-			`UPDATE promotion_targets SET answered_at = ?, choice = 'unanswered', note = NULL, grade_to = grade_from
-			 WHERE fiscal_year = ? AND discord_id = ? AND answered_at IS NULL`,
-			now,
-			fiscalYear,
-			row.discord_id,
-		);
+		db.update(tables.promotionTargets)
+			.set({
+				answeredAt: now,
+				choice: 'unanswered',
+				note: null,
+				gradeTo: sql`${tables.promotionTargets.gradeFrom}`,
+			})
+			.where(
+				and(
+					eq(tables.promotionTargets.fiscalYear, fiscalYear),
+					eq(tables.promotionTargets.discordId, row.discordId),
+					isNull(tables.promotionTargets.answeredAt),
+				),
+			)
+			.run();
 	}
-	db.exec('UPDATE promotion_campaigns SET closed_at = ? WHERE fiscal_year = ?', now, fiscalYear);
+	db.update(tables.promotionCampaigns).set({ closedAt: now }).where(eq(tables.promotionCampaigns.fiscalYear, fiscalYear)).run();
 	return unanswered.length;
 }

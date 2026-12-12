@@ -1,66 +1,67 @@
-import type { SqlDatabase } from './sql';
+import { and, count, eq, lte, sql } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { roleJobs, roleResyncJobs } from './schema';
+import type { Database } from './database';
 
 /** 再試行の上限と間隔。キューごとのテーブルは同じ方針で進める。 */
 export const JOB_QUEUE_MAX_ATTEMPTS = 4;
 export const JOB_QUEUE_BACKOFF_MS = 30_000;
 
 /** `state` / `attempts` / `not_before` / `last_error` / `created_at` / `updated_at` を持つジョブテーブル。 */
-export type JobQueueTable = {
-	readonly name: string;
-	readonly keyColumn: string;
-};
+export type JobQueueTable = typeof roleJobs | typeof roleResyncJobs;
 
 export type JobQueueCounts = { queued: number; done: number; failed: number };
 
-export function claimNextDue<TRow extends Record<string, unknown>>(
-	db: SqlDatabase,
-	queue: JobQueueTable,
-	columns: string,
+export function claimNextDue<T extends JobQueueTable>(db: Database, table: T, now: number = Date.now()): T['$inferSelect'] | undefined {
+	return db
+		.select()
+		.from(table)
+		.where(and(eq(table.state, 'queued'), lte(table.notBefore, now)))
+		.orderBy(table.notBefore, table.createdAt)
+		.limit(1)
+		.get() as T['$inferSelect'] | undefined;
+}
+
+export function markDone(db: Database, table: JobQueueTable, key: SQLiteColumn, keyValue: string, now: number = Date.now()): void {
+	db.update(table).set({ state: 'done', updatedAt: now }).where(eq(key, keyValue)).run();
+}
+
+export function markRetry(
+	db: Database,
+	table: JobQueueTable,
+	key: SQLiteColumn,
+	keyValue: string,
+	error: string,
 	now: number = Date.now(),
-): TRow | null {
-	const row = db
-		.exec<TRow>(
-			`SELECT ${columns} FROM ${queue.name}
-			 WHERE state = 'queued' AND not_before <= ?
-			 ORDER BY not_before, created_at LIMIT 1`,
-			now,
-		)
-		.toArray()[0];
-	return row ?? null;
+): void {
+	db.update(table)
+		.set({
+			attempts: sql`${table.attempts} + 1`,
+			lastError: error.slice(0, 300),
+			notBefore: now + JOB_QUEUE_BACKOFF_MS,
+			state: sql`CASE WHEN ${table.attempts} + 1 >= ${JOB_QUEUE_MAX_ATTEMPTS} THEN 'failed' ELSE 'queued' END`,
+			updatedAt: now,
+		})
+		.where(eq(key, keyValue))
+		.run();
 }
 
-export function markDone(db: SqlDatabase, queue: JobQueueTable, key: string, now: number = Date.now()): void {
-	db.exec(`UPDATE ${queue.name} SET state = 'done', updated_at = ? WHERE ${queue.keyColumn} = ?`, now, key);
+export function markFailed(
+	db: Database,
+	table: JobQueueTable,
+	key: SQLiteColumn,
+	keyValue: string,
+	error: string,
+	now: number = Date.now(),
+): void {
+	db.update(table)
+		.set({ state: 'failed', lastError: error.slice(0, 300), updatedAt: now })
+		.where(eq(key, keyValue))
+		.run();
 }
 
-export function markRetry(db: SqlDatabase, queue: JobQueueTable, key: string, error: string, now: number = Date.now()): void {
-	db.exec(
-		`UPDATE ${queue.name}
-		 SET attempts = attempts + 1,
-		     last_error = ?,
-		     not_before = ?,
-		     state = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'queued' END,
-		     updated_at = ?
-		 WHERE ${queue.keyColumn} = ?`,
-		error.slice(0, 300),
-		now + JOB_QUEUE_BACKOFF_MS,
-		JOB_QUEUE_MAX_ATTEMPTS,
-		now,
-		key,
-	);
-}
-
-export function markFailed(db: SqlDatabase, queue: JobQueueTable, key: string, error: string, now: number = Date.now()): void {
-	db.exec(
-		`UPDATE ${queue.name} SET state = 'failed', last_error = ?, updated_at = ? WHERE ${queue.keyColumn} = ?`,
-		error.slice(0, 300),
-		now,
-		key,
-	);
-}
-
-export function countByState(db: SqlDatabase, queue: JobQueueTable): JobQueueCounts {
-	const rows = db.exec<{ state: string; count: number }>(`SELECT state, COUNT(*) AS count FROM ${queue.name} GROUP BY state`).toArray();
+export function countByState(db: Database, table: JobQueueTable): JobQueueCounts {
+	const rows = db.select({ state: table.state, count: count() }).from(table).groupBy(table.state).all();
 	const counts: JobQueueCounts = { queued: 0, done: 0, failed: 0 };
 	for (const row of rows) {
 		if (row.state === 'queued') counts.queued = row.count;
@@ -70,10 +71,14 @@ export function countByState(db: SqlDatabase, queue: JobQueueTable): JobQueueCou
 	return counts;
 }
 
-export function nextDueDelay(db: SqlDatabase, queue: JobQueueTable, now: number = Date.now()): number | null {
+export function nextDueDelay(db: Database, table: JobQueueTable, now: number = Date.now()): number | null {
 	const row = db
-		.exec<{ not_before: number }>(`SELECT not_before FROM ${queue.name} WHERE state = 'queued' ORDER BY not_before LIMIT 1`)
-		.toArray()[0];
+		.select({ notBefore: table.notBefore })
+		.from(table)
+		.where(eq(table.state, 'queued'))
+		.orderBy(table.notBefore)
+		.limit(1)
+		.get();
 	if (!row) return null;
-	return Math.max(0, row.not_before - now);
+	return Math.max(0, row.notBefore - now);
 }

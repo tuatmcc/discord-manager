@@ -30,12 +30,14 @@ import {
 	upsertYearRecord,
 	writeSetting,
 } from './queries';
-import { MIGRATIONS } from './schema';
-import { currentSchemaVersion, migrate, type SqlDatabase } from './sql';
+import { MIGRATIONS, currentSchemaVersion, migrate } from './legacy-migrations';
+import { migrate as migrateDrizzle } from 'drizzle-orm/durable-sqlite/migrator';
+import migrations from '../../drizzle/migrations';
+import type { TestDatabase } from '../testing/test-database';
 import { withEmptyDatabase, withTestDatabase } from '../testing/test-database';
 
 describe('migrate', () => {
-	it('最新バージョンまで適用する', () =>
+	it('旧スキーマを最新バージョンまで適用する', () =>
 		withTestDatabase((db) => {
 			expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
 		}));
@@ -89,6 +91,39 @@ describe('migrate', () => {
 			expect(getMember(fresh, 'u2')?.grade).toBe(4);
 			expect(() => fresh.exec('SELECT enrolled_year FROM members').toArray()).toThrow();
 			expect(() => fresh.exec('SELECT grade FROM members').toArray()).not.toThrow();
+		}));
+});
+
+describe('Drizzle マイグレーション', () => {
+	it('baseline だけで現在のテーブル一式を作れる', () =>
+		withEmptyDatabase(async (db) => {
+			await migrateDrizzle(db, migrations);
+			const names = db
+				.exec<{ name: string }>(
+					"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+				)
+				.toArray()
+				.map((row) => row.name)
+				.sort();
+			expect(names).toEqual([
+				'__drizzle_migrations',
+				'audit_log',
+				'guild_settings',
+				'member_profile_fields',
+				'member_year_records',
+				'members',
+				'pending_actions',
+				'promotion_campaigns',
+				'promotion_targets',
+				'role_jobs',
+				'role_resync_jobs',
+				'schema_meta',
+			]);
+		}));
+
+	it('既存スキーマは baseline を適用済みとして記録する', () =>
+		withTestDatabase((db) => {
+			expect(db.exec<{ hash: string }>('SELECT hash FROM __drizzle_migrations').toArray()).toEqual([{ hash: 'legacy' }]);
 		}));
 });
 
@@ -398,7 +433,7 @@ describe('年度ごとの履歴', () => {
 });
 
 describe('resetStats / resetMember', () => {
-	function seed(db: SqlDatabase, discordId: string) {
+	function seed(db: TestDatabase, discordId: string) {
 		upsertMember(db, {
 			discordId,
 			displayName: 'OKAZU',
@@ -481,7 +516,7 @@ describe('resetStats / resetMember', () => {
 describe('一括進級（キャンペーン）', () => {
 	const ORIGIN = 'https://example.com';
 
-	function seed(db: SqlDatabase) {
+	function seed(db: TestDatabase) {
 		createPromotionCampaign(db, { fiscalYear: 2026, startedAt: 1, deadlineAt: 1_000, closedAt: null, origin: ORIGIN });
 		addPromotionTargets(db, 2026, [
 			{ discordId: 'u1', gradeFrom: 2, gradeTo: 3, choice: 'auto', answeredAt: 1 },

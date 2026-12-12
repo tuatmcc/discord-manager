@@ -139,7 +139,7 @@
 					{
 						"patterns": [
 							{
-								"group": ["../**", "!../domain/**", "!../discord/**", "!../guild-store/**", "!../lib/**"],
+								"group": ["../**", "!../domain/**", "!../discord/**", "!../guild-store/**", "!../lib/**", "!../../drizzle/**"],
 								"message": "登録情報の実装はドメイン、Discord、登録情報の契約、共通関数を参照できます。"
 							},
 							{

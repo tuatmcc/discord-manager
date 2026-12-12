@@ -1,6 +1,8 @@
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { RoleJobView, RoleOp, RoleQueueState } from '../domain/role-job';
-import type { SqlDatabase } from './sql';
+import type { Database } from './database';
 import { newId } from '../lib/id';
+import { members, roleJobs, roleResyncJobs } from './schema';
 import {
 	claimNextDue,
 	countByState,
@@ -9,7 +11,6 @@ import {
 	markRetry as markJobRetry,
 	nextDueDelay as nextJobDueDelay,
 	type JobQueueCounts,
-	type JobQueueTable,
 } from './job-queue';
 
 /**
@@ -24,83 +25,40 @@ export type RoleJob = {
 	attempts: number;
 };
 
-const ROLE_JOBS: JobQueueTable = { name: 'role_jobs', keyColumn: 'id' };
-const RESYNC_JOBS: JobQueueTable = { name: 'role_resync_jobs', keyColumn: 'discord_id' };
-
 export const ROLE_QUEUE_SPACING_MS = 1200;
 export const ROLE_QUEUE_MAX_DELAY_MS = 5 * 60 * 1000;
 
-type JobRow = {
-	id: string;
-	discord_id: string;
-	role_id: string;
-	op: string;
-	attempts: number;
-};
-
-function toJob(row: JobRow): RoleJob {
-	return { id: row.id, discordId: row.discord_id, roleId: row.role_id, op: row.op as RoleOp, attempts: row.attempts };
-}
-
-type JobViewRow = {
-	id: string;
-	discord_id: string;
-	display_name: string | null;
-	role_id: string;
-	op: string;
-	state: string;
-	attempts: number;
-	not_before: number;
-	last_error: string | null;
-	updated_at: number;
-};
-
-function toJobView(row: JobViewRow): RoleJobView {
-	return {
-		id: row.id,
-		discordId: row.discord_id,
-		displayName: row.display_name,
-		roleId: row.role_id,
-		op: row.op as RoleOp,
-		state: row.state as RoleQueueState,
-		attempts: row.attempts,
-		notBefore: row.not_before,
-		lastError: row.last_error,
-		updatedAt: row.updated_at,
-	};
-}
-
-export function enqueueRoleOp(
-	db: SqlDatabase,
-	input: { discordId: string; roleId: string; op: RoleOp },
-	now: number = Date.now(),
-): boolean {
+export function enqueueRoleOp(db: Database, input: { discordId: string; roleId: string; op: RoleOp }, now: number = Date.now()): boolean {
 	const existing = db
-		.exec<{ id: string }>(
-			`SELECT id FROM role_jobs WHERE discord_id = ? AND role_id = ? AND op = ? AND state = 'queued'`,
-			input.discordId,
-			input.roleId,
-			input.op,
+		.select({ id: roleJobs.id })
+		.from(roleJobs)
+		.where(
+			and(
+				eq(roleJobs.discordId, input.discordId),
+				eq(roleJobs.roleId, input.roleId),
+				eq(roleJobs.op, input.op),
+				eq(roleJobs.state, 'queued'),
+			),
 		)
-		.toArray()[0];
+		.get();
 	if (existing) return false;
 
-	db.exec(
-		`INSERT INTO role_jobs (id, discord_id, role_id, op, state, attempts, not_before, last_error, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 'queued', 0, ?, NULL, ?, ?)`,
-		newId('rj'),
-		input.discordId,
-		input.roleId,
-		input.op,
-		now,
-		now,
-		now,
-	);
+	db.insert(roleJobs)
+		.values({
+			id: newId('rj'),
+			discordId: input.discordId,
+			roleId: input.roleId,
+			op: input.op,
+			notBefore: now,
+			createdAt: now,
+			updatedAt: now,
+		})
+		.run();
 	return true;
 }
 
 export function queueRoleDiff(
-	db: SqlDatabase,
+	db: Database,
 	params: { discordId: string; missing: readonly string[]; unexpected: readonly string[] },
 	now: number = Date.now(),
 ): number {
@@ -114,36 +72,41 @@ export function queueRoleDiff(
 	return queued;
 }
 
-export function claimDueJob(db: SqlDatabase, now: number = Date.now()): RoleJob | null {
-	const row = claimNextDue<JobRow>(db, ROLE_JOBS, 'id, discord_id, role_id, op, attempts', now);
-	return row ? toJob(row) : null;
+export function claimDueJob(db: Database, now: number = Date.now()): RoleJob | null {
+	const row = claimNextDue(db, roleJobs, now);
+	return row ? { id: row.id, discordId: row.discordId, roleId: row.roleId, op: row.op, attempts: row.attempts } : null;
 }
 
-export function queueCounts(db: SqlDatabase): JobQueueCounts {
-	return countByState(db, ROLE_JOBS);
+export function queueCounts(db: Database): JobQueueCounts {
+	return countByState(db, roleJobs);
 }
 
-export function listRoleJobs(db: SqlDatabase, filter: { states?: RoleQueueState[]; limit: number }): RoleJobView[] {
+export function listRoleJobs(db: Database, filter: { states?: RoleQueueState[]; limit: number }): RoleJobView[] {
 	const states = filter.states ?? [];
-	const where = states.length > 0 ? `WHERE role_jobs.state IN (${states.map(() => '?').join(', ')})` : '';
+	const condition = states.length > 0 ? inArray(roleJobs.state, states) : undefined;
 	return db
-		.exec<JobViewRow>(
-			`SELECT role_jobs.id, role_jobs.discord_id, members.display_name, role_jobs.role_id, role_jobs.op,
-			        role_jobs.state, role_jobs.attempts, role_jobs.not_before, role_jobs.last_error, role_jobs.updated_at
-			 FROM role_jobs
-			 LEFT JOIN members ON members.discord_id = role_jobs.discord_id
-			 ${where}
-			 ORDER BY role_jobs.updated_at DESC
-			 LIMIT ?`,
-			...states,
-			filter.limit,
-		)
-		.toArray()
-		.map(toJobView);
+		.select({
+			id: roleJobs.id,
+			discordId: roleJobs.discordId,
+			displayName: members.displayName,
+			roleId: roleJobs.roleId,
+			op: roleJobs.op,
+			state: roleJobs.state,
+			attempts: roleJobs.attempts,
+			notBefore: roleJobs.notBefore,
+			lastError: roleJobs.lastError,
+			updatedAt: roleJobs.updatedAt,
+		})
+		.from(roleJobs)
+		.leftJoin(members, eq(members.discordId, roleJobs.discordId))
+		.where(condition)
+		.orderBy(desc(roleJobs.updatedAt))
+		.limit(filter.limit)
+		.all();
 }
 
-export function nextDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
-	return nextJobDueDelay(db, ROLE_JOBS, now);
+export function nextDueDelay(db: Database, now: number = Date.now()): number | null {
+	return nextJobDueDelay(db, roleJobs, now);
 }
 
 export type RoleResyncJob = {
@@ -151,55 +114,39 @@ export type RoleResyncJob = {
 	attempts: number;
 };
 
-type ResyncJobRow = {
-	discord_id: string;
-	attempts: number;
-};
-
-export function enqueueResyncJob(db: SqlDatabase, discordId: string, now: number = Date.now()): boolean {
-	const existing = db.exec<{ state: string }>('SELECT state FROM role_resync_jobs WHERE discord_id = ?', discordId).toArray()[0];
+export function enqueueResyncJob(db: Database, discordId: string, now: number = Date.now()): boolean {
+	const existing = db.select({ state: roleResyncJobs.state }).from(roleResyncJobs).where(eq(roleResyncJobs.discordId, discordId)).get();
 	if (!existing) {
-		db.exec(
-			`INSERT INTO role_resync_jobs (discord_id, state, attempts, not_before, last_error, created_at, updated_at)
-			 VALUES (?, 'queued', 0, ?, NULL, ?, ?)`,
-			discordId,
-			now,
-			now,
-			now,
-		);
+		db.insert(roleResyncJobs).values({ discordId, notBefore: now, createdAt: now, updatedAt: now }).run();
 		return true;
 	}
 	if (existing.state === 'queued') return false;
-	db.exec(
-		`UPDATE role_resync_jobs
-		 SET state = 'queued', attempts = 0, not_before = ?, last_error = NULL, updated_at = ?
-		 WHERE discord_id = ?`,
-		now,
-		now,
-		discordId,
-	);
+	db.update(roleResyncJobs)
+		.set({ state: 'queued', attempts: 0, notBefore: now, lastError: null, updatedAt: now })
+		.where(eq(roleResyncJobs.discordId, discordId))
+		.run();
 	return true;
 }
 
-export function claimDueResync(db: SqlDatabase, now: number = Date.now()): RoleResyncJob | null {
-	const row = claimNextDue<ResyncJobRow>(db, RESYNC_JOBS, 'discord_id, attempts', now);
-	return row ? { discordId: row.discord_id, attempts: row.attempts } : null;
+export function claimDueResync(db: Database, now: number = Date.now()): RoleResyncJob | null {
+	const row = claimNextDue(db, roleResyncJobs, now);
+	return row ? { discordId: row.discordId, attempts: row.attempts } : null;
 }
 
-export function markResyncDone(db: SqlDatabase, discordId: string, now: number = Date.now()): void {
-	markJobDone(db, RESYNC_JOBS, discordId, now);
+export function markResyncDone(db: Database, discordId: string, now: number = Date.now()): void {
+	markJobDone(db, roleResyncJobs, roleResyncJobs.discordId, discordId, now);
 }
 
-export function markResyncRetry(db: SqlDatabase, discordId: string, error: string, now: number = Date.now()): void {
-	markJobRetry(db, RESYNC_JOBS, discordId, error, now);
+export function markResyncRetry(db: Database, discordId: string, error: string, now: number = Date.now()): void {
+	markJobRetry(db, roleResyncJobs, roleResyncJobs.discordId, discordId, error, now);
 }
 
-export function resyncCounts(db: SqlDatabase): JobQueueCounts {
-	return countByState(db, RESYNC_JOBS);
+export function resyncCounts(db: Database): JobQueueCounts {
+	return countByState(db, roleResyncJobs);
 }
 
-export function nextResyncDueDelay(db: SqlDatabase, now: number = Date.now()): number | null {
-	return nextJobDueDelay(db, RESYNC_JOBS, now);
+export function nextResyncDueDelay(db: Database, now: number = Date.now()): number | null {
+	return nextJobDueDelay(db, roleResyncJobs, now);
 }
 
 export type RoleQueueRest = {
@@ -224,7 +171,7 @@ function failureDetail(status: number | undefined, message: string): string {
  * 429 は `DiscordRest` 側が retry_after を見て待つ。
  */
 export async function runRoleQueueOnce(params: {
-	db: SqlDatabase;
+	db: Database;
 	guildId: string;
 	rest: RoleQueueRest;
 	now?: number;
@@ -242,16 +189,16 @@ export async function runRoleQueueOnce(params: {
 		} else {
 			await params.rest.removeMemberRole(params.guildId, job.discordId, job.roleId);
 		}
-		markJobDone(params.db, ROLE_JOBS, job.id, now);
+		markJobDone(params.db, roleJobs, roleJobs.id, job.id, now);
 		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: true });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		const status = (error as { status?: number }).status;
 		const detail = failureDetail(status, message);
 		if (status === 403 || status === 404) {
-			markJobFailed(params.db, ROLE_JOBS, job.id, detail, now);
+			markJobFailed(params.db, roleJobs, roleJobs.id, job.id, detail, now);
 		} else {
-			markJobRetry(params.db, ROLE_JOBS, job.id, detail, now);
+			markJobRetry(params.db, roleJobs, roleJobs.id, job.id, detail, now);
 		}
 		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: false, error: detail });
 	}
