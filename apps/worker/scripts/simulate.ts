@@ -1,14 +1,10 @@
 #!/usr/bin/env node
 /**
- * Discord の interaction を手元で再現する。
- *
- * - 既定: 実際の app を Node 上で動かし、Discord REST だけを記録用の fetch に差し替える。
- * - `--url`: 起動中の `cf dev` に署名付きで POST し、偽 Discord API が受け取った返信を表示する。
+ * 起動中の `cf dev` に署名付きの interaction を送り、偽の Discord API が受け取った返信を表示する。
  *
  * 使い方:
- *   pnpm --filter @discord-manager/worker simulate member whoami --user 123... --seed-user
- *   pnpm --filter @discord-manager/worker simulate member list --admin --user 123...
  *   pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member whoami --user 123...
+ *   pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member list --admin --user 123...
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -22,31 +18,24 @@ import {
 	modalSubmitInteraction,
 	modalSummary,
 	pingInteraction,
-	simulateInteraction,
 	type SimulationUser,
 } from '../src/testing/interaction-harness';
-import { FakeGuildStore, type SeedMember } from '../src/testing/fake-guild-store';
 import { plainText } from '../src/discord/components';
 import { bytesToHex, hexToBytes } from '../src/lib/hex';
 
 type CliValues = {
 	user?: string;
 	name?: string;
-	grade?: string;
 	admin?: boolean;
 	guild?: string;
-	member?: string[];
-	profile?: string[];
 	option?: string[];
 	component?: string;
 	modal?: string;
 	value?: string[];
 	ping?: boolean;
-	'seed-user'?: boolean;
 	url?: string;
 	'fake-port'?: string;
 	timeout?: string;
-	json?: boolean;
 };
 
 const { values, positionals } = parseArgs({
@@ -54,21 +43,16 @@ const { values, positionals } = parseArgs({
 	options: {
 		user: { type: 'string' },
 		name: { type: 'string' },
-		grade: { type: 'string' },
 		admin: { type: 'boolean', default: false },
 		guild: { type: 'string' },
-		member: { type: 'string', multiple: true },
-		profile: { type: 'string', multiple: true },
 		option: { type: 'string', multiple: true },
 		component: { type: 'string' },
 		modal: { type: 'string' },
 		value: { type: 'string', multiple: true },
 		ping: { type: 'boolean', default: false },
-		'seed-user': { type: 'boolean', default: false },
 		url: { type: 'string' },
 		'fake-port': { type: 'string' },
 		timeout: { type: 'string' },
-		json: { type: 'boolean', default: false },
 	},
 });
 
@@ -90,17 +74,6 @@ function keyValue(values: string[] | undefined, label: string): Record<string, s
 	return result;
 }
 
-function parseSeed(value: string): SeedMember {
-	const [id, name, grade, status] = value.split(',').map((part) => part.trim());
-	if (!id || !name) throw new Error(`--member は id,name,grade,status の形式で指定してください: ${value}`);
-	return {
-		id,
-		name,
-		grade: grade ? Number(grade) : null,
-		status: (status || 'active') as SeedMember['status'],
-	};
-}
-
 function buildPayload() {
 	if (cli.ping) return pingInteraction();
 	if (cli.component) return componentInteraction({ customId: cli.component, user, guildId });
@@ -109,63 +82,9 @@ function buildPayload() {
 	}
 	const path = positionals.join(' ').trim();
 	if (!path) {
-		throw new Error('コマンドを指定してください（例: simulate member whoami --user 123... --seed-user）');
+		throw new Error('コマンドを指定してください（例: simulate --url http://127.0.0.1:8787 member whoami --user 123...）');
 	}
 	return commandInteraction({ path, options: keyValue(cli.option, '--option'), user, guildId });
-}
-
-function printResult(result: Awaited<ReturnType<typeof simulateInteraction>>) {
-	if (cli.json) {
-		console.log(JSON.stringify({ ack: result.ack, replies: result.replies, requests: result.requests }, null, 2));
-		return;
-	}
-
-	console.log(`ACK ${result.ack.status}`);
-	console.log(JSON.stringify(result.ack.body, null, 2));
-
-	const type = typeof result.ack.body === 'object' && result.ack.body !== null ? (result.ack.body as { type?: unknown }).type : undefined;
-	if (type === 1) {
-		console.log('\nPONG');
-		return;
-	}
-
-	const modal = modalSummary(result.ack.body);
-	if (modal) {
-		console.log(`\nMODAL: ${modal.title}`);
-		if (modal.text) console.log(modal.text);
-		return;
-	}
-
-	const immediate = ackText(result.ack.body);
-	if (immediate) {
-		console.log('\n--- reply ---');
-		console.log(immediate);
-		return;
-	}
-
-	if (result.replies.length === 0) {
-		console.log('\n(返信なし)');
-		return;
-	}
-	for (const reply of result.replies) {
-		console.log('\n--- reply ---');
-		console.log(reply);
-	}
-}
-
-async function runLocal() {
-	const store = new FakeGuildStore();
-	for (const seed of cli.member ?? []) store.seedMember(parseSeed(seed));
-	if (cli['seed-user']) {
-		store.seedMember({
-			id: userId,
-			name: userName,
-			grade: cli.grade ? Number(cli.grade) : 3,
-			status: 'active',
-			profile: keyValue(cli.profile, '--profile'),
-		});
-	}
-	printResult(await simulateInteraction(buildPayload(), { store, guildId, quiet: true }));
 }
 
 type DevKeys = { publicKey: string; privateKey: string };
@@ -292,12 +211,9 @@ async function startFakeDiscord() {
 	};
 }
 
-async function runRemote() {
+async function run() {
 	const url = (cli.url ?? '').replace(/\/$/, '');
 	if (!url) throw new Error('--url を指定してください（例: --url http://127.0.0.1:8787）');
-	if ((cli.member?.length ?? 0) > 0 || cli['seed-user']) {
-		console.warn('--member / --seed-user は --url では使えません（開発用 Durable Object のデータが使われます）');
-	}
 	const keys = await loadOrCreateKeys();
 	await assertDevVars(keys);
 
@@ -351,8 +267,7 @@ async function runRemote() {
 }
 
 try {
-	if (cli.url) await runRemote();
-	else await runLocal();
+	await run();
 } catch (error) {
 	console.error(error instanceof Error ? error.message : String(error));
 	process.exitCode = 1;

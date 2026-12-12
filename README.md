@@ -31,34 +31,21 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 
 ## 手元で interaction を試す
 
-Discord に接続せず、署名付きの interaction を実際のルートに通して、返信内容を確認できる。
-
-```sh
-# 登録済みの自分として /member whoami
-pnpm --filter @discord-manager/worker simulate member whoami \
-  --user 111111111111111111 --name okazu --seed-user --grade 3
-
-# 管理者として /member list
-pnpm --filter @discord-manager/worker simulate member list \
-  --admin --user 111111111111111111 \
-  --member 111111111111111111,okazu,3,active
-
-```
-
-承認待ちなど状態が必要なものは、`src/interactions/scenario.test.ts` の seed 例を参考にする。
-
-主な option は `--option key=value`（コマンドの引数）、`--profile key=value`、`--member id,name,grade,status`、`--json`。
-このモードは Node 上で動作するため、Durable Object の SQLite や alarm は使わず、action / dispatch / Discord REST との配線を確認するためのもの。
-
-起動中の `cf dev` を実際の HTTP 経由で呼びたいときは `--url` を使う。偽の Discord API が返信を表示する。
+起動中の `cf dev` に署名付きの interaction を送り、偽の Discord API が受け取った返信を表示する。開発用 Durable Object の SQLite をそのまま使う。
 
 ```sh
 # .dev.vars に DISCORD_API_BASE=http://127.0.0.1:8788 を足す（または cf dev -- --var DISCORD_API_BASE:http://127.0.0.1:8788）
 pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member whoami --user 111111111111111111
+
+# 管理者として /member list
+pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 \
+  member list --admin --user 111111111111111111
 ```
 
 初回は `apps/worker/.dev.keys.json` に開発用の鍵を作成する。表示された公開鍵を `.dev.vars` の `DISCORD_PUBLIC_KEY` に設定し、`cf dev` を起動し直す。
-`--url` モードは開発用 Durable Object のデータを使うため、`--member` / `--seed-user` では seed しない。
+
+主な option は `--option key=value`（コマンドの引数）、`--component customId`、`--modal customId --value key=value`、`--ping`。
+状態を seed した通し確認は `src/interactions/scenario.test.ts` を参考にする（実 Durable Object を使う）。
 
 ## デプロイ
 

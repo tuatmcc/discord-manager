@@ -10,7 +10,7 @@ import { app } from '../app';
 import { plainText } from '../discord/components';
 import { MANAGE_GUILD } from '../discord/permissions';
 import { bytesToHex } from '../lib/hex';
-import { FakeGuildStore } from './fake-guild-store';
+import type { GuildStoreApi } from '../guild-store/contract';
 
 export const DEFAULT_GUILD_ID = '967510601578446941';
 
@@ -51,15 +51,14 @@ export type InteractionSimulation = {
 	ack: { status: number; body: unknown };
 	replies: string[];
 	requests: RecordedDiscordRequest[];
-	store: FakeGuildStore;
+	store: GuildStoreApi;
 };
 
 export type SimulateOptions = {
-	store?: FakeGuildStore;
+	/** 実 DO の stub を渡す。保存則・並行性を検証したいときは cloudflare:test で用意する。 */
+	store: GuildStoreApi;
 	discord?: DiscordFixture;
 	guildId?: string;
-	/** 経路の `stage` ログを出さない（CLI 用）。 */
-	quiet?: boolean;
 };
 
 function manifestOptions(options: ManifestOption[] | undefined, provided: Record<string, unknown>): Record<string, unknown>[] {
@@ -252,9 +251,9 @@ function fakeDiscordFetch(
  */
 export async function simulateInteraction(
 	payload: APIApplicationCommandInteraction | APIMessageComponentInteraction | APIModalSubmitInteraction | APIPingInteraction,
-	options: SimulateOptions = {},
+	options: SimulateOptions,
 ): Promise<InteractionSimulation> {
-	const store = options.store ?? new FakeGuildStore();
+	const store = options.store;
 	const guildId = options.guildId ?? DEFAULT_GUILD_ID;
 	const fixture: DiscordFixture = options.discord ?? {};
 
@@ -267,10 +266,8 @@ export async function simulateInteraction(
 	const recorded: RecordedDiscordRequest[] = [];
 	const replies: string[] = [];
 	const originalFetch = globalThis.fetch;
-	const originalLog = console.log;
 	globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
 		fakeDiscordFetch(input, init, fixture, recorded, replies)) as typeof fetch;
-	if (options.quiet) console.log = () => {};
 
 	const tasks: Promise<unknown>[] = [];
 	const executionCtx = {
@@ -305,7 +302,6 @@ export async function simulateInteraction(
 		return { ack: { status: response.status, body: ackBody }, replies, requests: recorded, store };
 	} finally {
 		globalThis.fetch = originalFetch;
-		console.log = originalLog;
 	}
 }
 
