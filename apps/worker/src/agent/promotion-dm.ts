@@ -1,7 +1,7 @@
 import type { PromotionCampaign, PromotionTarget } from '../domain/types';
 import { promotionDmMessage } from '../discord/promotion';
 import * as queries from './queries';
-import type { SqlDatabase } from './sql';
+import type { Database } from './database';
 
 /** 1回の alarm で送る人数。Free プランのサブリクエスト上限（1人2回）に収める。 */
 export const PROMOTION_DM_BATCH_SIZE = 10;
@@ -27,7 +27,7 @@ export type PromotionDmBatch = {
  * alarm が途中で切れても次の tick で続きから再開できる。
  */
 export async function deliverPromotionDms(params: {
-	db: SqlDatabase;
+	db: Database;
 	campaign: PromotionCampaign;
 	rest: PromotionDmRest;
 	batchSize?: number;

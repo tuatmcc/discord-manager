@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PromotionCampaign } from '../domain/types';
-import { withTestDatabase } from '../testing/test-database';
+import { withTestDatabase, type TestDatabase } from '../testing/test-database';
 import { deliverPromotionDms } from './promotion-dm';
 import * as queries from './queries';
-import type { SqlDatabase } from './sql';
 
 const CAMPAIGN: PromotionCampaign = {
 	fiscalYear: 2026,
@@ -13,7 +12,7 @@ const CAMPAIGN: PromotionCampaign = {
 	origin: 'https://example.com',
 };
 
-function setup(db: SqlDatabase, discordIds: string[]) {
+function setup(db: TestDatabase, discordIds: string[]) {
 	queries.createPromotionCampaign(db, CAMPAIGN);
 	queries.addPromotionTargets(
 		db,

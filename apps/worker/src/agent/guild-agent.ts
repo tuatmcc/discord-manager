@@ -22,7 +22,9 @@ import {
 	ROLE_QUEUE_SPACING_MS,
 	runRoleQueueOnce,
 } from './role-queue';
-import { migrate, type SqlDatabase } from './sql';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { createDatabase, migrateDatabase, type Database } from './database';
+import { auditLog, pendingActions } from './schema';
 import { DiscordApiError, discordRestFor, type DiscordRest } from '../discord/rest';
 import type {
 	PendingField,
@@ -44,40 +46,39 @@ const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROLE_START_DELAY_MS = 500;
 const MEMBERSHIP_CHECK_CONCURRENCY = 8;
 
-type PendingViewRow = {
-	id: string;
-	action_id: string;
-	fields_json: string | null;
-	summary: string;
-	requested_by: string;
-	requested_at: number;
-	expires_at: number;
-	state: string;
-	resolved_by: string | null;
-	resolved_at: number | null;
+type PendingRow = typeof pendingActions.$inferSelect;
+type PendingViewRow = Omit<PendingRow, 'inputJson'>;
+
+const pendingViewColumns = {
+	id: pendingActions.id,
+	actionId: pendingActions.actionId,
+	fieldsJson: pendingActions.fieldsJson,
+	summary: pendingActions.summary,
+	requestedBy: pendingActions.requestedBy,
+	requestedAt: pendingActions.requestedAt,
+	expiresAt: pendingActions.expiresAt,
+	state: pendingActions.state,
+	resolvedBy: pendingActions.resolvedBy,
+	resolvedAt: pendingActions.resolvedAt,
 };
-
-type PendingRow = PendingViewRow & { input_json: string };
-
-const PENDING_VIEW_COLUMNS = 'id, action_id, fields_json, summary, requested_by, requested_at, expires_at, state, resolved_by, resolved_at';
 
 function toPendingView(row: PendingViewRow): PendingActionView {
 	return {
 		id: row.id,
-		actionId: row.action_id,
-		fields: parsePendingFields(row.fields_json),
+		actionId: row.actionId,
+		fields: parsePendingFields(row.fieldsJson),
 		summary: row.summary,
-		requestedBy: row.requested_by,
-		requestedAt: row.requested_at,
-		expiresAt: row.expires_at,
-		state: row.state as PendingState,
-		resolvedBy: row.resolved_by,
-		resolvedAt: row.resolved_at,
+		requestedBy: row.requestedBy,
+		requestedAt: row.requestedAt,
+		expiresAt: row.expiresAt,
+		state: row.state,
+		resolvedBy: row.resolvedBy,
+		resolvedAt: row.resolvedAt,
 	};
 }
 
 function toPending(row: PendingRow): PendingAction {
-	return { ...toPendingView(row), input: JSON.parse(row.input_json) as Record<string, unknown> };
+	return { ...toPendingView(row), input: JSON.parse(row.inputJson) as Record<string, unknown> };
 }
 
 function parsePendingFields(json: string | null): PendingField[] {
@@ -99,7 +100,7 @@ function parsePendingFields(json: string | null): PendingField[] {
 
 export class GuildAgent extends DurableObject<Env> {
 	private readonly guildId: string;
-	private readonly db: SqlDatabase;
+	private readonly db: Database;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -108,13 +109,9 @@ export class GuildAgent extends DurableObject<Env> {
 			throw new Error(`GuildAgent は guild:<guildId> という名前でしか作れない: ${ctx.id.name ?? '(名前なし)'}`);
 		}
 		this.guildId = guildId;
-		const storage = ctx.storage;
-		this.db = {
-			exec: storage.sql.exec.bind(storage.sql) as SqlDatabase['exec'],
-			transactionSync: storage.transactionSync.bind(storage),
-		};
+		this.db = createDatabase(ctx.storage);
 		void ctx.blockConcurrencyWhile(async () => {
-			migrate(this.db);
+			await migrateDatabase(ctx.storage);
 			if (nextDueDelay(this.db) !== null || nextResyncDueDelay(this.db) !== null || queries.getOpenPromotionCampaign(this.db) !== null) {
 				await this.scheduleAlarm(1_000);
 			}
@@ -444,37 +441,41 @@ export class GuildAgent extends DurableObject<Env> {
 	}): PendingAction {
 		const now = Date.now();
 		const id = newId('pa');
-		this.ctx.storage.sql.exec(
-			`INSERT INTO pending_actions (id, action_id, input_json, fields_json, summary, requested_by, requested_at, expires_at, state)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
-			id,
-			input.actionId,
-			JSON.stringify(input.input),
-			input.fields && input.fields.length > 0 ? JSON.stringify(input.fields) : null,
-			input.summary,
-			input.requestedBy,
-			now,
-			now + (input.ttlMs ?? DEFAULT_PENDING_TTL_MS),
-		);
+		this.db
+			.insert(pendingActions)
+			.values({
+				id,
+				actionId: input.actionId,
+				inputJson: JSON.stringify(input.input),
+				fieldsJson: input.fields && input.fields.length > 0 ? JSON.stringify(input.fields) : null,
+				summary: input.summary,
+				requestedBy: input.requestedBy,
+				requestedAt: now,
+				expiresAt: now + (input.ttlMs ?? DEFAULT_PENDING_TTL_MS),
+			})
+			.run();
 		const created = this.getPending(id);
 		if (!created) throw new Error('pending create failed');
 		return created;
 	}
 
 	getPending(id: string): PendingAction | null {
-		const row = this.ctx.storage.sql.exec<PendingRow>('SELECT * FROM pending_actions WHERE id = ?', id).toArray()[0];
+		const row = this.db.select().from(pendingActions).where(eq(pendingActions.id, id)).get();
 		return row ? toPending(row) : null;
 	}
 
 	listApplyPending(discordId: string): PendingActionView[] {
-		return this.ctx.storage.sql
-			.exec<PendingViewRow>(
-				`SELECT ${PENDING_VIEW_COLUMNS} FROM pending_actions
-				 WHERE action_id = ? AND json_extract(input_json, '$.user') = ? ORDER BY requested_at DESC`,
-				REGISTER_EXECUTE_ACTION_ID,
-				discordId,
+		return this.db
+			.select(pendingViewColumns)
+			.from(pendingActions)
+			.where(
+				and(
+					eq(pendingActions.actionId, REGISTER_EXECUTE_ACTION_ID),
+					sql`json_extract(${pendingActions.inputJson}, '$.user') = ${discordId}`,
+				),
 			)
-			.toArray()
+			.orderBy(desc(pendingActions.requestedAt))
+			.all()
 			.map(toPendingView);
 	}
 
@@ -507,44 +508,45 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	listPending(state: string = 'open'): PendingActionView[] {
-		return this.ctx.storage.sql
-			.exec<PendingViewRow>(`SELECT ${PENDING_VIEW_COLUMNS} FROM pending_actions WHERE state = ? ORDER BY requested_at`, state)
-			.toArray()
+		return this.db
+			.select(pendingViewColumns)
+			.from(pendingActions)
+			.where(eq(pendingActions.state, state as PendingState))
+			.orderBy(asc(pendingActions.requestedAt))
+			.all()
 			.map(toPendingView);
 	}
 
 	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): boolean {
-		const updated = this.ctx.storage.sql
-			.exec<{ id: string }>(
-				`UPDATE pending_actions SET state = ?, resolved_by = ?, resolved_at = ? WHERE id = ? AND state = 'open' RETURNING id`,
-				state,
-				resolvedBy,
-				Date.now(),
-				id,
-			)
-			.toArray();
+		const updated = this.db
+			.update(pendingActions)
+			.set({ state, resolvedBy, resolvedAt: Date.now() })
+			.where(and(eq(pendingActions.id, id), eq(pendingActions.state, 'open')))
+			.returning({ id: pendingActions.id })
+			.all();
 		return updated.length === 1;
 	}
 
 	recordAudit(entry: AuditEntry): void {
-		this.ctx.storage.sql.exec(
-			'INSERT INTO audit_log (id, at, actor_id, action, target, detail_json) VALUES (?, ?, ?, ?, ?, ?)',
-			newId('au'),
-			Date.now(),
-			entry.actorId,
-			entry.action,
-			entry.target ?? null,
-			entry.detail === undefined || entry.detail === null ? null : JSON.stringify(entry.detail),
-		);
+		this.db
+			.insert(auditLog)
+			.values({
+				id: newId('au'),
+				at: Date.now(),
+				actorId: entry.actorId,
+				action: entry.action,
+				target: entry.target ?? null,
+				detailJson: entry.detail === undefined || entry.detail === null ? null : JSON.stringify(entry.detail),
+			})
+			.run();
 	}
 
 	listAudit(limit = 20): { at: number; actorId: string; action: string; target: string | null }[] {
-		return this.ctx.storage.sql
-			.exec<{ at: number; actor_id: string; action: string; target: string | null }>(
-				'SELECT at, actor_id, action, target FROM audit_log ORDER BY at DESC LIMIT ?',
-				Math.min(limit, 100),
-			)
-			.toArray()
-			.map((row) => ({ at: row.at, actorId: row.actor_id, action: row.action, target: row.target }));
+		return this.db
+			.select({ at: auditLog.at, actorId: auditLog.actorId, action: auditLog.action, target: auditLog.target })
+			.from(auditLog)
+			.orderBy(desc(auditLog.at))
+			.limit(Math.min(limit, 100))
+			.all();
 	}
 }

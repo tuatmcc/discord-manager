@@ -1,193 +1,152 @@
-export type Migration = {
-	version: number;
-	statements: string[];
-};
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { MemberStatus, PendingState, PromotionChoice } from '../domain/types';
+import type { RoleOp, RoleQueueState } from '../domain/role-job';
 
-export const MIGRATIONS: Migration[] = [
+export const schemaMeta = sqliteTable('schema_meta', {
+	key: text('key').primaryKey(),
+	value: text('value').notNull(),
+});
+
+export const members = sqliteTable(
+	'members',
 	{
-		version: 1,
-		statements: [
-			'DROP TABLE IF EXISTS members',
-			`CREATE TABLE members (
-				discord_id     TEXT PRIMARY KEY,
-				display_name   TEXT NOT NULL,
-				status         TEXT NOT NULL DEFAULT 'pending',
-				enrolled_year  INTEGER,
-				grade_override INTEGER,
-				joined_at      INTEGER,
-				approved_at    INTEGER,
-				left_at        INTEGER,
-				consent_at     INTEGER,
-				source         TEXT,
-				updated_at     INTEGER NOT NULL
-			)`,
-			`CREATE TABLE member_profile_fields (
-				discord_id TEXT NOT NULL,
-				field_key  TEXT NOT NULL,
-				value      TEXT,
-				updated_at INTEGER NOT NULL,
-				PRIMARY KEY (discord_id, field_key),
-				FOREIGN KEY (discord_id) REFERENCES members(discord_id) ON DELETE CASCADE
-			)`,
-			`CREATE TABLE member_year_records (
-				discord_id  TEXT NOT NULL,
-				fiscal_year INTEGER NOT NULL,
-				grade       INTEGER,
-				status      TEXT NOT NULL,
-				note        TEXT,
-				recorded_at INTEGER NOT NULL,
-				PRIMARY KEY (discord_id, fiscal_year)
-			)`,
-			`CREATE TABLE guild_settings (
-				key        TEXT PRIMARY KEY,
-				value      TEXT NOT NULL,
-				updated_at INTEGER NOT NULL
-			)`,
-			`CREATE TABLE IF NOT EXISTS pending_actions (
-				id           TEXT PRIMARY KEY,
-				action_id    TEXT NOT NULL,
-				input_json   TEXT NOT NULL,
-				summary      TEXT NOT NULL,
-				requested_by TEXT NOT NULL,
-				requested_at INTEGER NOT NULL,
-				expires_at   INTEGER NOT NULL,
-				state        TEXT NOT NULL DEFAULT 'open',
-				resolved_by  TEXT,
-				resolved_at  INTEGER
-			)`,
-			`CREATE TABLE IF NOT EXISTS audit_log (
-				id          TEXT PRIMARY KEY,
-				at          INTEGER NOT NULL,
-				actor_id    TEXT NOT NULL,
-				action      TEXT NOT NULL,
-				target      TEXT,
-				detail_json TEXT
-			)`,
-			'CREATE INDEX idx_members_status ON members(status)',
-			'CREATE INDEX idx_members_enrolled_year ON members(enrolled_year)',
-			'CREATE INDEX idx_profile_key ON member_profile_fields(field_key)',
-			'CREATE INDEX idx_year_records_year ON member_year_records(fiscal_year)',
-			'CREATE INDEX IF NOT EXISTS idx_pending_state ON pending_actions(state)',
-			'CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC)',
-		],
+		discordId: text('discord_id').primaryKey(),
+		displayName: text('display_name').notNull(),
+		username: text('username'),
+		status: text('status').$type<MemberStatus>().notNull().default('pending'),
+		grade: integer('grade'),
+		joinedAt: integer('joined_at'),
+		approvedAt: integer('approved_at'),
+		leftAt: integer('left_at'),
+		consentAt: integer('consent_at'),
+		source: text('source'),
+		updatedAt: integer('updated_at').notNull(),
 	},
+	(table) => [index('idx_members_status').on(table.status)],
+);
+
+export const memberProfileFields = sqliteTable(
+	'member_profile_fields',
 	{
-		version: 2,
-		statements: [
-			`CREATE TABLE IF NOT EXISTS role_jobs (
-				id         TEXT PRIMARY KEY,
-				discord_id TEXT NOT NULL,
-				role_id    TEXT NOT NULL,
-				op         TEXT NOT NULL,
-				state      TEXT NOT NULL DEFAULT 'queued',
-				attempts   INTEGER NOT NULL DEFAULT 0,
-				not_before INTEGER NOT NULL,
-				last_error TEXT,
-				created_at INTEGER NOT NULL,
-				updated_at INTEGER NOT NULL
-			)`,
-			`CREATE INDEX IF NOT EXISTS idx_role_jobs_due ON role_jobs(state, not_before)`,
-			`CREATE INDEX IF NOT EXISTS idx_role_jobs_member ON role_jobs(discord_id, role_id, op, state)`,
-		],
+		discordId: text('discord_id')
+			.notNull()
+			.references(() => members.discordId, { onDelete: 'cascade' }),
+		fieldKey: text('field_key').notNull(),
+		value: text('value'),
+		updatedAt: integer('updated_at').notNull(),
 	},
+	(table) => [primaryKey({ columns: [table.discordId, table.fieldKey] }), index('idx_profile_key').on(table.fieldKey)],
+);
+
+export const memberYearRecords = sqliteTable(
+	'member_year_records',
 	{
-		version: 3,
-		statements: [
-			`CREATE TABLE IF NOT EXISTS modal_claims (
-				token      TEXT PRIMARY KEY,
-				expires_at INTEGER NOT NULL
-			)`,
-			'CREATE INDEX IF NOT EXISTS idx_modal_claims_expiry ON modal_claims(expires_at)',
-		],
+		discordId: text('discord_id').notNull(),
+		fiscalYear: integer('fiscal_year').notNull(),
+		grade: integer('grade'),
+		status: text('status').$type<MemberStatus>().notNull(),
+		note: text('note'),
+		recordedAt: integer('recorded_at').notNull(),
 	},
+	(table) => [primaryKey({ columns: [table.discordId, table.fiscalYear] }), index('idx_year_records_year').on(table.fiscalYear)],
+);
+
+export const guildSettings = sqliteTable('guild_settings', {
+	key: text('key').primaryKey(),
+	value: text('value').notNull(),
+	updatedAt: integer('updated_at').notNull(),
+});
+
+export const pendingActions = sqliteTable(
+	'pending_actions',
 	{
-		version: 4,
-		statements: [
-			`CREATE TABLE IF NOT EXISTS apply_drafts (
-				id         TEXT PRIMARY KEY,
-				discord_id TEXT NOT NULL,
-				data_json  TEXT NOT NULL,
-				created_at INTEGER NOT NULL,
-				updated_at INTEGER NOT NULL,
-				expires_at INTEGER NOT NULL
-			)`,
-			'CREATE INDEX IF NOT EXISTS idx_apply_drafts_expiry ON apply_drafts(expires_at)',
-		],
+		id: text('id').primaryKey(),
+		actionId: text('action_id').notNull(),
+		inputJson: text('input_json').notNull(),
+		fieldsJson: text('fields_json'),
+		summary: text('summary').notNull(),
+		requestedBy: text('requested_by').notNull(),
+		requestedAt: integer('requested_at').notNull(),
+		expiresAt: integer('expires_at').notNull(),
+		state: text('state').$type<PendingState>().notNull().default('open'),
+		resolvedBy: text('resolved_by'),
+		resolvedAt: integer('resolved_at'),
 	},
+	(table) => [index('idx_pending_state').on(table.state)],
+);
+
+export const auditLog = sqliteTable(
+	'audit_log',
 	{
-		version: 5,
-		statements: [
-			"ALTER TABLE apply_drafts ADD COLUMN status TEXT NOT NULL DEFAULT 'open'",
-			'ALTER TABLE pending_actions ADD COLUMN fields_json TEXT',
-		],
+		id: text('id').primaryKey(),
+		at: integer('at').notNull(),
+		actorId: text('actor_id').notNull(),
+		action: text('action').notNull(),
+		target: text('target'),
+		detailJson: text('detail_json'),
 	},
+	(table) => [index('idx_audit_at').on(table.at)],
+);
+
+export const roleJobs = sqliteTable(
+	'role_jobs',
 	{
-		version: 6,
-		statements: [
-			`UPDATE members SET grade_override = MIN(MAX(
-				(CAST(strftime('%Y', 'now', '+9 hours') AS INTEGER)
-					- (CASE WHEN CAST(strftime('%m', 'now', '+9 hours') AS INTEGER) < 4 THEN 1 ELSE 0 END))
-				- enrolled_year + 1, 1), 10)
-			 WHERE grade_override IS NULL AND enrolled_year IS NOT NULL`,
-			'DROP INDEX IF EXISTS idx_members_enrolled_year',
-			'ALTER TABLE members DROP COLUMN enrolled_year',
-			'ALTER TABLE members RENAME COLUMN grade_override TO grade',
-			`CREATE TABLE IF NOT EXISTS promotion_campaigns (
-				fiscal_year INTEGER PRIMARY KEY,
-				started_at  INTEGER NOT NULL,
-				deadline_at INTEGER NOT NULL,
-				closed_at   INTEGER
-			)`,
-			`CREATE TABLE IF NOT EXISTS promotion_targets (
-				fiscal_year INTEGER NOT NULL,
-				discord_id  TEXT NOT NULL,
-				grade_from  INTEGER,
-				dm_state    TEXT NOT NULL DEFAULT 'pending',
-				dm_error    TEXT,
-				reminders   INTEGER NOT NULL DEFAULT 0,
-				answered_at INTEGER,
-				choice      TEXT,
-				note        TEXT,
-				grade_to    INTEGER,
-				PRIMARY KEY (fiscal_year, discord_id)
-			)`,
-			'CREATE INDEX IF NOT EXISTS idx_promotion_targets_open ON promotion_targets(fiscal_year, answered_at)',
-		],
+		id: text('id').primaryKey(),
+		discordId: text('discord_id').notNull(),
+		roleId: text('role_id').notNull(),
+		op: text('op').$type<RoleOp>().notNull(),
+		state: text('state').$type<RoleQueueState>().notNull().default('queued'),
+		attempts: integer('attempts').notNull().default(0),
+		notBefore: integer('not_before').notNull(),
+		lastError: text('last_error'),
+		createdAt: integer('created_at').notNull(),
+		updatedAt: integer('updated_at').notNull(),
 	},
+	(table) => [
+		index('idx_role_jobs_due').on(table.state, table.notBefore),
+		index('idx_role_jobs_member').on(table.discordId, table.roleId, table.op, table.state),
+	],
+);
+
+export const roleResyncJobs = sqliteTable(
+	'role_resync_jobs',
 	{
-		version: 7,
-		statements: [
-			'DROP INDEX IF EXISTS idx_apply_drafts_expiry',
-			'DROP TABLE IF EXISTS apply_drafts',
-			'DROP INDEX IF EXISTS idx_modal_claims_expiry',
-			'DROP TABLE IF EXISTS modal_claims',
-		],
+		discordId: text('discord_id').primaryKey(),
+		state: text('state').$type<RoleQueueState>().notNull().default('queued'),
+		attempts: integer('attempts').notNull().default(0),
+		notBefore: integer('not_before').notNull(),
+		lastError: text('last_error'),
+		createdAt: integer('created_at').notNull(),
+		updatedAt: integer('updated_at').notNull(),
 	},
+	(table) => [index('idx_role_resync_due').on(table.state, table.notBefore)],
+);
+
+export const promotionCampaigns = sqliteTable('promotion_campaigns', {
+	fiscalYear: integer('fiscal_year').primaryKey(),
+	startedAt: integer('started_at').notNull(),
+	deadlineAt: integer('deadline_at').notNull(),
+	closedAt: integer('closed_at'),
+	unreachableReportedAt: integer('unreachable_reported_at'),
+	origin: text('origin'),
+});
+
+export const promotionTargets = sqliteTable(
+	'promotion_targets',
 	{
-		version: 8,
-		statements: [
-			`CREATE TABLE IF NOT EXISTS role_resync_jobs (
-				discord_id TEXT PRIMARY KEY,
-				state      TEXT NOT NULL DEFAULT 'queued',
-				attempts   INTEGER NOT NULL DEFAULT 0,
-				not_before INTEGER NOT NULL,
-				last_error TEXT,
-				created_at INTEGER NOT NULL,
-				updated_at INTEGER NOT NULL
-			)`,
-			'CREATE INDEX IF NOT EXISTS idx_role_resync_due ON role_resync_jobs(state, not_before)',
-		],
+		fiscalYear: integer('fiscal_year').notNull(),
+		discordId: text('discord_id').notNull(),
+		gradeFrom: integer('grade_from'),
+		dmState: text('dm_state').$type<'pending' | 'sent' | 'failed'>().notNull().default('pending'),
+		dmError: text('dm_error'),
+		reminders: integer('reminders').notNull().default(0),
+		answeredAt: integer('answered_at'),
+		choice: text('choice').$type<PromotionChoice>(),
+		note: text('note'),
+		gradeTo: integer('grade_to'),
 	},
-	{
-		version: 9,
-		statements: ['ALTER TABLE promotion_campaigns ADD COLUMN unreachable_reported_at INTEGER'],
-	},
-	{
-		version: 10,
-		statements: ['ALTER TABLE promotion_campaigns ADD COLUMN origin TEXT'],
-	},
-	{
-		version: 11,
-		statements: ['ALTER TABLE members ADD COLUMN username TEXT'],
-	},
-];
+	(table) => [
+		primaryKey({ columns: [table.fiscalYear, table.discordId] }),
+		index('idx_promotion_targets_open').on(table.fiscalYear, table.answeredAt),
+	],
+);

@@ -3,8 +3,7 @@ import { ChannelType } from 'discord-api-types/v10';
 import { describe, expect, it, vi } from 'vitest';
 import type { GuildStoreApi } from '../guild-store/contract';
 import * as queries from '../agent/queries';
-import type { SqlDatabase } from '../agent/sql';
-import { withTestDatabase } from '../testing/test-database';
+import { withTestDatabase, type TestDatabase } from '../testing/test-database';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { approvalChannelClear, approvalChannelSet, gradeRoleClear, gradeRoleSet } from './settings';
@@ -30,7 +29,7 @@ function replyText(result: ActionResult): string {
 }
 
 function context(
-	db: SqlDatabase,
+	db: TestDatabase,
 	options: { guildId?: string; roles?: APIRole[]; channels?: RESTGetAPIGuildChannelsResult; restError?: Error } = {},
 ): ActionContext {
 	const setGradeRole = async (grade: number, roleId: string) => queries.setGradeRole(db, grade, roleId);
