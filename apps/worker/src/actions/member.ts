@@ -32,6 +32,7 @@ const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().
 const optionalGrade = z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(10).optional());
 
 const registrationFields = {
+	username: z.string().optional(),
 	display_name: z.string().trim().min(1).max(100),
 	// コマンド / モーダルの項目名（Discord は小文字のみ許可）に合わせる
 	grade: optionalGrade,
@@ -44,6 +45,7 @@ const registerExecuteInput = z.object({ user: snowflake, ...registrationFields, 
 
 type Registration = {
 	user: string;
+	username?: string;
 	display_name: string;
 	grade?: number;
 	full_name?: string;
@@ -61,6 +63,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 
 	const member = await ctx.guildStore.upsertMember({
 		discordId: input.user,
+		username: input.username,
 		displayName: input.display_name,
 		grade: input.grade ?? undefined,
 		status: input.activate ? 'active' : undefined,

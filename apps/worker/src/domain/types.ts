@@ -14,6 +14,8 @@ export type MemberStatus = (typeof MemberStatus)[keyof typeof MemberStatus];
 export type Member = {
 	discordId: string;
 	displayName: string;
+	/** Discord のユーザー名。サーバー表示名とは別に保存する。 */
+	username?: string | null;
 	status: MemberStatus;
 	/** 学年。これが正（1〜4=学部、5〜6=修士、10=OB・OG）。null は不明。 */
 	grade: number | null;
@@ -58,6 +60,8 @@ export type YearRecord = {
 export type NewMember = {
 	discordId: string;
 	displayName: string;
+	/** Discord のユーザー名。サーバー表示名とは別に保存する。 */
+	username?: string | null;
 	status?: MemberStatus;
 	/** 学年。undefined なら変更せず、null なら不明にする。 */
 	grade?: number | null;

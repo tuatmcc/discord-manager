@@ -125,6 +125,10 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.listMembers(this.db, filter);
 	}
 
+	listDashboardMembers(filter: { status?: string; grade?: number } = {}) {
+		return queries.listDashboardMembers(this.db, filter);
+	}
+
 	getMember(discordId: string): Member | null {
 		return queries.getMember(this.db, discordId);
 	}
@@ -229,7 +233,8 @@ export class GuildAgent extends DurableObject<Env> {
 
 	private async isGuildMember(rest: DiscordRest, discordId: string): Promise<boolean> {
 		try {
-			await rest.getMember(this.guildId, discordId);
+			const member = await rest.getMember(this.guildId, discordId);
+			queries.setMemberUsername(this.db, discordId, member.user.username);
 			return true;
 		} catch (error) {
 			if (error instanceof DiscordApiError && error.status === 404) return false;
@@ -247,6 +252,7 @@ export class GuildAgent extends DurableObject<Env> {
 		try {
 			const discordMember = await rest.getMember(this.guildId, discordId);
 			actualRoleIds = discordMember.roles;
+			queries.setMemberUsername(this.db, discordId, discordMember.user.username);
 		} catch (error) {
 			if ((error as { status?: number }).status === 404) return { queued: 0 };
 			throw error;

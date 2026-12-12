@@ -103,6 +103,13 @@ export class FakeGuildStore implements GuildStoreApi {
 		);
 	}
 
+	async listDashboardMembers(filter: { status?: string; grade?: number } = {}) {
+		return (await this.listMembers(filter)).map((member) => {
+			const profile = this.profiles.get(member.discordId);
+			return { ...member, fullName: profile?.full_name ?? null, department: profile?.department ?? null };
+		});
+	}
+
 	async getMember(discordId: string): Promise<Member | null> {
 		return this.members.get(discordId) ?? null;
 	}
@@ -124,6 +131,7 @@ export class FakeGuildStore implements GuildStoreApi {
 		const member: Member = {
 			discordId: input.discordId,
 			displayName: input.displayName,
+			username: input.username === undefined ? (existing?.username ?? null) : input.username,
 			status,
 			grade: input.grade === undefined ? (existing?.grade ?? null) : input.grade,
 			joinedAt: input.joinedAt === undefined ? (existing?.joinedAt ?? now) : input.joinedAt,

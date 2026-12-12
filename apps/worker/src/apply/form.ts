@@ -118,6 +118,7 @@ export const DISPLAY_NAME_MAX = 100;
 export function buildApplyPending(params: {
 	user: string;
 	displayName: string;
+	username?: string;
 	grade: number;
 	profile: Record<string, string>;
 	updating: boolean;
@@ -146,6 +147,7 @@ export function buildApplyPending(params: {
 		input: {
 			user: params.user,
 			display_name: params.displayName,
+			...(params.username === undefined ? {} : { username: params.username }),
 			grade,
 			...(profile.full_name === undefined ? {} : { full_name: profile.full_name }),
 			...(profile.student_id === undefined ? {} : { student_id: profile.student_id }),

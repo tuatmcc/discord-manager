@@ -70,7 +70,7 @@ describe('app', () => {
 				GUILD_AGENT: {
 					idFromName: (name: string) => name,
 					get: () => ({
-						listMembers: async () => {
+						listDashboardMembers: async () => {
 							throw new Error('boom');
 						},
 					}),
@@ -135,7 +135,7 @@ describe('app', () => {
 			DISCORD_GUILD_ID: GUILD_ID,
 			GUILD_AGENT: {
 				idFromName: (name: string) => name,
-				get: () => ({ listMembers: async () => [], listPending: async () => [] }),
+				get: () => ({ listDashboardMembers: async () => [], listPending: async () => [] }),
 			},
 		} as unknown as Env;
 
@@ -185,7 +185,7 @@ describe('app', () => {
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({ listMembers: async () => [] }) },
+			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({ listDashboardMembers: async () => [] }) },
 		} as unknown as Env;
 		const response = await app.request(
 			'/api/g/999999999999999999/members',

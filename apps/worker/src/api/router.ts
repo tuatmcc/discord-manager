@@ -207,7 +207,8 @@ export const api = new Hono<GuildApiEnv>()
 		if (grade !== undefined && Number.isNaN(grade)) {
 			return c.json({ error: 'grade must be a number' }, 400);
 		}
-		const members = await c.get('guildStore').listMembers({ status, grade });
+		const members = await c.get('guildStore').listDashboardMembers({ status, grade });
+		c.header('Cache-Control', 'private, no-store');
 		return c.json({ members });
 	})
 	.post('/members/sync', async (c) => {
