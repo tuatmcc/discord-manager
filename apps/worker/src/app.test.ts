@@ -948,7 +948,7 @@ describe('設定・ロール同期 API', () => {
 		const { env } = tokenEnv();
 		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
 			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-			if (url.endsWith(`/guilds/${GUILD_ID}/members/@me`)) {
+			if (url.endsWith(`/users/@me/guilds/${GUILD_ID}/member`)) {
 				return new Response(JSON.stringify({ roles: ['r2'] }), { status: 200, headers: { 'content-type': 'application/json' } });
 			}
 			return new Response(
@@ -976,7 +976,7 @@ describe('設定・ロール同期 API', () => {
 		});
 		expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([
 			`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`,
-			`https://discord.com/api/v10/guilds/${GUILD_ID}/members/@me`,
+			`https://discord.com/api/v10/users/@me/guilds/${GUILD_ID}/member`,
 		]);
 	});
 

@@ -11,6 +11,7 @@ import { plainText } from '../discord/components';
 import { MANAGE_GUILD } from '../discord/permissions';
 import { bytesToHex } from '../lib/hex';
 import type { GuildStoreApi } from '../guild-store/contract';
+import { fakeDiscordReply } from './fake-discord';
 
 export const DEFAULT_GUILD_ID = '967510601578446941';
 
@@ -229,21 +230,11 @@ function fakeDiscordFetch(
 	) {
 		const text = textFromMessagePayload(body);
 		if (text !== null && text !== '') replies.push(text);
-		return Promise.resolve(json({ id: `sim-${recorded.length}` }));
 	}
 
-	if (method === 'GET') {
-		const memberMatch = /\/guilds\/[^/]+\/members\/([^/]+)$/.exec(path);
-		if (memberMatch) {
-			const userId = memberMatch[1]!;
-			return Promise.resolve(json(fixture.member ?? { user: { id: userId, username: 'simulated' }, roles: [] }));
-		}
-		if (/\/guilds\/[^/]+\/roles$/.test(path)) return Promise.resolve(json(fixture.roles ?? []));
-		if (/\/users\/@me\/guilds/.test(path)) return Promise.resolve(json([]));
-	}
-
-	if (method === 'POST' && path.endsWith('/users/@me/channels')) return Promise.resolve(json({ id: 'sim-dm-channel' }));
-	return Promise.resolve(json({ id: `sim-${recorded.length}` }));
+	const reply = fakeDiscordReply(method, path, fixture);
+	if (reply.status === 204) return Promise.resolve(new Response(null, { status: 204 }));
+	return Promise.resolve(json(reply.body, reply.status));
 }
 
 /**
