@@ -2,7 +2,7 @@
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"lib": ["es2024"],
-		"types": ["node"]
+		"types": ["node", "@cloudflare/vitest-plugin/types"]
 	},
 	"include": [".cloudflare/types/index.d.ts", "src/**/*.ts"]
 }

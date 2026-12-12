@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GuildStoreApi } from '../guild-store/contract';
 import type { Member, PromotionCampaign, PromotionTarget } from '../domain/types';
 import * as queries from '../agent/queries';
-import { migrate } from '../agent/sql';
-import { testDatabase } from '../agent/test-db';
+import { withTestDatabase } from '../testing/test-database';
 import { formatJst } from '../domain/promotion';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
@@ -197,47 +196,45 @@ describe('year.rollover.start', () => {
 });
 
 describe('year.rollover（実際の登録情報）', () => {
-	it('学年を進め、履歴と対象者を残し、open なキャンペーンは1つだけ', async () => {
-		const db = testDatabase();
-		migrate(db);
-		queries.upsertMember(db, { discordId: TARGET, displayName: 'OKAZU', status: 'active', grade: 2 });
+	it('学年を進め、履歴と対象者を残し、open なキャンペーンは1つだけ', () =>
+		withTestDatabase(async (db) => {
+			queries.upsertMember(db, { discordId: TARGET, displayName: 'OKAZU', status: 'active', grade: 2 });
 
-		const guildStore = {
-			getSettings: async () => queries.readSettings(db),
-			getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
-			getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
-			listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
-			startPromotionCampaign: async (fiscalYear: number, deadlineAt: number, origin: string | null) =>
-				queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
-			enqueueRoleResync: async () => ({ enqueued: 1 }),
-			recordAudit: async () => {},
-		} as unknown as GuildStoreApi;
-		const ctx: ActionContext = {
-			env: {} as Env,
-			guildId: 'g',
-			origin: ORIGIN,
-			actor: { id: ACTOR, name: 'admin', isAdmin: true },
-			guildStore,
-			rest: {} as DiscordRest,
-			approval: null,
-		};
+			const guildStore = {
+				getSettings: async () => queries.readSettings(db),
+				getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
+				getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
+				listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
+				startPromotionCampaign: async (fiscalYear: number, deadlineAt: number, origin: string | null) =>
+					queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
+				enqueueRoleResync: async () => ({ enqueued: 1 }),
+				recordAudit: async () => {},
+			} as unknown as GuildStoreApi;
+			const ctx: ActionContext = {
+				env: {} as Env,
+				guildId: 'g',
+				origin: ORIGIN,
+				actor: { id: ACTOR, name: 'admin', isAdmin: true },
+				guildStore,
+				rest: {} as DiscordRest,
+				approval: null,
+			};
 
-		const first = await yearRollover.run(ctx, { fiscal_year: 2026 });
-		const second = await yearRollover.run(ctx, { fiscal_year: 2027 });
-		if (first.kind !== 'pending' || second.kind !== 'pending') throw new Error('pending を期待した');
+			const first = await yearRollover.run(ctx, { fiscal_year: 2026 });
+			const second = await yearRollover.run(ctx, { fiscal_year: 2027 });
+			if (first.kind !== 'pending' || second.kind !== 'pending') throw new Error('pending を期待した');
 
-		await yearRolloverStart.run(ctx, first.input as { fiscal_year: number });
-		const result = await yearRolloverStart.run(ctx, second.input as { fiscal_year: number });
+			await yearRolloverStart.run(ctx, first.input as { fiscal_year: number });
+			const result = await yearRolloverStart.run(ctx, second.input as { fiscal_year: number });
 
-		expect(replyText(result)).toContain('2026年度の一括進級が実行中');
-		expect(queries.getPromotionCampaign(db, 2027)).toBeNull();
-		expect(queries.getMember(db, TARGET)?.grade).toBe(3);
-		expect(queries.listYearRecords(db, 2026).find((record) => record.discordId === TARGET)?.grade).toBe(3);
-		expect(queries.listPromotionTargets(db, 2026).find((target) => target.discordId === TARGET)).toMatchObject({
-			gradeFrom: 2,
-			gradeTo: 3,
-			choice: 'auto',
-		});
-		db.close();
-	});
+			expect(replyText(result)).toContain('2026年度の一括進級が実行中');
+			expect(queries.getPromotionCampaign(db, 2027)).toBeNull();
+			expect(queries.getMember(db, TARGET)?.grade).toBe(3);
+			expect(queries.listYearRecords(db, 2026).find((record) => record.discordId === TARGET)?.grade).toBe(3);
+			expect(queries.listPromotionTargets(db, 2026).find((target) => target.discordId === TARGET)).toMatchObject({
+				gradeFrom: 2,
+				gradeTo: 3,
+				choice: 'auto',
+			});
+		}));
 });
