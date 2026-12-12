@@ -266,6 +266,56 @@ describe('GuildAgent', () => {
 		expect([...roles]).toEqual(['r2']);
 	});
 
+	it('対応先のロールが新しく作られていても、古いロール一覧のキャッシュで付与を飛ばさない', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+		});
+
+		let guildRoles = [{ id: 'r1' }];
+		const roles = new Set<string>();
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			const method = init?.method ?? 'GET';
+			if (url.endsWith('/roles') && method === 'GET') {
+				return Response.json(guildRoles);
+			}
+			if (url.includes('/members/u1') && !url.includes('/roles/')) {
+				return Response.json({ user: { username: 'u1' }, roles: [...roles] });
+			}
+			const match = /\/members\/u1\/roles\/(r\d)$/.exec(url);
+			if (match) {
+				if (method === 'PUT') roles.add(match[1]!);
+				if (method === 'DELETE') roles.delete(match[1]!);
+				return new Response(null, { status: 204 });
+			}
+			throw new Error(`unexpected ${method} ${url}`);
+		});
+
+		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r1'));
+		for (let i = 0; i < 20; i += 1) {
+			if (!(await runDurableObjectAlarm(stub))) break;
+		}
+		expect([...roles]).toEqual(['r1']);
+
+		// ロール一覧のキャッシュが残っている間に r2 が作られ、対応を r2 に変える。
+		guildRoles = [{ id: 'r1' }, { id: 'r2' }];
+		await runInDurableObject(stub, (instance) => instance.clearGradeRole(2));
+		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r2'));
+		for (let i = 0; i < 20; i += 1) {
+			if (!(await runDurableObjectAlarm(stub))) break;
+		}
+
+		expect([...roles]).toEqual(['r2']);
+	});
+
 	it('対応を削除すると、そのロールを外すジョブを積む', async () => {
 		const stub = guildStub();
 		const now = Date.now();

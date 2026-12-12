@@ -169,6 +169,9 @@ export class GuildAgent extends DurableObject<Env> {
 		const result = queries.setGradeRole(this.db, grade, roleId);
 		if (result.conflictGrade !== null) return { ...result, enqueued: 0 };
 
+		// 対応先のロールが直前に作られた場合、古いロール一覧のキャッシュでは「存在しない」と
+		// 誤判定して付与を飛ばす。次の同期では取り直す。
+		this.roleIdsCache = null;
 		const enqueued = await this.enqueueResyncForGrade(grade);
 		if (previousRoleId !== null && previousRoleId !== roleId) await this.removeRoleFromGrade(grade, previousRoleId);
 		return { ...result, enqueued };
@@ -177,6 +180,7 @@ export class GuildAgent extends DurableObject<Env> {
 	async clearGradeRole(grade: number): Promise<GradeRoleClearResult> {
 		const previousRoleId = this.gradeRoleId(grade);
 		queries.clearGradeRole(this.db, grade);
+		this.roleIdsCache = null;
 		const enqueued = await this.enqueueResyncForGrade(grade);
 		if (previousRoleId !== null) await this.removeRoleFromGrade(grade, previousRoleId);
 		return { settings: queries.readSettings(this.db), enqueued };
