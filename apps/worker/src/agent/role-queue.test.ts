@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { upsertMember } from './queries';
 import { withTestDatabase } from '../testing/test-database';
+import { JOB_QUEUE_BACKOFF_MS, JOB_QUEUE_MAX_ATTEMPTS } from './job-queue';
 import {
-	ROLE_QUEUE_BACKOFF_MS,
-	ROLE_QUEUE_MAX_ATTEMPTS,
 	ROLE_QUEUE_SPACING_MS,
 	claimDueJob,
 	claimDueResync,
@@ -115,14 +114,14 @@ describe('ロールキュー', () => {
 				async removeMemberRole() {},
 			};
 
-			for (let attempt = 1; attempt <= ROLE_QUEUE_MAX_ATTEMPTS; attempt += 1) {
-				const at = attempt * (ROLE_QUEUE_BACKOFF_MS + 1);
+			for (let attempt = 1; attempt <= JOB_QUEUE_MAX_ATTEMPTS; attempt += 1) {
+				const at = attempt * (JOB_QUEUE_BACKOFF_MS + 1);
 				await runRoleQueueOnce({ db, guildId: 'g', rest, now: at });
 			}
 
 			expect(queueCounts(db)).toEqual({ queued: 0, done: 0, failed: 1 });
 			const row = db.exec<{ attempts: number; last_error: string }>('SELECT attempts, last_error FROM role_jobs').toArray()[0];
-			expect(row?.attempts).toBe(ROLE_QUEUE_MAX_ATTEMPTS);
+			expect(row?.attempts).toBe(JOB_QUEUE_MAX_ATTEMPTS);
 			expect(row?.last_error).toContain('500');
 		}));
 
@@ -199,15 +198,15 @@ describe('ロールキュー', () => {
 			expect(claimDueResync(db, 1_500)).toBeNull();
 			expect(claimDueResync(db, 2_000)).toEqual({ discordId: 'u2', attempts: 0 });
 			markResyncDone(db, 'u2', 2_000);
-			expect(nextResyncDueDelay(db, 2_000)).toBe(1_500 + ROLE_QUEUE_BACKOFF_MS - 2_000);
+			expect(nextResyncDueDelay(db, 2_000)).toBe(1_500 + JOB_QUEUE_BACKOFF_MS - 2_000);
 
-			for (let attempt = 1; attempt < ROLE_QUEUE_MAX_ATTEMPTS; attempt += 1) {
+			for (let attempt = 1; attempt < JOB_QUEUE_MAX_ATTEMPTS; attempt += 1) {
 				markResyncRetry(db, 'u1', 'boom', 10_000 + attempt);
 			}
 			const row = db
 				.exec<{ state: string; attempts: number }>('SELECT state, attempts FROM role_resync_jobs WHERE discord_id = ?', 'u1')
 				.toArray()[0];
-			expect(row).toEqual({ state: 'failed', attempts: ROLE_QUEUE_MAX_ATTEMPTS });
+			expect(row).toEqual({ state: 'failed', attempts: JOB_QUEUE_MAX_ATTEMPTS });
 			expect(resyncCounts(db).queued).toBe(0);
 		}));
 });
