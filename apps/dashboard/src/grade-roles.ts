@@ -6,7 +6,6 @@ export const MAPPABLE_GRADES = [1, 2, 3, 4, 5, 6, 10];
 export type GradeRoleIds = Record<number, string>;
 export type RoleChoice = { id: string; name: string };
 export type GradeRoleOption = { value: string; label: string };
-export type GradeRoleStatus = { text: string; duplicate: boolean };
 
 export function gradeRoleAssignments(gradeRoleIds: GradeRoleIds): Map<string, number[]> {
 	const assignments = new Map<string, number[]>();
@@ -56,27 +55,25 @@ export function gradeRoleOptions(params: {
 
 	if (mappable) {
 		for (const role of params.roles) {
-			if (role.id !== params.currentRoleId && conflictingGrade(assignments, role.id, params.grade) !== null) continue;
-			options.push({ value: role.id, label: role.name });
+			const conflict = conflictingGrade(assignments, role.id, params.grade);
+			if (role.id !== params.currentRoleId && conflict !== null) continue;
+			options.push({ value: role.id, label: roleOptionLabel(role.name, conflict) });
 		}
 	}
 
 	if (params.currentRoleId !== '' && (!mappable || !params.roles.some((role) => role.id === params.currentRoleId))) {
-		options.push({ value: params.currentRoleId, label: roleLabel(params.roles, params.currentRoleId) });
+		options.push({
+			value: params.currentRoleId,
+			label: roleOptionLabel(
+				roleLabel(params.roles, params.currentRoleId),
+				conflictingGrade(assignments, params.currentRoleId, params.grade),
+			),
+		});
 	}
 
 	return options;
 }
 
-export function gradeRoleStatus(params: {
-	grade: number;
-	roleId: string;
-	gradeRoleIds: GradeRoleIds;
-	roles: readonly RoleChoice[] | null;
-}): GradeRoleStatus {
-	if (params.roleId === '') return { text: '未設定', duplicate: false };
-
-	const duplicate = conflictingGrade(gradeRoleAssignments(params.gradeRoleIds), params.roleId, params.grade);
-	if (duplicate === null) return { text: roleLabel(params.roles, params.roleId), duplicate: false };
-	return { text: `${roleLabel(params.roles, params.roleId)}（${gradeText(duplicate)}と重複）`, duplicate: true };
+function roleOptionLabel(name: string, conflictGrade: number | null): string {
+	return conflictGrade === null ? name : `${name}（${gradeText(conflictGrade)}と重複）`;
 }

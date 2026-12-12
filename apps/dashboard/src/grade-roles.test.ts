@@ -4,7 +4,6 @@ import {
 	gradeRoleAssignments,
 	gradeRoleOptions,
 	gradeRoleRowGrades,
-	gradeRoleStatus,
 	gradeRolesSignature,
 	roleLabel,
 } from './grade-roles';
@@ -98,6 +97,12 @@ describe('gradeRoleOptions', () => {
 		expect(options.map((option) => option.value)).toEqual(['', 'r1', 'r2', 'r3']);
 	});
 
+	it('いま選ばれているロールが重複していれば、相手の学年をラベルに添える', () => {
+		const options = gradeRoleOptions({ grade: 3, currentRoleId: 'r1', gradeRoleIds: { 1: 'r1', 3: 'r1' }, roles });
+
+		expect(options).toContainEqual({ value: 'r1', label: '学部1年ロール（学部1年と重複）' });
+	});
+
 	it('サーバーのロール一覧にない対応も、いまの値として出す', () => {
 		const options = gradeRoleOptions({ grade: 2, currentRoleId: 'gone', gradeRoleIds: { 2: 'gone' }, roles });
 
@@ -111,33 +116,6 @@ describe('gradeRoleOptions', () => {
 			{ value: '', label: '（未設定）' },
 			{ value: 'r7', label: 'r7' },
 		]);
-	});
-});
-
-describe('gradeRoleStatus', () => {
-	it('未設定なら「未設定」', () => {
-		expect(gradeRoleStatus({ grade: 1, roleId: '', gradeRoleIds: {}, roles })).toEqual({ text: '未設定', duplicate: false });
-	});
-
-	it('ロール名を出し、重複していなければエラーにしない', () => {
-		expect(gradeRoleStatus({ grade: 1, roleId: 'r1', gradeRoleIds: { 1: 'r1' }, roles })).toEqual({
-			text: '学部1年ロール',
-			duplicate: false,
-		});
-	});
-
-	it('別の学年と同じロールなら、相手の学年つきで重複として出す', () => {
-		expect(gradeRoleStatus({ grade: 3, roleId: 'r1', gradeRoleIds: { 1: 'r1', 3: 'r1' }, roles })).toEqual({
-			text: '学部1年ロール（学部1年と重複）',
-			duplicate: true,
-		});
-	});
-
-	it('ロール一覧に無ければ ID のまま出す', () => {
-		expect(gradeRoleStatus({ grade: 1, roleId: 'gone', gradeRoleIds: { 1: 'gone' }, roles })).toEqual({
-			text: 'gone',
-			duplicate: false,
-		});
 	});
 });
 
