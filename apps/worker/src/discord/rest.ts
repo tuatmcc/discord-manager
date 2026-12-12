@@ -110,10 +110,14 @@ export class DiscordRest {
 		return this.request('GET', Routes.guildMember(guildId, userId));
 	}
 
-	/** bot 自身のギルドメンバー。付いているロールから、付与できる上限を調べるのに使う。 */
+	/**
+	 * bot 自身のギルドメンバー。付いているロールから、付与できる上限を調べるのに使う。
+	 *
+	 * `GET /guilds/{id}/members/@me` は存在せず 404 になる（`@me` は snowflake ではない）。
+	 * bot が使えるのは `GET /users/@me/guilds/{id}/member`。
+	 */
 	getCurrentUserGuildMember(guildId: string): Promise<APIGuildMember> {
-		// Routes.guildMember は @me を %40me にエスケープするため、そのまま組み立てる。
-		return this.request('GET', `${Routes.guild(guildId)}/members/@me`);
+		return this.request('GET', Routes.userGuildMember(guildId));
 	}
 
 	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */

@@ -233,6 +233,9 @@ function fakeDiscordFetch(
 	}
 
 	if (method === 'GET') {
+		if (/\/users\/@me\/guilds\/[^/]+\/member$/.test(path)) {
+			return Promise.resolve(json({ user: { id: 'sim-bot', username: 'simulated bot' }, roles: [] }));
+		}
 		const memberMatch = /\/guilds\/[^/]+\/members\/([^/]+)$/.exec(path);
 		if (memberMatch) {
 			const userId = memberMatch[1]!;

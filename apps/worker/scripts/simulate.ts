@@ -142,6 +142,7 @@ async function assertDevVars(keys: DevKeys) {
 
 function fakeDiscordResponse(method: string, path: string): unknown {
 	if (method === 'GET') {
+		if (/\/users\/@me\/guilds\/[^/]+\/member$/.test(path)) return { user: { id: 'sim-bot', username: 'simulated bot' }, roles: [] };
 		const member = /\/guilds\/[^/]+\/members\/([^/]+)$/.exec(path);
 		if (member) return { user: { id: member[1], username: 'simulated' }, roles: [] };
 		if (/\/guilds\/[^/]+\/roles$/.test(path)) return [];

@@ -46,7 +46,7 @@ describe('DiscordRest', () => {
 		expect(requested).toBe('http://127.0.0.1:8788/guilds/1/members/2');
 	});
 
-	it('bot 自身のメンバーは @me で取る', async () => {
+	it('bot 自身のメンバーは /users/@me/guilds/{id}/member で取る', async () => {
 		let requested = '';
 		const fetcher = (async (input: RequestInfo | URL) => {
 			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -54,7 +54,7 @@ describe('DiscordRest', () => {
 		}) as typeof fetch;
 		const rest = new DiscordRest({ token: 't', apiBase: 'http://127.0.0.1:8788', fetcher });
 		await rest.getCurrentUserGuildMember('1');
-		expect(requested).toBe('http://127.0.0.1:8788/guilds/1/members/@me');
+		expect(requested).toBe('http://127.0.0.1:8788/users/@me/guilds/1/member');
 	});
 
 	it('エラー応答は DiscordApiError にする', async () => {
