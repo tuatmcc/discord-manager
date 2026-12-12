@@ -111,34 +111,6 @@ export const approvalChannelClear = defineAction({
 	},
 });
 
-export const memberLeave = defineAction({
-	id: 'member.leave',
-	llm: true,
-	description: '退部として記録する',
-	permission: 'admin',
-	input: z.object({ user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません') }),
-	async run(ctx, input) {
-		const member = await ctx.guildStore.setMemberStatus(input.user, 'left');
-		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていません。`);
-
-		let queued = 0;
-		try {
-			queued = (await ctx.guildStore.syncMemberRoles(input.user)).queued;
-		} catch (error) {
-			console.error('role sync failed after leave', { discordId: input.user, error: String(error) });
-			return reply(
-				`<@${input.user}> を退部にしました。学年ロールの同期に失敗したため、ダッシュボードの「全員を再同期」でやり直してください。`,
-			);
-		}
-		return reply(
-			[
-				`<@${input.user}> を退部にしました。`,
-				queued > 0 ? `学年ロール: ${queued} 件をキューに追加しました。` : '学年ロール: 外すものはありません。',
-			].join('\n'),
-		);
-	},
-});
-
 const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
 
 export const memberReset = defineAction({

@@ -1,8 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import type { MemberView } from '../../api';
-import { membersQuery } from '../../api/queries';
+import { guildApi } from '../../api';
+import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
+import { guildQueryKeys, membersQuery } from '../../api/queries';
+import { useRequireLogin } from '../../app/auth';
 import { useGuild } from '../../app/guild';
+import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, statusText } from '../../format';
 import { gradeChoices } from './grade-choices';
@@ -16,6 +20,9 @@ function memberTimestamp(member: MemberView): string {
 
 export function MembersSection() {
 	const { guildId } = useGuild();
+	const queryClient = useQueryClient();
+	const { showNotice } = useNotice();
+	const requireLogin = useRequireLogin();
 	const membersResult = useQuery(membersQuery(guildId));
 	const members = membersResult.data;
 	const [status, setStatus] = useState('');
@@ -34,6 +41,27 @@ export function MembersSection() {
 	}, [grade, members]);
 
 	const closeDetail = useCallback(() => setSelectedId(null), []);
+
+	const sync = useMutation({
+		mutationFn: async () => {
+			const response = await guildApi(guildId).members.sync.$post();
+			if (isAuthStatus(response.status)) return requireLogin();
+			const body = await readBody(response);
+			if (!response.ok) {
+				showNotice(errorMessage(body, 'Discord と同期できませんでした', response.status), true);
+				return;
+			}
+			const left = typeof body.left === 'number' ? body.left : 0;
+			const reactivated = typeof body.reactivated === 'number' ? body.reactivated : 0;
+			showNotice(
+				left === 0 && reactivated === 0
+					? 'Discord の在籍状況に変更はありませんでした。'
+					: `脱退 ${left} 人、在籍に戻した人 ${reactivated} 人を反映しました。`,
+			);
+			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+		},
+		onError: (error) => showNotice(errorText(error), true),
+	});
 
 	const filtered = (members ?? []).filter((member) => {
 		if (status !== '' && member.status !== status) return false;
@@ -70,7 +98,11 @@ export function MembersSection() {
 					<span id="member-count" className="note">
 						{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
 					</span>
+					<button type="button" id="member-sync" disabled={sync.isPending} onClick={() => sync.mutate()}>
+						{sync.isPending ? '同期中…' : 'Discord と同期'}
+					</button>
 				</div>
+				<p className="note">Discord サーバーにいない部員は脱退、戻ってきた部員は在籍として扱います。</p>
 				<table id="members">
 					<thead>
 						<tr>

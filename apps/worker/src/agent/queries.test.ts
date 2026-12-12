@@ -18,10 +18,11 @@ import {
 	getProfile,
 	listMembers,
 	listYearRecords,
+	markMemberLeft,
+	markMemberPresent,
 	readSettings,
 	setGradeRole,
 	setMemberGrade,
-	setMemberStatus,
 	setProfileField,
 	upsertMember,
 	upsertYearRecord,
@@ -154,21 +155,36 @@ describe('upsertMember', () => {
 		expect(getMember(db, 'u1')?.approvedAt).not.toBeNull();
 	});
 
-	it('left にすると left_at が入る', () => {
+	it('脱退にすると left_at が入る', () => {
 		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
-		setMemberStatus(db, 'u1', 'left');
+		markMemberLeft(db, 'u1');
+		expect(getMember(db, 'u1')?.status).toBe('left');
 		expect(getMember(db, 'u1')?.leftAt).not.toBeNull();
 	});
 
-	it('left を2回しても left_at は変わらない', () => {
+	it('脱退を2回しても left_at は変わらない', () => {
 		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
-		setMemberStatus(db, 'u1', 'left', 1000);
-		setMemberStatus(db, 'u1', 'left', 2000);
+		markMemberLeft(db, 'u1', 1000);
+		markMemberLeft(db, 'u1', 2000);
 		expect(getMember(db, 'u1')?.leftAt).toBe(1000);
+	});
 
-		setMemberStatus(db, 'u1', 'active', 3000);
-		setMemberStatus(db, 'u1', 'left', 4000);
-		expect(getMember(db, 'u1')?.leftAt).toBe(4000);
+	it('在籍に戻すと left_at が消える', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
+		markMemberLeft(db, 'u1', 1000);
+		markMemberPresent(db, 'u1', 2000);
+
+		expect(getMember(db, 'u1')?.status).toBe('active');
+		expect(getMember(db, 'u1')?.leftAt).toBeNull();
+	});
+
+	it('active で upsert すると left_at が消える', () => {
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
+		markMemberLeft(db, 'u1', 1000);
+		upsertMember(db, { discordId: 'u1', displayName: 'okazu', status: 'active' });
+
+		expect(getMember(db, 'u1')?.status).toBe('active');
+		expect(getMember(db, 'u1')?.leftAt).toBeNull();
 	});
 
 	it('一覧は学年の順（不明は最後）', () => {

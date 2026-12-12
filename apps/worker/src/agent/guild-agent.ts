@@ -1,4 +1,4 @@
-import type { GradeRoleSetResult } from '../guild-store/contract';
+import type { GradeRoleSetResult, MembershipReconcileResult } from '../guild-store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { parseGuildAgentName } from '../guild-store/client';
@@ -23,7 +23,7 @@ import {
 	runRoleQueueOnce,
 } from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
-import { discordRestFor } from '../discord/rest';
+import { DiscordApiError, discordRestFor, type DiscordRest } from '../discord/rest';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -42,6 +42,7 @@ import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROLE_START_DELAY_MS = 500;
+const MEMBERSHIP_CHECK_CONCURRENCY = 8;
 
 type PendingViewRow = {
 	id: string;
@@ -143,10 +144,6 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.upsertMember(this.db, input);
 	}
 
-	setMemberStatus(discordId: string, status: Member['status']): Member | null {
-		return queries.setMemberStatus(this.db, discordId, status);
-	}
-
 	setMemberGrade(discordId: string, grade: number | null): Member | null {
 		return queries.setMemberGrade(this.db, discordId, grade);
 	}
@@ -184,6 +181,60 @@ export class GuildAgent extends DurableObject<Env> {
 		const current = await this.ctx.storage.getAlarm();
 		if (current !== null && current <= at) return;
 		await this.ctx.storage.setAlarm(at);
+	}
+
+	/**
+	 * Discord サーバーへの在籍状況を登録情報に反映する。サーバーにいない在籍者を脱退にし、
+	 * 戻ってきた脱退者を在籍に戻す。
+	 */
+	async reconcileMembership(): Promise<MembershipReconcileResult> {
+		const members = queries.listMembers(this.db).filter((member) => member.status === 'active' || member.status === 'left');
+		if (members.length === 0) return { checked: 0, left: 0, reactivated: 0 };
+
+		const rest = discordRestFor(this.env);
+		const present = new Set<string>();
+		for (let index = 0; index < members.length; index += MEMBERSHIP_CHECK_CONCURRENCY) {
+			const chunk = members.slice(index, index + MEMBERSHIP_CHECK_CONCURRENCY);
+			const results = await Promise.all(
+				chunk.map(async (member) => ({
+					discordId: member.discordId,
+					present: await this.isGuildMember(rest, member.discordId),
+				})),
+			);
+			for (const result of results) {
+				if (result.present) present.add(result.discordId);
+			}
+		}
+
+		const leaving = members.filter((member) => member.status === 'active' && !present.has(member.discordId));
+		const returning = members.filter((member) => member.status === 'left' && present.has(member.discordId));
+		if (leaving.length > 1 && leaving.length === members.filter((member) => member.status === 'active').length) {
+			throw new Error('全員がサーバーにいないと判定されたため、同期を中断しました。Discord の接続状態を確認してください。');
+		}
+
+		const now = Date.now();
+		for (const member of leaving) queries.markMemberLeft(this.db, member.discordId, now);
+		for (const member of returning) queries.markMemberPresent(this.db, member.discordId, now);
+
+		for (const member of returning) {
+			try {
+				await this.syncMemberRoles(member.discordId);
+			} catch (error) {
+				console.error('role sync failed after reactivation', { discordId: member.discordId, error: String(error) });
+			}
+		}
+
+		return { checked: members.length, left: leaving.length, reactivated: returning.length };
+	}
+
+	private async isGuildMember(rest: DiscordRest, discordId: string): Promise<boolean> {
+		try {
+			await rest.getMember(this.guildId, discordId);
+			return true;
+		} catch (error) {
+			if (error instanceof DiscordApiError && error.status === 404) return false;
+			throw error;
+		}
 	}
 
 	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {

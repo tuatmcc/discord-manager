@@ -21,7 +21,6 @@ const EXPOSED = [
 	'pending.channel.clear',
 	'member.list',
 	'member.grade',
-	'member.leave',
 	'member.roles.check',
 	'member.roles.set',
 	'member.roles.clear',
@@ -178,9 +177,9 @@ describe('assistant tool execution', () => {
 		const execute = vi.fn<AssistantActionExecutor>(async () => ({ text: 'ok', ok: true, pendingId: null }));
 		const tools = createAssistantTools({ identity: ADMIN, actions: () => [], execute });
 
-		await toolNamed(tools, 'member_leave').execute({ user: TARGET }, {} as never, {} as never);
+		await toolNamed(tools, 'member_grade').execute({ user: TARGET, grade: 3 }, {} as never, {} as never);
 
-		expect(execute).toHaveBeenCalledWith('member.leave', { user: TARGET }, ADMIN);
+		expect(execute).toHaveBeenCalledWith('member.grade', { user: TARGET, grade: 3 }, ADMIN);
 	});
 
 	it('member.grade の 7〜9 は schema で弾き、通常の invalid として監査行を残す', async () => {

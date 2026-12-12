@@ -24,13 +24,20 @@ export type ResetCounts = {
 	queuedRoles: number;
 };
 
+export type MembershipReconcileResult = {
+	/** Discord への在籍を確認した部員数。 */
+	checked: number;
+	left: number;
+	reactivated: number;
+};
+
 export type GuildStoreApi = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
 	getMember(discordId: string): Promise<Member | null>;
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
 	upsertMember(input: NewMember): Promise<Member>;
-	setMemberStatus(discordId: string, status: Member['status']): Promise<Member | null>;
 	setMemberGrade(discordId: string, grade: number | null): Promise<Member | null>;
+	reconcileMembership(): Promise<MembershipReconcileResult>;
 
 	getSettings(): Promise<GuildSettings>;
 	setSetting(key: string, value: string): Promise<GuildSettings>;

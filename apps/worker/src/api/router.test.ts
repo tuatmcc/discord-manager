@@ -171,31 +171,28 @@ describe('PUT /members/:discordId/grade', () => {
 	});
 });
 
-describe('POST /members/:discordId/leave', () => {
-	it('member.leave を呼び、更新後の部員を返す', async () => {
-		const runAction = mockRunAction('退部にした。');
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, { method: 'POST' });
+describe('POST /members/sync', () => {
+	it('Discord の在籍状況を反映した件数を返す', async () => {
+		const reconcileMembership = vi.fn<GuildStoreApi['reconcileMembership']>(async () => ({
+			checked: 3,
+			left: 1,
+			reactivated: 2,
+		}));
+		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/g/${GUILD_ID}/members/sync`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ member, message: '退部にした。' });
-		expect(runAction).toHaveBeenCalledWith('member.leave', { user: DISCORD_ID });
+		await expect(response.json()).resolves.toEqual({ checked: 3, left: 1, reactivated: 2 });
+		expect(reconcileMembership).toHaveBeenCalledOnce();
 	});
 
-	it('Discord ID が不正なら 400', async () => {
-		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/not-an-id/leave`, { method: 'POST' });
-
-		expect(response.status).toBe(400);
-		expect(runAction).not.toHaveBeenCalled();
-	});
-
-	it('action が invalid を返したら 400 で error を返す', async () => {
-		const response = await testApp(failedRunAction('invalid', '登録されていない。')).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, {
-			method: 'POST',
+	it('同期に失敗したら 502 で error を返す', async () => {
+		const reconcileMembership = vi.fn<GuildStoreApi['reconcileMembership']>(async () => {
+			throw new Error('全員がサーバーにいないと判定されたため、同期を中断しました。');
 		});
+		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/g/${GUILD_ID}/members/sync`, { method: 'POST' });
 
-		expect(response.status).toBe(400);
-		await expect(response.json()).resolves.toEqual({ error: '登録されていない。' });
+		expect(response.status).toBe(502);
+		await expect(response.json()).resolves.toEqual({ error: 'Discord との同期に失敗しました。時間をおいてもう一度試してください。' });
 	});
 });
 
@@ -315,7 +312,6 @@ describe('学年ロールの設定 API', () => {
 		const app = testApp(runAction);
 		const requests = [
 			() => putGrade(app, 3),
-			() => app.request(`/g/${GUILD_ID}/members/${DISCORD_ID}/leave`, { method: 'POST' }),
 			() =>
 				app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
 					method: 'PUT',

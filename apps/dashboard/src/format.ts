@@ -32,7 +32,7 @@ export function profileLabel(key: string): string {
 const STATUS_LABELS: Record<string, string> = {
 	pending: '承認待ち',
 	active: '在籍',
-	left: '退部',
+	left: '脱退',
 };
 
 export function statusText(status: string): string {

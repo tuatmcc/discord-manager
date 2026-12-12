@@ -67,7 +67,7 @@ export class FakeGuildStore implements GuildStoreApi {
 			grade: seed.grade ?? null,
 			joinedAt: now,
 			approvedAt: seed.status === 'pending' ? null : now,
-			leftAt: null,
+			leftAt: seed.status === 'left' ? now : null,
 			consentAt: seed.profile ? now : null,
 			source: 'simulate',
 			updatedAt: now,
@@ -120,14 +120,15 @@ export class FakeGuildStore implements GuildStoreApi {
 	async upsertMember(input: NewMember): Promise<Member> {
 		const existing = this.members.get(input.discordId);
 		const now = Date.now();
+		const status = input.status ?? existing?.status ?? 'pending';
 		const member: Member = {
 			discordId: input.discordId,
 			displayName: input.displayName,
-			status: input.status ?? existing?.status ?? 'pending',
+			status,
 			grade: input.grade === undefined ? (existing?.grade ?? null) : input.grade,
 			joinedAt: input.joinedAt === undefined ? (existing?.joinedAt ?? now) : input.joinedAt,
 			approvedAt: existing?.approvedAt ?? null,
-			leftAt: existing?.leftAt ?? null,
+			leftAt: status === 'active' ? null : status === 'left' ? (existing?.leftAt ?? now) : (existing?.leftAt ?? null),
 			consentAt: input.consentAt === undefined ? (existing?.consentAt ?? null) : input.consentAt,
 			source: input.source === undefined ? (existing?.source ?? null) : input.source,
 			updatedAt: now,
@@ -137,12 +138,8 @@ export class FakeGuildStore implements GuildStoreApi {
 		return member;
 	}
 
-	async setMemberStatus(discordId: string, status: Member['status']): Promise<Member | null> {
-		const member = this.members.get(discordId);
-		if (!member) return null;
-		const next = { ...member, status, updatedAt: Date.now() };
-		this.members.set(discordId, next);
-		return next;
+	async reconcileMembership() {
+		return { checked: 0, left: 0, reactivated: 0 };
 	}
 
 	async setMemberGrade(discordId: string, grade: number | null): Promise<Member | null> {
