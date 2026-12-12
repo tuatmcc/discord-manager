@@ -12,7 +12,7 @@ const GUILD_ID = '967510601578446941';
 const DISCORD_ID = '111111111111111111';
 const ROLE_ID = '123456789012345678';
 
-const settings = { fiscalStartMonth: 4, gradeRoleIds: {}, applyApprovalChannelId: null };
+const settings = { fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null };
 const member: Member = {
 	discordId: DISCORD_ID,
 	displayName: 'OKAZU',
@@ -61,7 +61,7 @@ function failedRunAction(code: ActionErrorCode | null, message = '失敗した�
 }
 
 function gradeRoleApp() {
-	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, applyApprovalChannelId: null };
+	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, approvalChannelId: null };
 	const runAction = vi.fn<RunAction>(async (actionId, input) => {
 		if (actionId === 'member.roles.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
 		return { ok: true, message: 'ok', pendingId: null, code: null };
@@ -260,7 +260,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('action 成功時は保存後の settings を返す', async () => {
 		const otherRoleId = '987654321098765432';
-		const current = { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } as Record<number, string>, applyApprovalChannelId: null };
+		const current = { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } as Record<number, string>, approvalChannelId: null };
 		const runAction = vi.fn<RunAction>(async () => ({ ok: true, message: 'ok', pendingId: null, code: null }));
 		const app = testApp(runAction, { getSettings: async () => current });
 		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
@@ -354,7 +354,7 @@ describe('学年ロールの設定 API', () => {
 	});
 });
 
-describe('入部申請の承認依頼チャンネル API', () => {
+describe('承認依頼チャンネル API', () => {
 	it('GET /channels はテキストとアナウンスだけを並び順で返す', async () => {
 		const voiceId = '222222222222222222';
 		const channels = [
@@ -375,9 +375,9 @@ describe('入部申請の承認依頼チャンネル API', () => {
 		});
 	});
 
-	it('PUT は member.apply.channel.set を呼び、保存後の settings を返す', async () => {
+	it('PUT は pending.channel.set を呼び、保存後の settings を返す', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/apply-approval-channel`, {
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/approval-channel`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ channelId: ROLE_ID }),
@@ -385,12 +385,12 @@ describe('入部申請の承認依頼チャンネル API', () => {
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
-		expect(runAction).toHaveBeenCalledWith('member.apply.channel.set', { channelId: ROLE_ID });
+		expect(runAction).toHaveBeenCalledWith('pending.channel.set', { channelId: ROLE_ID });
 	});
 
 	it('PUT の channelId が不正なら 400', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/apply-approval-channel`, {
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/approval-channel`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ channelId: 'abc' }),
@@ -400,13 +400,13 @@ describe('入部申請の承認依頼チャンネル API', () => {
 		expect(runAction).not.toHaveBeenCalled();
 	});
 
-	it('DELETE は member.apply.channel.clear を呼ぶ', async () => {
+	it('DELETE は pending.channel.clear を呼ぶ', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/apply-approval-channel`, { method: 'DELETE' });
+		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/approval-channel`, { method: 'DELETE' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
-		expect(runAction).toHaveBeenCalledWith('member.apply.channel.clear', {});
+		expect(runAction).toHaveBeenCalledWith('pending.channel.clear', {});
 	});
 });
 

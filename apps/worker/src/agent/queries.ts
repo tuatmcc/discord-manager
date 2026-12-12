@@ -187,25 +187,25 @@ export function setProfileField(db: SqlDatabase, discordId: string, key: string,
 export const SETTINGS_KEYS = {
 	fiscalStartMonth: 'fiscal.start_month',
 	gradeRolePrefix: 'grade.role.',
-	applyApprovalChannel: 'apply.approval_channel',
+	approvalChannel: 'pending.approval_channel',
+	/** 入部申請だけを送っていた頃のキー。設定を失わないように読むだけ残す。 */
+	legacyApplyApprovalChannel: 'apply.approval_channel',
 } as const;
 
 export function defaultSettings(): GuildSettings {
-	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, applyApprovalChannelId: null };
+	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null };
 }
 
 export function readSettings(db: SqlDatabase): GuildSettings {
 	const settings = defaultSettings();
 	const rows = db.exec<{ key: string; value: string }>('SELECT key, value FROM guild_settings').toArray();
+	const channelId = channelIdFrom(rows, SETTINGS_KEYS.approvalChannel) ?? channelIdFrom(rows, SETTINGS_KEYS.legacyApplyApprovalChannel);
+	settings.approvalChannelId = channelId;
 
 	for (const row of rows) {
 		if (row.key === SETTINGS_KEYS.fiscalStartMonth) {
 			const month = Number(row.value);
 			if (Number.isInteger(month) && month >= 1 && month <= 12) settings.fiscalStartMonth = month;
-			continue;
-		}
-		if (row.key === SETTINGS_KEYS.applyApprovalChannel) {
-			if (/^\d{17,20}$/.test(row.value)) settings.applyApprovalChannelId = row.value;
 			continue;
 		}
 		if (row.key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) {
@@ -215,6 +215,11 @@ export function readSettings(db: SqlDatabase): GuildSettings {
 	}
 
 	return settings;
+}
+
+function channelIdFrom(rows: { key: string; value: string }[], key: string): string | null {
+	const row = rows.find((candidate) => candidate.key === key);
+	return row !== undefined && /^\d{17,20}$/.test(row.value) ? row.value : null;
 }
 
 export function writeSetting(db: SqlDatabase, key: string, value: string, now: number = Date.now()): void {

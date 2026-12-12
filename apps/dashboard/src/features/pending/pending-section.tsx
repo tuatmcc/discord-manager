@@ -39,9 +39,7 @@ export function PendingSection() {
 	return (
 		<section>
 			<h2>承認待ち</h2>
-			<p className="note">
-				承認すると登録情報に反映され、学年ロールがキューに積まれる。通知先を設定していれば、Discord にも承認依頼を送っている。
-			</p>
+			<p className="note">承認すると実行する。通知先を設定していれば、Discord の指定チャンネルにも承認依頼を送っている。</p>
 			<table id="pending">
 				<thead>
 					<tr>

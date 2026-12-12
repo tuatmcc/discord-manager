@@ -7,7 +7,7 @@ import { migrate, type SqlDatabase } from '../agent/sql';
 import { testDatabase } from '../agent/test-db';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import { applyApprovalChannelClear, applyApprovalChannelSet, gradeRoleClear, gradeRoleSet } from './settings';
+import { approvalChannelClear, approvalChannelSet, gradeRoleClear, gradeRoleSet } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
 const GUILD_ID = '967510601578446941';
@@ -44,9 +44,9 @@ function context(
 		queries.clearGradeRole(db, grade);
 		return queries.readSettings(db);
 	};
-	const setApplyApprovalChannel = async (channelId: string | null) => {
-		if (channelId === null) queries.clearSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel);
-		else queries.writeSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel, channelId);
+	const setApprovalChannel = async (channelId: string | null) => {
+		if (channelId === null) queries.clearSetting(db, queries.SETTINGS_KEYS.approvalChannel);
+		else queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, channelId);
 		return queries.readSettings(db);
 	};
 	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
@@ -64,7 +64,7 @@ function context(
 		env: {} as Env,
 		guildId: options.guildId ?? 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		guildStore: { setGradeRole, clearGradeRole, setApplyApprovalChannel } as unknown as GuildStoreApi,
+		guildStore: { setGradeRole, clearGradeRole, setApprovalChannel } as unknown as GuildStoreApi,
 		rest,
 		approval: null,
 	};
@@ -181,28 +181,28 @@ describe('member.roles.set', () => {
 	});
 });
 
-describe('member.apply.channel.set', () => {
+describe('pending.channel.set', () => {
 	it('テキストチャンネルを通知先に保存する', async () => {
-		const reply = await applyApprovalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'general')] }), {
+		const reply = await approvalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'general')] }), {
 			channelId: CHANNEL_A,
 		});
 
 		expect(reply.kind).toBe('reply');
 		expect(replyText(reply)).toContain(`<#${CHANNEL_A}>`);
-		expect(queries.readSettings(db).applyApprovalChannelId).toBe(CHANNEL_A);
+		expect(queries.readSettings(db).approvalChannelId).toBe(CHANNEL_A);
 	});
 
 	it('アナウンスチャンネルも通知先にできる', async () => {
-		const reply = await applyApprovalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'news', ChannelType.GuildAnnouncement)] }), {
+		const reply = await approvalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'news', ChannelType.GuildAnnouncement)] }), {
 			channelId: CHANNEL_A,
 		});
 
 		expect(reply.kind).toBe('reply');
-		expect(queries.readSettings(db).applyApprovalChannelId).toBe(CHANNEL_A);
+		expect(queries.readSettings(db).approvalChannelId).toBe(CHANNEL_A);
 	});
 
 	it('テキスト以外のチャンネルは invalid で、設定しない', async () => {
-		const reply = await applyApprovalChannelSet.run(
+		const reply = await approvalChannelSet.run(
 			context({ channels: [channel(CHANNEL_A, 'vc', ChannelType.GuildVoice), channel(CHANNEL_B, 'general')] }),
 			{ channelId: CHANNEL_A },
 		);
@@ -210,32 +210,32 @@ describe('member.apply.channel.set', () => {
 		expect(reply.kind).toBe('error');
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('invalid');
-		expect(queries.readSettings(db).applyApprovalChannelId).toBeNull();
+		expect(queries.readSettings(db).approvalChannelId).toBeNull();
 	});
 
 	it('REST でチャンネル一覧を取れなければ unavailable で、設定しない', async () => {
 		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			const reply = await applyApprovalChannelSet.run(context({ restError: new Error('boom') }), { channelId: CHANNEL_A });
+			const reply = await approvalChannelSet.run(context({ restError: new Error('boom') }), { channelId: CHANNEL_A });
 
 			expect(reply.kind).toBe('error');
 			if (reply.kind !== 'error') return;
 			expect(reply.code).toBe('unavailable');
-			expect(queries.readSettings(db).applyApprovalChannelId).toBeNull();
+			expect(queries.readSettings(db).approvalChannelId).toBeNull();
 		} finally {
 			spy.mockRestore();
 		}
 	});
 });
 
-describe('member.apply.channel.clear', () => {
+describe('pending.channel.clear', () => {
 	it('通知先を消す', async () => {
-		queries.writeSetting(db, queries.SETTINGS_KEYS.applyApprovalChannel, CHANNEL_A);
+		queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, CHANNEL_A);
 
-		const reply = await applyApprovalChannelClear.run(context(), {});
+		const reply = await approvalChannelClear.run(context(), {});
 
 		expect(reply.kind).toBe('reply');
-		expect(queries.readSettings(db).applyApprovalChannelId).toBeNull();
+		expect(queries.readSettings(db).approvalChannelId).toBeNull();
 	});
 });
 

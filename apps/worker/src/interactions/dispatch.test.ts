@@ -92,8 +92,8 @@ function fakeGuildStore(): GuildStoreApi {
 			delete settings.gradeRoleIds[grade];
 			return settings;
 		},
-		async setApplyApprovalChannel(channelId) {
-			settings.applyApprovalChannelId = channelId;
+		async setApprovalChannel(channelId) {
+			settings.approvalChannelId = channelId;
 			return settings;
 		},
 		async syncMemberRoles() {
@@ -481,6 +481,53 @@ describe('dispatch', () => {
 		const pending = await guildStore.listPending();
 		expect(pending).toHaveLength(1);
 		expect(pending[0]?.summary).toBe('okazu を処理する');
+	});
+
+	it('通知先が設定されていれば承認待ちをチャンネルに送る', async () => {
+		const guildStore = fakeGuildStore();
+		await guildStore.setApprovalChannel('222222222222222222');
+		const sendMessage = vi.fn(async () => undefined);
+		const rest = Object.assign({}, testRest, { sendMessage }) as unknown as DiscordRest;
+
+		await dispatch({
+			env: testEnv,
+			guildId: 'g',
+			actor: admin,
+			resolved: { kind: 'action', actionId: 'test.needsApproval', input: { target: 'okazu' } },
+			guildStore,
+			rest,
+		});
+
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+		expect(sendMessage).toHaveBeenCalledWith('222222222222222222', expect.anything());
+	});
+
+	it('通知に失敗しても承認待ちは作る', async () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const guildStore = fakeGuildStore();
+			await guildStore.setApprovalChannel('222222222222222222');
+			const rest = Object.assign({}, testRest, {
+				sendMessage: async () => {
+					throw new Error('boom');
+				},
+			}) as unknown as DiscordRest;
+
+			const reply = await dispatch({
+				env: testEnv,
+				guildId: 'g',
+				actor: admin,
+				resolved: { kind: 'action', actionId: 'test.needsApproval', input: { target: 'okazu' } },
+				guildStore,
+				rest,
+			});
+
+			if (reply.kind !== 'reply') throw new Error('reply を期待した');
+			expect(firstText(reply.components)).toContain('承認待ち');
+			expect(await guildStore.listPending()).toHaveLength(1);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 
 	it('承認待ちは項目を並べ、action の内部名を出さない', async () => {

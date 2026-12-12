@@ -7,7 +7,7 @@ export type ApprovalChannel = {
 	position: number;
 };
 
-/** 入部申請の承認依頼を送れるチャンネル。テキストとアナウンスのみ。 */
+/** 承認待ちを送れるチャンネル。テキストとアナウンスのみ。 */
 export function approvalChannels(channels: RESTGetAPIGuildChannelsResult): ApprovalChannel[] {
 	return channels
 		.filter((channel) => channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)

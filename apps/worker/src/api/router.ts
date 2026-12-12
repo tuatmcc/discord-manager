@@ -128,7 +128,7 @@ export const api = new Hono<GuildApiEnv>()
 		return c.json({ settings: await c.get('guildStore').getSettings() });
 	})
 	.put(
-		'/settings/apply-approval-channel',
+		'/settings/approval-channel',
 		validator('json', (value, c) => {
 			const channelId = typeof value === 'object' && value !== null ? (value as { channelId?: unknown }).channelId : undefined;
 			if (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId)) {
@@ -138,13 +138,13 @@ export const api = new Hono<GuildApiEnv>()
 		}),
 		async (c) => {
 			const { channelId } = c.req.valid('json');
-			const { ok, message, code } = await c.get('runAction')('member.apply.channel.set', { channelId });
+			const { ok, message, code } = await c.get('runAction')('pending.channel.set', { channelId });
 			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 			return c.json({ settings: await c.get('guildStore').getSettings() });
 		},
 	)
-	.delete('/settings/apply-approval-channel', async (c) => {
-		const { ok, message, code } = await c.get('runAction')('member.apply.channel.clear', {});
+	.delete('/settings/approval-channel', async (c) => {
+		const { ok, message, code } = await c.get('runAction')('pending.channel.clear', {});
 		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
 		return c.json({ settings: await c.get('guildStore').getSettings() });
 	})

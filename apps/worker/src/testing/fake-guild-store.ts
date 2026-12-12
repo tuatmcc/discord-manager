@@ -56,7 +56,7 @@ export class FakeGuildStore implements GuildStoreApi {
 	readonly yearRecords: YearRecord[] = [];
 	readonly campaigns = new Map<number, PromotionCampaign>();
 	readonly targets = new Map<string, PromotionTarget>();
-	settings: GuildSettings = { fiscalStartMonth: 4, gradeRoleIds: {}, applyApprovalChannelId: null };
+	settings: GuildSettings = { fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null };
 
 	seedMember(seed: SeedMember): Member {
 		const now = Date.now();
@@ -159,7 +159,7 @@ export class FakeGuildStore implements GuildStoreApi {
 
 	async setSetting(key: string, value: string): Promise<GuildSettings> {
 		if (key === 'fiscal.start_month') this.settings = { ...this.settings, fiscalStartMonth: Number(value) };
-		if (key === 'apply.approval_channel') this.settings = { ...this.settings, applyApprovalChannelId: value };
+		if (key === 'pending.approval_channel') this.settings = { ...this.settings, approvalChannelId: value };
 		return this.settings;
 	}
 
@@ -175,8 +175,8 @@ export class FakeGuildStore implements GuildStoreApi {
 		return this.settings;
 	}
 
-	async setApplyApprovalChannel(channelId: string | null): Promise<GuildSettings> {
-		this.settings = { ...this.settings, applyApprovalChannelId: channelId };
+	async setApprovalChannel(channelId: string | null): Promise<GuildSettings> {
+		this.settings = { ...this.settings, approvalChannelId: channelId };
 		return this.settings;
 	}
 
