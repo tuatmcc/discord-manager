@@ -9,6 +9,7 @@ import { DescriptionList, type DescriptionRow } from '../../components/descripti
 import { EmptyRow } from '../../components/empty-row';
 import { compactTime, formatJst } from '../../format';
 import { roleLabel } from '../../grade-roles';
+import { useNow } from '../../use-now';
 
 const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '完了', failed: '失敗' };
 const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '解除' };
@@ -56,7 +57,7 @@ export function QueueSection() {
 				];
 
 	const jobs = roleQueue?.jobs;
-	const now = Date.now();
+	const now = useNow();
 
 	return (
 		<section>

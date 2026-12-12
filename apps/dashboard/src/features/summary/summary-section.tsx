@@ -24,7 +24,7 @@ export function SummarySection() {
 	return (
 		<section>
 			<h2>サマリー</h2>
-			<p className="note">在籍者の学年別内訳です。30秒ごとに自動で更新します。</p>
+			<p className="note">在籍者の学年別内訳です。</p>
 			<DescriptionList id="summary" rows={rows} />
 		</section>
 	);

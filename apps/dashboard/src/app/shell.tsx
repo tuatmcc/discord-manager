@@ -1,16 +1,16 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authQuery, guildsQuery } from '../api/queries';
 import { errorText, isAuthError } from '../api/error';
 import { RequireLoginProvider } from './auth';
 import { GUILD_STORAGE_KEY, GuildProvider } from './guild';
 import { Header } from './header';
+import { LastUpdated } from './last-updated';
 import { loginNotice } from './login-notice';
 import { LoginView } from './login-view';
 import { NoticeText, useNotice } from './notice';
 
 export function AppShell({ children }: { children: ReactNode }) {
-	const queryClient = useQueryClient();
 	const { notice, showNotice } = useNotice();
 	const noticeRef = useRef(notice);
 	const lastAuthFailure = useRef<string | null>(null);
@@ -104,16 +104,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 		[showNotice],
 	);
 
-	const [manualRefreshing, setManualRefreshing] = useState(false);
-	const refresh = useCallback(() => {
-		setManualRefreshing(true);
-		void Promise.all([
-			queryClient.invalidateQueries({ queryKey: authQuery.queryKey }),
-			queryClient.invalidateQueries({ queryKey: guildsQuery.queryKey }),
-			queryClient.invalidateQueries({ queryKey: ['guild'] }),
-		]).finally(() => setManualRefreshing(false));
-	}, [queryClient]);
-
 	const showLogin =
 		auth.data !== undefined &&
 		(!hasSession || (hasSession && managedGuildIds.length === 0) || isAuthError(guildsError) || (guilds !== null && guilds.length === 0));
@@ -129,8 +119,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 					guilds={appReady ? guilds : null}
 					guildId={guildValue?.guildId ?? null}
 					selectGuild={selectGuild}
-					refreshing={manualRefreshing}
-					onRefresh={refresh}
 					sessionName={sessionName}
 				/>
 				<NoticeText notice={notice} />
@@ -140,6 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 						<Fragment key={guildValue.guildId}>{children}</Fragment>
 					</GuildProvider>
 				) : null}
+				{guildValue !== null ? <LastUpdated /> : null}
 			</main>
 		</RequireLoginProvider>
 	);
