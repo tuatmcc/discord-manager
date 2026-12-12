@@ -6,6 +6,7 @@ import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types
 import { logError } from '../discord/errors';
 import { container, text, textButton, truncate } from '../discord/components';
 import { encodeComponentId } from '../discord/component-id';
+import { notifyPendingApproval } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -109,6 +110,12 @@ async function runActionById(
 			requestedBy: args.actor.id,
 			ttlMs: PENDING_TTL_MS,
 		});
+		try {
+			const channelId = (await args.guildStore.getSettings()).approvalChannelId;
+			if (channelId !== null) await notifyPendingApproval({ channelId, rest: args.rest, pending });
+		} catch (error) {
+			logError('pending notification failed', error, { pendingId: pending.id });
+		}
 		return { reply: pendingView({ pending, canApprove: args.actor.isAdmin }), pending };
 	}
 	return { reply: result, pending: null };

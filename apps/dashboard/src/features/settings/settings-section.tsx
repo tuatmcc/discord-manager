@@ -24,11 +24,11 @@ export function SettingsSection() {
 				id="settings"
 				rows={settings === undefined ? [] : [{ label: '年度開始月', value: `${settings.fiscalStartMonth}月` }]}
 			/>
-			<h3>入部申請の承認依頼</h3>
+			<h3>承認依頼</h3>
 			<p className="note">
-				入部フォームから申請が届いたとき、ここで選んだチャンネルに承認・却下ボタン付きのメッセージを送る。（未設定）なら送らない。
+				承認待ちができたとき、ここで選んだチャンネルに承認・却下ボタン付きのメッセージを送る。入部申請だけでなく、一括進級や登録リセットも送る。（未設定）なら送らない。
 			</p>
-			{settings === undefined ? null : <ApplyApprovalChannelRow settings={settings} channels={channels} />}
+			{settings === undefined ? null : <ApprovalChannelRow settings={settings} channels={channels} />}
 			<h3>学年とロールの対応</h3>
 			<p className="note">
 				登録情報の学年から付与する Discord ロール。候補はギルドのロール一覧から @everyone と連携アプリのロールを除いたもの。 bot
@@ -55,12 +55,12 @@ export function SettingsSection() {
 	);
 }
 
-function ApplyApprovalChannelRow({ settings, channels }: { settings: GuildSettings; channels: GuildChannel[] | undefined }) {
+function ApprovalChannelRow({ settings, channels }: { settings: GuildSettings; channels: GuildChannel[] | undefined }) {
 	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
-	const saved = settings.applyApprovalChannelId ?? '';
+	const saved = settings.approvalChannelId ?? '';
 	const [draft, setDraft] = useState<string | null>(null);
 	useEffect(() => setDraft(null), [saved]);
 	const value = draft ?? saved;
@@ -70,7 +70,7 @@ function ApplyApprovalChannelRow({ settings, channels }: { settings: GuildSettin
 
 	const mutation = useMutation({
 		mutationFn: async (channelId: string) => {
-			const path = guildApi(guildId).settings['apply-approval-channel'];
+			const path = guildApi(guildId).settings['approval-channel'];
 			const response = channelId === '' ? await path.$delete() : await path.$put({ json: { channelId } });
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
@@ -89,7 +89,7 @@ function ApplyApprovalChannelRow({ settings, channels }: { settings: GuildSettin
 	});
 
 	return (
-		<table id="apply-approval-channel">
+		<table id="approval-channel">
 			<thead>
 				<tr>
 					<th>チャンネル</th>
@@ -101,7 +101,7 @@ function ApplyApprovalChannelRow({ settings, channels }: { settings: GuildSettin
 				<tr>
 					<td>
 						<select
-							aria-label="入部申請の承認依頼を送るチャンネル"
+							aria-label="承認待ちを送るチャンネル"
 							value={value}
 							disabled={mutation.isPending}
 							onChange={(event) => setDraft(event.target.value)}

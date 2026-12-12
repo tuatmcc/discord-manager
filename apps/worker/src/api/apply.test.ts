@@ -36,7 +36,7 @@ function member(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-function env(overrides: { member?: unknown; pending?: unknown[]; created?: unknown; applyApprovalChannelId?: string | null } = {}) {
+function env(overrides: { member?: unknown; pending?: unknown[]; created?: unknown; approvalChannelId?: string | null } = {}) {
 	const created = overrides.created ?? {
 		created: true,
 		pending: {
@@ -60,7 +60,7 @@ function env(overrides: { member?: unknown; pending?: unknown[]; created?: unkno
 		getSettings: async () => ({
 			fiscalStartMonth: 4,
 			gradeRoleIds: {},
-			applyApprovalChannelId: overrides.applyApprovalChannelId ?? null,
+			approvalChannelId: overrides.approvalChannelId ?? null,
 		}),
 		recordAudit: async () => {},
 	};
@@ -305,7 +305,7 @@ describe('POST /api/apply', () => {
 				headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': token, origin: 'https://example.com' },
 				body: JSON.stringify(form),
 			},
-			env({ applyApprovalChannelId: channelId }),
+			env({ approvalChannelId: channelId }),
 			executionCtx,
 		);
 

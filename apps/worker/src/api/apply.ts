@@ -7,7 +7,7 @@ import type { DiscordRest } from '../discord/rest';
 import { logError } from '../discord/errors';
 import type { GuildStoreApi } from '../guild-store/contract';
 import type { PendingActionView } from '../domain/types';
-import { notifyApplyPending } from './apply-notification';
+import { notifyPendingApproval } from '../discord/pending-notification';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 
@@ -184,7 +184,15 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	});
 
 	try {
-		await notifyApplyPending({ guildStore, rest, pending: created.pending });
+		const channelId = (await guildStore.getSettings()).approvalChannelId;
+		if (channelId !== null) {
+			await notifyPendingApproval({
+				channelId,
+				rest,
+				pending: created.pending,
+				footer: '承認すると登録され、学年ロールが付く。',
+			});
+		}
 	} catch (error) {
 		logError('apply: failed to notify approval channel', error, {
 			guildId: c.get('guildId'),

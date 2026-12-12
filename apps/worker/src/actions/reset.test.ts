@@ -39,7 +39,7 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 		fiscalStartMonth: 4,
 		maxGrade: 4,
 		gradeRoleIds: { 3: 'r3', 4: 'r4' },
-		applyApprovalChannelId: null,
+		approvalChannelId: null,
 	}));
 	const guildStore = { getMember, resetStats, resetMember, queueRoleRemovals, recordAudit, getSettings } as unknown as GuildStoreApi;
 	const restGetMember = vi.fn(async () => {

@@ -17,8 +17,8 @@ const ADMIN: AssistantToolIdentity = {
 };
 
 const EXPOSED = [
-	'member.apply.channel.set',
-	'member.apply.channel.clear',
+	'pending.channel.set',
+	'pending.channel.clear',
 	'member.list',
 	'member.grade',
 	'member.leave',
@@ -256,7 +256,7 @@ describe('assistant tool execution', () => {
 	it('year.rollover の承認待ちもまだ実行していないと伝える', async () => {
 		const pending = pendingAction('year.rollover.start', { fiscal_year: 2026 }, '2026年度の進級確認');
 		const guildStore = {
-			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, applyApprovalChannelId: null }),
+			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }),
 			getOpenPromotionCampaign: async () => null,
 			getPromotionCampaign: async () => null,
 			listMembers: async () => [member({ grade: 2 })],

@@ -42,8 +42,8 @@ export type MemberDetail = {
 export type GuildSettings = {
 	fiscalStartMonth: number;
 	gradeRoleIds: Record<number, string>;
-	/** 入部申請の承認依頼を送るチャンネル。null なら送らない。 */
-	applyApprovalChannelId: string | null;
+	/** 承認待ちを送るチャンネル。null なら送らない。 */
+	approvalChannelId: string | null;
 };
 
 export type YearRecord = {

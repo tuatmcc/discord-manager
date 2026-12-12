@@ -36,7 +36,7 @@ export type GuildStoreApi = {
 	setSetting(key: string, value: string): Promise<GuildSettings>;
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
 	clearGradeRole(grade: number): Promise<GuildSettings>;
-	setApplyApprovalChannel(channelId: string | null): Promise<GuildSettings>;
+	setApprovalChannel(channelId: string | null): Promise<GuildSettings>;
 
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
 	enqueueRoleResync(): Promise<{ enqueued: number }>;

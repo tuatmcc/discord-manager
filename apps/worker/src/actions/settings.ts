@@ -72,10 +72,10 @@ export const gradeRoleClear = defineAction({
 	},
 });
 
-export const applyApprovalChannelSet = defineAction({
-	id: 'member.apply.channel.set',
+export const approvalChannelSet = defineAction({
+	id: 'pending.channel.set',
 	llm: true,
-	description: '入部申請の承認依頼を送るチャンネルを設定する',
+	description: '承認待ちを送るチャンネルを設定する',
 	permission: 'admin',
 	input: z.object({
 		channelId: z.string().regex(/^\d{17,20}$/, 'チャンネル ID を渡す'),
@@ -85,7 +85,7 @@ export const applyApprovalChannelSet = defineAction({
 		try {
 			channels = approvalChannels(await ctx.rest.getGuildChannels(ctx.guildId));
 		} catch (error) {
-			logError('apply approval channel: failed to fetch guild channels', error, { guildId: ctx.guildId });
+			logError('approval channel: failed to fetch guild channels', error, { guildId: ctx.guildId });
 			return errorReply('unavailable', 'Discord からチャンネル一覧を取れなかった。時間をおいてもう一度試してくれ。');
 		}
 
@@ -94,20 +94,20 @@ export const applyApprovalChannelSet = defineAction({
 			return errorReply('invalid', `チャンネル ${input.channelId} はこのサーバーのテキストチャンネルに無い。`);
 		}
 
-		await ctx.guildStore.setApplyApprovalChannel(channel.id);
-		return reply(`入部申請の承認依頼を <#${channel.id}> に送るようにした。`);
+		await ctx.guildStore.setApprovalChannel(channel.id);
+		return reply(`承認待ちを <#${channel.id}> に送るようにした。`);
 	},
 });
 
-export const applyApprovalChannelClear = defineAction({
-	id: 'member.apply.channel.clear',
+export const approvalChannelClear = defineAction({
+	id: 'pending.channel.clear',
 	llm: true,
-	description: '入部申請の承認依頼の送信先を消す',
+	description: '承認待ちの送信先を消す',
 	permission: 'admin',
 	input: z.object({}),
 	async run(ctx) {
-		await ctx.guildStore.setApplyApprovalChannel(null);
-		return reply('入部申請の承認依頼をチャンネルに送らないようにした。');
+		await ctx.guildStore.setApprovalChannel(null);
+		return reply('承認待ちをチャンネルに送らないようにした。');
 	},
 });
 

@@ -68,7 +68,7 @@ function context(
 		origin?: string | undefined;
 	} = {},
 ) {
-	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, applyApprovalChannelId: null }));
+	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }));
 	const getOpenPromotionCampaign = vi.fn(async () => options.open ?? null);
 	const getPromotionCampaign = vi.fn(async () => options.existing ?? null);
 	const listMembers = vi.fn(async () => options.members ?? []);

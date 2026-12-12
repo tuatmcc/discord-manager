@@ -206,20 +206,33 @@ describe('guild_settings', () => {
 		expect(readSettings(db)).toEqual({
 			fiscalStartMonth: 4,
 			gradeRoleIds: { 1: 'r1', 2: 'r2' },
-			applyApprovalChannelId: null,
+			approvalChannelId: null,
 		});
 	});
 
-	it('入部申請の通知先を読み出せる', () => {
-		writeSetting(db, 'apply.approval_channel', '123456789012345678');
+	it('承認待ちの通知先を読み出せる', () => {
+		writeSetting(db, 'pending.approval_channel', '123456789012345678');
 
-		expect(readSettings(db).applyApprovalChannelId).toBe('123456789012345678');
+		expect(readSettings(db).approvalChannelId).toBe('123456789012345678');
 	});
 
-	it('不正な入部申請の通知先は既定値に戻す', () => {
-		writeSetting(db, 'apply.approval_channel', 'not-a-channel');
+	it('旧キーの通知先も読み出せる', () => {
+		writeSetting(db, 'apply.approval_channel', '123456789012345678');
 
-		expect(readSettings(db).applyApprovalChannelId).toBeNull();
+		expect(readSettings(db).approvalChannelId).toBe('123456789012345678');
+	});
+
+	it('新旧のキーがあれば新しいキーを優先する', () => {
+		writeSetting(db, 'apply.approval_channel', '111111111111111111');
+		writeSetting(db, 'pending.approval_channel', '222222222222222222');
+
+		expect(readSettings(db).approvalChannelId).toBe('222222222222222222');
+	});
+
+	it('不正な通知先は既定値に戻す', () => {
+		writeSetting(db, 'pending.approval_channel', 'not-a-channel');
+
+		expect(readSettings(db).approvalChannelId).toBeNull();
 	});
 
 	it('不正な値は既定値に戻す', () => {
