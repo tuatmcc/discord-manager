@@ -14,8 +14,6 @@ import type {
 	YearRecord,
 } from './types';
 
-export const REFRESH_INTERVAL_MS = 60_000;
-
 export const authQuery = queryOptions({
 	queryKey: ['auth'],
 	queryFn: async (): Promise<AuthMe> => {
@@ -23,7 +21,6 @@ export const authQuery = queryOptions({
 		return readJson(response, 'ログイン状態を取得できませんでした');
 	},
 	staleTime: 60_000,
-	refetchInterval: REFRESH_INTERVAL_MS,
 });
 
 export const guildsQuery = queryOptions({
@@ -32,7 +29,6 @@ export const guildsQuery = queryOptions({
 		const body = await readJson<{ guilds: GuildSummary[] }>(await guildsApi.guilds.$get(), 'サーバー一覧を取得できませんでした');
 		return body.guilds;
 	},
-	refetchInterval: REFRESH_INTERVAL_MS,
 });
 
 export const rolesQueryKey = (guildId: string) => ['guild-roles', guildId] as const;
@@ -56,7 +52,6 @@ export function rolesQuery(guildId: string) {
 			return body.roles;
 		},
 		staleTime: Number.POSITIVE_INFINITY,
-		refetchInterval: (query) => (query.state.status === 'error' ? REFRESH_INTERVAL_MS : false),
 	});
 }
 
@@ -71,7 +66,6 @@ export function channelsQuery(guildId: string) {
 			return body.channels;
 		},
 		staleTime: Number.POSITIVE_INFINITY,
-		refetchInterval: (query) => (query.state.status === 'error' ? REFRESH_INTERVAL_MS : false),
 	});
 }
 
@@ -82,7 +76,6 @@ export function membersQuery(guildId: string) {
 			const body = await readJson<{ members: MemberView[] }>(await guildApi(guildId).members.$get(), '部員一覧を取得できませんでした');
 			return body.members;
 		},
-		refetchInterval: REFRESH_INTERVAL_MS,
 	});
 }
 
@@ -95,7 +88,6 @@ export function memberDetailQuery(guildId: string, discordId: string) {
 				'詳細を取得できませんでした',
 			);
 		},
-		refetchInterval: REFRESH_INTERVAL_MS,
 	});
 }
 
@@ -106,7 +98,6 @@ export function settingsQuery(guildId: string) {
 			const body = await readJson<{ settings: GuildSettings }>(await guildApi(guildId).settings.$get(), '設定を取得できませんでした');
 			return body.settings;
 		},
-		refetchInterval: REFRESH_INTERVAL_MS,
 	});
 }
 
@@ -117,7 +108,6 @@ export function pendingQuery(guildId: string) {
 			const body = await readJson<{ pending: PendingAction[] }>(await guildApi(guildId).pending.$get(), '承認待ちを取得できませんでした');
 			return body.pending;
 		},
-		refetchInterval: REFRESH_INTERVAL_MS,
 	});
 }
 
@@ -127,7 +117,6 @@ export function roleQueueQuery(guildId: string) {
 		queryFn: async (): Promise<RoleQueue> => {
 			return readJson<RoleQueue>(await guildApi(guildId)['role-queue'].$get(), 'ロール同期キューを取得できませんでした');
 		},
-		refetchInterval: REFRESH_INTERVAL_MS,
 	});
 }
 
@@ -141,6 +130,5 @@ export function yearQuery(guildId: string, fiscalYear: number) {
 			);
 			return body.records;
 		},
-		refetchInterval: REFRESH_INTERVAL_MS,
 	});
 }

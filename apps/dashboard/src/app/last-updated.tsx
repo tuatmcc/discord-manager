@@ -1,16 +1,14 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { compactTime } from '../format';
-
-/** 相対表記だけを進めるための再描画間隔。取得は行わない。 */
-const LABEL_TICK_MS = 30_000;
+import { useNow } from '../use-now';
 
 export function LastUpdated() {
 	const queryClient = useQueryClient();
 	const subscribe = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient]);
 	const getSnapshot = useCallback(() => latestDataUpdatedAt(queryClient), [queryClient]);
 	const updatedAt = useSyncExternalStore(subscribe, getSnapshot);
-	const now = useLabelClock();
+	const now = useNow();
 
 	if (updatedAt === null) return null;
 	return <p className="last-updated">最終更新: {compactTime(updatedAt - now)}</p>;
@@ -25,13 +23,4 @@ function latestDataUpdatedAt(queryClient: QueryClient): number | null {
 		if (latest === null || updatedAt > latest) latest = updatedAt;
 	}
 	return latest;
-}
-
-function useLabelClock(): number {
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), LABEL_TICK_MS);
-		return () => clearInterval(timer);
-	}, []);
-	return now;
 }

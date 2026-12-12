@@ -7,6 +7,7 @@ import { useNotice } from '../../app/notice';
 import { useRequireLogin } from '../../app/auth';
 import { EmptyRow } from '../../components/empty-row';
 import { compactTime, formatJst } from '../../format';
+import { useNow } from '../../use-now';
 
 type PendingVerb = 'approve' | 'deny';
 
@@ -34,7 +35,7 @@ export function PendingSection() {
 	});
 
 	const busyId = mutation.isPending ? (mutation.variables?.id ?? null) : null;
-	const now = Date.now();
+	const now = useNow();
 
 	return (
 		<section>
