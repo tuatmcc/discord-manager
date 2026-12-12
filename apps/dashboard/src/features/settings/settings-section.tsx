@@ -9,7 +9,7 @@ import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { DescriptionList } from '../../components/description-list';
 import { gradeText } from '../../format';
-import { gradeRoleOptions, gradeRoleRowGrades, roleLabel } from '../../grade-roles';
+import { gradeRoleChangeConflict, gradeRoleOptions, gradeRoleRowGrades, roleLabel } from '../../grade-roles';
 import { DataTable } from '../../ui/data-table';
 import { Section } from '../../ui/section';
 import { Select } from '../../ui/select';
@@ -50,12 +50,35 @@ export function SettingsSection() {
 
 	const save = useMutation({
 		mutationFn: async (changes: SettingsChanges) => {
+			const conflict = gradeRoleChangeConflict(settings?.gradeRoleIds ?? {}, changes.gradeRoles);
+			if (conflict !== null) {
+				showNotice(
+					`${gradeText(conflict.grade)}と${gradeText(conflict.otherGrade)}の両方に「${roleLabel(roles ?? null, conflict.roleId)}」が選ばれています。1つのロールは1つの学年にだけ割り当てられます。`,
+					true,
+				);
+				return;
+			}
+
 			const client = guildApi(guildId);
+			const path = client.settings['grade-roles'][':grade'];
 			const applySettings = (next: unknown) => queryClient.setQueryData(guildQueryKeys.settings(guildId), next as GuildSettings);
 			if (changes.approvalChannelId !== null) {
-				const path = client.settings['approval-channel'];
+				const approvalPath = client.settings['approval-channel'];
 				const response =
-					changes.approvalChannelId === '' ? await path.$delete() : await path.$put({ json: { channelId: changes.approvalChannelId } });
+					changes.approvalChannelId === ''
+						? await approvalPath.$delete()
+						: await approvalPath.$put({ json: { channelId: changes.approvalChannelId } });
+				if (isAuthStatus(response.status)) return requireLogin();
+				const body = await readBody(response);
+				if (!response.ok || body.settings === undefined) {
+					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					return;
+				}
+				applySettings(body.settings);
+			}
+			// 入れ替え（1年と2年でロールを交換するなど）でも途中で重複しないよう、先に全部外してから付け直す。
+			for (const { grade } of changes.gradeRoles) {
+				const response = await path.$delete({ param: { grade: String(grade) } });
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || body.settings === undefined) {
@@ -65,11 +88,8 @@ export function SettingsSection() {
 				applySettings(body.settings);
 			}
 			for (const { grade, roleId } of changes.gradeRoles) {
-				const path = client.settings['grade-roles'][':grade'];
-				const response =
-					roleId === ''
-						? await path.$delete({ param: { grade: String(grade) } })
-						: await path.$put({ param: { grade: String(grade) }, json: { roleId } });
+				if (roleId === '') continue;
+				const response = await path.$put({ param: { grade: String(grade) }, json: { roleId } });
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || body.settings === undefined) {
@@ -105,9 +125,8 @@ export function SettingsSection() {
 			)}
 			<h3>学年とロールの対応</h3>
 			<p className="note">
-				登録情報の学年に応じて付与する Discord ロールです。候補はサーバーのロール一覧から @everyone
-				と連携アプリのロールを除いたものです。bot
-				のロールより下に置いてください。変更は「全員を再同期」を押したときから反映されます。同じロールは1つの学年にだけ割り当てられます。既存の重複は「重複」と表示されるので、片方を（未設定）にして保存してください。
+				登録情報の学年に応じて付与する Discord ロールです。候補はサーバーのロール一覧から @everyone と連携アプリのロール、bot
+				の持つ最高位のロール以上を除いたものです。変更は「全員を再同期」を押したときから反映されます。同じロールは1つの学年にだけ割り当てられ、重複したまま保存しようとするとエラーになります。
 			</p>
 			{settings === undefined || roles === undefined ? null : (
 				<GradeRoleTable settings={settings} roles={roles} drafts={gradeDrafts} disabled={save.isPending} onChange={changeGradeRole} />
@@ -212,7 +231,7 @@ function GradeRoleTable({
 								value={value}
 								disabled={disabled}
 								onValueChange={(roleId) => onChange(grade, roleId)}
-								options={gradeRoleOptions({ grade, currentRoleId: value, gradeRoleIds: settings.gradeRoleIds, roles })}
+								options={gradeRoleOptions({ grade, currentRoleId: value, roles })}
 							/>
 						);
 					},

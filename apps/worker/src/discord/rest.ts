@@ -110,6 +110,12 @@ export class DiscordRest {
 		return this.request('GET', Routes.guildMember(guildId, userId));
 	}
 
+	/** bot 自身のギルドメンバー。付いているロールから、付与できる上限を調べるのに使う。 */
+	getCurrentUserGuildMember(guildId: string): Promise<APIGuildMember> {
+		// Routes.guildMember は @me を %40me にエスケープするため、そのまま組み立てる。
+		return this.request('GET', `${Routes.guild(guildId)}/members/@me`);
+	}
+
 	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */
 	getGuildRoles(guildId: string): Promise<APIRole[]> {
 		return this.request('GET', Routes.guildRoles(guildId));

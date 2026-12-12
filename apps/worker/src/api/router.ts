@@ -83,8 +83,9 @@ export const api = new Hono<GuildApiEnv>()
 	})
 	.get('/roles', async (c) => {
 		try {
-			const roles = await c.get('rest').getGuildRoles(c.get('guildId'));
-			return c.json({ roles: assignableRoles(roles, c.get('guildId')) });
+			const guildId = c.get('guildId');
+			const [roles, bot] = await Promise.all([c.get('rest').getGuildRoles(guildId), c.get('rest').getCurrentUserGuildMember(guildId)]);
+			return c.json({ roles: assignableRoles(roles, guildId, bot.roles) });
 		} catch (error) {
 			logError('api: failed to fetch guild roles', error, { guildId: c.get('guildId') });
 			return c.json({ error: 'failed to fetch guild roles' }, 502);

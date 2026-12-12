@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	conflictingGrade,
 	gradeRoleAssignments,
+	gradeRoleChangeConflict,
+	gradeRoleIdsAfter,
 	gradeRoleOptions,
 	gradeRoleRowGrades,
 	gradeRolesSignature,
@@ -74,8 +76,8 @@ describe('gradeRoleRowGrades', () => {
 });
 
 describe('gradeRoleOptions', () => {
-	it('未設定と、どの学年にも使われていないロールを出す', () => {
-		const options = gradeRoleOptions({ grade: 1, currentRoleId: '', gradeRoleIds: {}, roles });
+	it('未設定と、すべてのロールを出す', () => {
+		const options = gradeRoleOptions({ grade: 1, currentRoleId: '', roles });
 
 		expect(options).toEqual([
 			{ value: '', label: '（未設定）' },
@@ -85,37 +87,84 @@ describe('gradeRoleOptions', () => {
 		]);
 	});
 
-	it('別の学年が使っているロールは選択肢に出さない', () => {
-		const options = gradeRoleOptions({ grade: 2, currentRoleId: '', gradeRoleIds: { 1: 'r1' }, roles });
-
-		expect(options.map((option) => option.value)).toEqual(['', 'r2', 'r3']);
-	});
-
-	it('いま選ばれているロールは、重複していても選択肢に残す', () => {
-		const options = gradeRoleOptions({ grade: 2, currentRoleId: 'r1', gradeRoleIds: { 1: 'r1' }, roles });
+	it('他の学年が使っているロールも選択肢に出す', () => {
+		const options = gradeRoleOptions({ grade: 2, currentRoleId: '', roles });
 
 		expect(options.map((option) => option.value)).toEqual(['', 'r1', 'r2', 'r3']);
 	});
 
-	it('いま選ばれているロールが重複していれば、相手の学年をラベルに添える', () => {
-		const options = gradeRoleOptions({ grade: 3, currentRoleId: 'r1', gradeRoleIds: { 1: 'r1', 3: 'r1' }, roles });
-
-		expect(options).toContainEqual({ value: 'r1', label: '学部1年ロール（学部1年と重複）' });
-	});
-
 	it('サーバーのロール一覧にない対応も、いまの値として出す', () => {
-		const options = gradeRoleOptions({ grade: 2, currentRoleId: 'gone', gradeRoleIds: { 2: 'gone' }, roles });
+		const options = gradeRoleOptions({ grade: 2, currentRoleId: 'gone', roles });
 
 		expect(options).toContainEqual({ value: 'gone', label: 'gone' });
 	});
 
 	it('画面から割り当てられない学年は、未設定といまの値だけを出す', () => {
-		const options = gradeRoleOptions({ grade: 7, currentRoleId: 'r7', gradeRoleIds: { 7: 'r7' }, roles });
+		const options = gradeRoleOptions({ grade: 7, currentRoleId: 'r7', roles });
 
 		expect(options).toEqual([
 			{ value: '', label: '（未設定）' },
 			{ value: 'r7', label: 'r7' },
 		]);
+	});
+});
+
+describe('gradeRoleIdsAfter', () => {
+	it('変更を重ね、未設定は対応から消す', () => {
+		expect(
+			gradeRoleIdsAfter({ 1: 'r1', 2: 'r2' }, [
+				{ grade: 1, roleId: 'r3' },
+				{ grade: 2, roleId: '' },
+			]),
+		).toEqual({
+			1: 'r3',
+		});
+	});
+
+	it('渡された対応を書き換えない', () => {
+		const saved = { 1: 'r1' };
+		gradeRoleIdsAfter(saved, [{ grade: 1, roleId: 'r2' }]);
+		expect(saved).toEqual({ 1: 'r1' });
+	});
+});
+
+describe('gradeRoleChangeConflict', () => {
+	it('変更後の学年どうしが同じロールなら、その組を返す', () => {
+		expect(
+			gradeRoleChangeConflict({}, [
+				{ grade: 1, roleId: 'r1' },
+				{ grade: 2, roleId: 'r1' },
+			]),
+		).toEqual({
+			grade: 1,
+			roleId: 'r1',
+			otherGrade: 2,
+		});
+	});
+
+	it('変更していない学年が使っているロールを選んだら、その学年を返す', () => {
+		expect(gradeRoleChangeConflict({ 1: 'r1' }, [{ grade: 2, roleId: 'r1' }])).toEqual({
+			grade: 2,
+			roleId: 'r1',
+			otherGrade: 1,
+		});
+	});
+
+	it('ロールを入れ替えるだけなら重複にしない', () => {
+		expect(
+			gradeRoleChangeConflict({ 1: 'r1', 2: 'r2' }, [
+				{ grade: 1, roleId: 'r2' },
+				{ grade: 2, roleId: 'r1' },
+			]),
+		).toBeNull();
+	});
+
+	it('変更していない学年どうしの重複は対象にしない', () => {
+		expect(gradeRoleChangeConflict({ 1: 'r1', 2: 'r1' }, [{ grade: 3, roleId: 'r3' }])).toBeNull();
+	});
+
+	it('未設定に変える学年は重複にしない', () => {
+		expect(gradeRoleChangeConflict({ 1: 'r1' }, [{ grade: 2, roleId: '' }])).toBeNull();
 	});
 });
 

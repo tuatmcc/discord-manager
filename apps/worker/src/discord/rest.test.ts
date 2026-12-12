@@ -46,6 +46,17 @@ describe('DiscordRest', () => {
 		expect(requested).toBe('http://127.0.0.1:8788/guilds/1/members/2');
 	});
 
+	it('bot 自身のメンバーは @me で取る', async () => {
+		let requested = '';
+		const fetcher = (async (input: RequestInfo | URL) => {
+			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			return new Response('{"roles":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+		}) as typeof fetch;
+		const rest = new DiscordRest({ token: 't', apiBase: 'http://127.0.0.1:8788', fetcher });
+		await rest.getCurrentUserGuildMember('1');
+		expect(requested).toBe('http://127.0.0.1:8788/guilds/1/members/@me');
+	});
+
 	it('エラー応答は DiscordApiError にする', async () => {
 		const fetcher = (() => Promise.resolve(new Response('missing access', { status: 403 }))) as unknown as typeof fetch;
 		const rest = new DiscordRest({ token: 't', fetcher });

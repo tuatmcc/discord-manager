@@ -1,11 +1,11 @@
-import { gradeText } from './format';
-
 /** 画面からロールを割り当てられる学年（登録情報が使う 1〜6 と OB・OG の 10）。 */
 export const MAPPABLE_GRADES = [1, 2, 3, 4, 5, 6, 10];
 
 export type GradeRoleIds = Record<number, string>;
 export type RoleChoice = { id: string; name: string };
 export type GradeRoleOption = { value: string; label: string };
+export type GradeRoleChange = { grade: number; roleId: string };
+export type GradeRoleConflict = { grade: number; roleId: string; otherGrade: number };
 
 export function gradeRoleAssignments(gradeRoleIds: GradeRoleIds): Map<string, number[]> {
 	const assignments = new Map<string, number[]>();
@@ -43,37 +43,40 @@ export function gradeRoleRowGrades(gradeRoleIds: GradeRoleIds): number[] {
 	return [...grades].sort((a, b) => a - b);
 }
 
-export function gradeRoleOptions(params: {
-	grade: number;
-	currentRoleId: string;
-	gradeRoleIds: GradeRoleIds;
-	roles: readonly RoleChoice[];
-}): GradeRoleOption[] {
-	const assignments = gradeRoleAssignments(params.gradeRoleIds);
+export function gradeRoleOptions(params: { grade: number; currentRoleId: string; roles: readonly RoleChoice[] }): GradeRoleOption[] {
 	const options: GradeRoleOption[] = [{ value: '', label: '（未設定）' }];
 	const mappable = MAPPABLE_GRADES.includes(params.grade);
 
 	if (mappable) {
 		for (const role of params.roles) {
-			const conflict = conflictingGrade(assignments, role.id, params.grade);
-			if (role.id !== params.currentRoleId && conflict !== null) continue;
-			options.push({ value: role.id, label: roleOptionLabel(role.name, conflict) });
+			options.push({ value: role.id, label: role.name });
 		}
 	}
 
 	if (params.currentRoleId !== '' && (!mappable || !params.roles.some((role) => role.id === params.currentRoleId))) {
-		options.push({
-			value: params.currentRoleId,
-			label: roleOptionLabel(
-				roleLabel(params.roles, params.currentRoleId),
-				conflictingGrade(assignments, params.currentRoleId, params.grade),
-			),
-		});
+		options.push({ value: params.currentRoleId, label: roleLabel(params.roles, params.currentRoleId) });
 	}
 
 	return options;
 }
 
-function roleOptionLabel(name: string, conflictGrade: number | null): string {
-	return conflictGrade === null ? name : `${name}（${gradeText(conflictGrade)}と重複）`;
+/** 未保存の変更を当てた後の対応。 */
+export function gradeRoleIdsAfter(gradeRoleIds: GradeRoleIds, changes: readonly GradeRoleChange[]): GradeRoleIds {
+	const next = { ...gradeRoleIds };
+	for (const { grade, roleId } of changes) {
+		if (roleId === '') delete next[grade];
+		else next[grade] = roleId;
+	}
+	return next;
+}
+
+/** 変更する学年のどれかが、同じロールを他の学年と共有していればその組を返す。 */
+export function gradeRoleChangeConflict(gradeRoleIds: GradeRoleIds, changes: readonly GradeRoleChange[]): GradeRoleConflict | null {
+	const assignments = gradeRoleAssignments(gradeRoleIdsAfter(gradeRoleIds, changes));
+	for (const { grade, roleId } of changes) {
+		if (roleId === '') continue;
+		const otherGrade = conflictingGrade(assignments, roleId, grade);
+		if (otherGrade !== null) return { grade, roleId, otherGrade };
+	}
+	return null;
 }
