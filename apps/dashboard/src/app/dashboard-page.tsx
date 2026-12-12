@@ -1,3 +1,4 @@
+import { Tabs } from '@base-ui/react/tabs';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { ApiError, errorText, isAuthError } from '../api/error';
@@ -49,15 +50,47 @@ export function DashboardPage() {
 		showNotice(failureText, true);
 	}, [failureText, notice, showNotice]);
 
+	const pendingCount = pending.data?.length ?? 0;
+
 	return (
-		<>
-			<SummarySection />
-			<PendingSection />
-			<SettingsSection />
-			<QueueSection />
-			<YearSection />
-			<AssistantSection />
-			<MembersSection />
-		</>
+		<Tabs.Root className="dashboard-tabs" defaultValue="overview">
+			<Tabs.List className="tabs-list" aria-label="ダッシュボードメニュー">
+				<Tabs.Tab className="tabs-tab" value="overview">
+					概要
+					{pendingCount > 0 ? <span className="tabs-badge">{pendingCount}</span> : null}
+				</Tabs.Tab>
+				<Tabs.Tab className="tabs-tab" value="members">
+					部員
+				</Tabs.Tab>
+				<Tabs.Tab className="tabs-tab" value="year">
+					年度管理
+				</Tabs.Tab>
+				<Tabs.Tab className="tabs-tab" value="assistant">
+					アシスタント
+				</Tabs.Tab>
+				<Tabs.Tab className="tabs-tab" value="settings">
+					設定
+				</Tabs.Tab>
+				<Tabs.Indicator className="tabs-indicator" />
+			</Tabs.List>
+
+			<Tabs.Panel className="tabs-panel" value="overview">
+				<SummarySection />
+				<PendingSection />
+			</Tabs.Panel>
+			<Tabs.Panel className="tabs-panel" value="members">
+				<MembersSection />
+			</Tabs.Panel>
+			<Tabs.Panel className="tabs-panel" value="year">
+				<YearSection />
+			</Tabs.Panel>
+			<Tabs.Panel className="tabs-panel" value="assistant">
+				<AssistantSection />
+			</Tabs.Panel>
+			<Tabs.Panel className="tabs-panel" value="settings">
+				<SettingsSection />
+				<QueueSection />
+			</Tabs.Panel>
+		</Tabs.Root>
 	);
 }

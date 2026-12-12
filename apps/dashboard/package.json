@@ -13,6 +13,7 @@
 		"test:watch": "vitest"
 	},
 	"dependencies": {
+		"@base-ui/react": "^1.9.0",
 		"@tanstack/react-query": "5.108.7",
 		"@tanstack/react-router": "1.171.0",
 		"hono": "^5.0.0",
