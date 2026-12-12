@@ -496,6 +496,20 @@ export function markPromotionAnswered(
 	return true;
 }
 
+export function promotionUnreachableReportedAt(db: SqlDatabase, fiscalYear: number): number | null {
+	const row = db
+		.exec<{ unreachable_reported_at: number | null }>(
+			'SELECT unreachable_reported_at FROM promotion_campaigns WHERE fiscal_year = ?',
+			fiscalYear,
+		)
+		.toArray()[0];
+	return row?.unreachable_reported_at ?? null;
+}
+
+export function markPromotionUnreachableReported(db: SqlDatabase, fiscalYear: number, now: number = Date.now()): void {
+	db.exec('UPDATE promotion_campaigns SET unreachable_reported_at = ? WHERE fiscal_year = ?', now, fiscalYear);
+}
+
 export function bumpPromotionReminder(db: SqlDatabase, fiscalYear: number, discordId: string): void {
 	db.exec('UPDATE promotion_targets SET reminders = reminders + 1 WHERE fiscal_year = ? AND discord_id = ?', fiscalYear, discordId);
 }

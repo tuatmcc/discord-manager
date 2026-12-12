@@ -178,4 +178,8 @@ export const MIGRATIONS: Migration[] = [
 			'CREATE INDEX IF NOT EXISTS idx_role_resync_due ON role_resync_jobs(state, not_before)',
 		],
 	},
+	{
+		version: 9,
+		statements: ['ALTER TABLE promotion_campaigns ADD COLUMN unreachable_reported_at INTEGER'],
+	},
 ];
