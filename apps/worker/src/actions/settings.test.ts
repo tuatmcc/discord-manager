@@ -1,10 +1,10 @@
 import type { APIRole, RESTGetAPIGuildChannelsResult } from 'discord-api-types/v10';
 import { ChannelType } from 'discord-api-types/v10';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GuildStoreApi } from '../guild-store/contract';
 import * as queries from '../agent/queries';
-import { migrate, type SqlDatabase } from '../agent/sql';
-import { testDatabase } from '../agent/test-db';
+import type { SqlDatabase } from '../agent/sql';
+import { withTestDatabase } from '../testing/test-database';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import { approvalChannelClear, approvalChannelSet, gradeRoleClear, gradeRoleSet } from './settings';
@@ -15,13 +15,6 @@ const ROLE_A = '123456789012345678';
 const ROLE_B = '987654321098765432';
 const CHANNEL_A = '111111111111111111';
 const CHANNEL_B = '222222222222222222';
-
-let db: SqlDatabase & { close(): void };
-
-beforeEach(() => {
-	db = testDatabase();
-	migrate(db);
-});
 
 function role(id: string, managed = false): APIRole {
 	return { id, name: `role-${id}`, managed } as APIRole;
@@ -37,6 +30,7 @@ function replyText(result: ActionResult): string {
 }
 
 function context(
+	db: SqlDatabase,
 	options: { guildId?: string; roles?: APIRole[]; channels?: RESTGetAPIGuildChannelsResult; restError?: Error } = {},
 ): ActionContext {
 	const setGradeRole = async (grade: number, roleId: string) => queries.setGradeRole(db, grade, roleId);
@@ -71,181 +65,196 @@ function context(
 }
 
 describe('member.roles.set', () => {
-	it('サーバーにないロールは invalid で、登録情報を書かない', async () => {
-		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_B)] }), { grade: 2, roleId: ROLE_A });
-
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('invalid');
-		expect(replyText(reply)).toContain(ROLE_A);
-		expect(replyText(reply)).toContain('このサーバーにありません');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
-	});
-
-	it('@everyone は invalid で、登録情報を書かない', async () => {
-		const reply = await gradeRoleSet.run(context({ guildId: GUILD_ID, roles: [role(GUILD_ID)] }), {
-			grade: 2,
-			roleId: GUILD_ID,
-		});
-
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('invalid');
-		expect(replyText(reply)).toContain('@everyone');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
-	});
-
-	it('@everyone は Discord 不達でも invalid（ロール一覧を取りに行かない）', async () => {
-		const reply = await gradeRoleSet.run(context({ guildId: GUILD_ID, restError: new Error('boom') }), {
-			grade: 2,
-			roleId: GUILD_ID,
-		});
-
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('invalid');
-		expect(replyText(reply)).toContain('@everyone');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
-	});
-
-	it('連携アプリの managed ロールは invalid で、登録情報を書かない', async () => {
-		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_A, true)] }), { grade: 2, roleId: ROLE_A });
-
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('invalid');
-		expect(replyText(reply)).toContain(`「role-${ROLE_A}」`);
-		expect(replyText(reply)).toContain('連携アプリ');
-		expect(replyText(reply)).not.toContain('<@&');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
-	});
-
-	it('存在しないロールは ID をそのまま出し、バッククォートを使わない', async () => {
-		const reply = await gradeRoleSet.run(context({ roles: [] }), { grade: 2, roleId: ROLE_A });
-
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(replyText(reply)).toContain(`ロール ${ROLE_A} はこのサーバーにありません`);
-		expect(replyText(reply)).not.toContain('`');
-	});
-
-	it('REST でロール一覧を取得できなければ unavailable で、登録情報を書かない', async () => {
-		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-		try {
-			const reply = await gradeRoleSet.run(context({ restError: new Error('boom') }), { grade: 2, roleId: ROLE_A });
+	it('サーバーにないロールは invalid で、登録情報を書かない', () =>
+		withTestDatabase(async (db) => {
+			const reply = await gradeRoleSet.run(context(db, { roles: [role(ROLE_B)] }), { grade: 2, roleId: ROLE_A });
 
 			expect(reply.kind).toBe('error');
 			if (reply.kind !== 'error') return;
-			expect(reply.code).toBe('unavailable');
-			expect(replyText(reply)).toContain('時間をおいてもう一度試してください');
+			expect(reply.code).toBe('invalid');
+			expect(replyText(reply)).toContain(ROLE_A);
+			expect(replyText(reply)).toContain('このサーバーにありません');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
-		} finally {
-			spy.mockRestore();
-		}
-	});
+		}));
 
-	it('別の学年が使っているロールは conflict で、設定せず相手の学年を返す', async () => {
-		await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
+	it('@everyone は invalid で、登録情報を書かない', () =>
+		withTestDatabase(async (db) => {
+			const reply = await gradeRoleSet.run(context(db, { guildId: GUILD_ID, roles: [role(GUILD_ID)] }), {
+				grade: 2,
+				roleId: GUILD_ID,
+			});
 
-		const reply = await gradeRoleSet.run(context(), { grade: 3, roleId: ROLE_A });
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('invalid');
+			expect(replyText(reply)).toContain('@everyone');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
+		}));
 
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('conflict');
-		expect(replyText(reply)).toContain('学部2年');
-		expect(replyText(reply)).toContain('先にそちらを外してください');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A });
-	});
+	it('@everyone は Discord 不達でも invalid（ロール一覧を取りに行かない）', () =>
+		withTestDatabase(async (db) => {
+			const reply = await gradeRoleSet.run(context(db, { guildId: GUILD_ID, restError: new Error('boom') }), {
+				grade: 2,
+				roleId: GUILD_ID,
+			});
 
-	it('別のロールなら設定する', async () => {
-		await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('invalid');
+			expect(replyText(reply)).toContain('@everyone');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
+		}));
 
-		const reply = await gradeRoleSet.run(context(), { grade: 3, roleId: ROLE_B });
+	it('連携アプリの managed ロールは invalid で、登録情報を書かない', () =>
+		withTestDatabase(async (db) => {
+			const reply = await gradeRoleSet.run(context(db, { roles: [role(ROLE_A, true)] }), { grade: 2, roleId: ROLE_A });
 
-		expect(reply.kind).toBe('reply');
-		expect(replyText(reply)).toContain('学部3年');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
-	});
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('invalid');
+			expect(replyText(reply)).toContain(`「role-${ROLE_A}」`);
+			expect(replyText(reply)).toContain('連携アプリ');
+			expect(replyText(reply)).not.toContain('<@&');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
+		}));
 
-	it('登録情報に残った使用しない学年が相手でも、落ちずに7年として返す', async () => {
-		queries.writeSetting(db, 'grade.role.7', ROLE_A);
+	it('存在しないロールは ID をそのまま出し、バッククォートを使わない', () =>
+		withTestDatabase(async (db) => {
+			const reply = await gradeRoleSet.run(context(db, { roles: [] }), { grade: 2, roleId: ROLE_A });
 
-		const reply = await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(replyText(reply)).toContain(`ロール ${ROLE_A} はこのサーバーにありません`);
+			expect(replyText(reply)).not.toContain('`');
+		}));
 
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('conflict');
-		expect(replyText(reply)).toContain('7年');
-		expect(replyText(reply)).toContain('先にそちらを外してください');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
-	});
+	it('REST でロール一覧を取得できなければ unavailable で、登録情報を書かない', () =>
+		withTestDatabase(async (db) => {
+			const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const reply = await gradeRoleSet.run(context(db, { restError: new Error('boom') }), { grade: 2, roleId: ROLE_A });
+
+				expect(reply.kind).toBe('error');
+				if (reply.kind !== 'error') return;
+				expect(reply.code).toBe('unavailable');
+				expect(replyText(reply)).toContain('時間をおいてもう一度試してください');
+				expect(queries.readSettings(db).gradeRoleIds).toEqual({});
+			} finally {
+				spy.mockRestore();
+			}
+		}));
+
+	it('別の学年が使っているロールは conflict で、設定せず相手の学年を返す', () =>
+		withTestDatabase(async (db) => {
+			await gradeRoleSet.run(context(db), { grade: 2, roleId: ROLE_A });
+
+			const reply = await gradeRoleSet.run(context(db), { grade: 3, roleId: ROLE_A });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('conflict');
+			expect(replyText(reply)).toContain('学部2年');
+			expect(replyText(reply)).toContain('先にそちらを外してください');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A });
+		}));
+
+	it('別のロールなら設定する', () =>
+		withTestDatabase(async (db) => {
+			await gradeRoleSet.run(context(db), { grade: 2, roleId: ROLE_A });
+
+			const reply = await gradeRoleSet.run(context(db), { grade: 3, roleId: ROLE_B });
+
+			expect(reply.kind).toBe('reply');
+			expect(replyText(reply)).toContain('学部3年');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
+		}));
+
+	it('登録情報に残った使用しない学年が相手でも、落ちずに7年として返す', () =>
+		withTestDatabase(async (db) => {
+			queries.writeSetting(db, 'grade.role.7', ROLE_A);
+
+			const reply = await gradeRoleSet.run(context(db), { grade: 2, roleId: ROLE_A });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('conflict');
+			expect(replyText(reply)).toContain('7年');
+			expect(replyText(reply)).toContain('先にそちらを外してください');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
+		}));
 });
 
 describe('pending.channel.set', () => {
-	it('テキストチャンネルを通知先に保存する', async () => {
-		const reply = await approvalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'general')] }), {
-			channelId: CHANNEL_A,
-		});
+	it('テキストチャンネルを通知先に保存する', () =>
+		withTestDatabase(async (db) => {
+			const reply = await approvalChannelSet.run(context(db, { channels: [channel(CHANNEL_A, 'general')] }), {
+				channelId: CHANNEL_A,
+			});
 
-		expect(reply.kind).toBe('reply');
-		expect(replyText(reply)).toContain(`<#${CHANNEL_A}>`);
-		expect(queries.readSettings(db).approvalChannelId).toBe(CHANNEL_A);
-	});
+			expect(reply.kind).toBe('reply');
+			expect(replyText(reply)).toContain(`<#${CHANNEL_A}>`);
+			expect(queries.readSettings(db).approvalChannelId).toBe(CHANNEL_A);
+		}));
 
-	it('アナウンスチャンネルも通知先にできる', async () => {
-		const reply = await approvalChannelSet.run(context({ channels: [channel(CHANNEL_A, 'news', ChannelType.GuildAnnouncement)] }), {
-			channelId: CHANNEL_A,
-		});
+	it('アナウンスチャンネルも通知先にできる', () =>
+		withTestDatabase(async (db) => {
+			const reply = await approvalChannelSet.run(context(db, { channels: [channel(CHANNEL_A, 'news', ChannelType.GuildAnnouncement)] }), {
+				channelId: CHANNEL_A,
+			});
 
-		expect(reply.kind).toBe('reply');
-		expect(queries.readSettings(db).approvalChannelId).toBe(CHANNEL_A);
-	});
+			expect(reply.kind).toBe('reply');
+			expect(queries.readSettings(db).approvalChannelId).toBe(CHANNEL_A);
+		}));
 
-	it('テキスト以外のチャンネルは invalid で、設定しない', async () => {
-		const reply = await approvalChannelSet.run(
-			context({ channels: [channel(CHANNEL_A, 'vc', ChannelType.GuildVoice), channel(CHANNEL_B, 'general')] }),
-			{ channelId: CHANNEL_A },
-		);
-
-		expect(reply.kind).toBe('error');
-		if (reply.kind !== 'error') return;
-		expect(reply.code).toBe('invalid');
-		expect(queries.readSettings(db).approvalChannelId).toBeNull();
-	});
-
-	it('REST でチャンネル一覧を取得できなければ unavailable で、設定しない', async () => {
-		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-		try {
-			const reply = await approvalChannelSet.run(context({ restError: new Error('boom') }), { channelId: CHANNEL_A });
+	it('テキスト以外のチャンネルは invalid で、設定しない', () =>
+		withTestDatabase(async (db) => {
+			const reply = await approvalChannelSet.run(
+				context(db, { channels: [channel(CHANNEL_A, 'vc', ChannelType.GuildVoice), channel(CHANNEL_B, 'general')] }),
+				{ channelId: CHANNEL_A },
+			);
 
 			expect(reply.kind).toBe('error');
 			if (reply.kind !== 'error') return;
-			expect(reply.code).toBe('unavailable');
+			expect(reply.code).toBe('invalid');
 			expect(queries.readSettings(db).approvalChannelId).toBeNull();
-		} finally {
-			spy.mockRestore();
-		}
-	});
+		}));
+
+	it('REST でチャンネル一覧を取得できなければ unavailable で、設定しない', () =>
+		withTestDatabase(async (db) => {
+			const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const reply = await approvalChannelSet.run(context(db, { restError: new Error('boom') }), { channelId: CHANNEL_A });
+
+				expect(reply.kind).toBe('error');
+				if (reply.kind !== 'error') return;
+				expect(reply.code).toBe('unavailable');
+				expect(queries.readSettings(db).approvalChannelId).toBeNull();
+			} finally {
+				spy.mockRestore();
+			}
+		}));
 });
 
 describe('pending.channel.clear', () => {
-	it('通知先を削除する', async () => {
-		queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, CHANNEL_A);
+	it('通知先を削除する', () =>
+		withTestDatabase(async (db) => {
+			queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, CHANNEL_A);
 
-		const reply = await approvalChannelClear.run(context(), {});
+			const reply = await approvalChannelClear.run(context(db), {});
 
-		expect(reply.kind).toBe('reply');
-		expect(queries.readSettings(db).approvalChannelId).toBeNull();
-	});
+			expect(reply.kind).toBe('reply');
+			expect(queries.readSettings(db).approvalChannelId).toBeNull();
+		}));
 });
 
 describe('member.roles.clear', () => {
-	it('登録情報に残った使用しない学年の対応も削除できる', async () => {
-		queries.writeSetting(db, 'grade.role.7', ROLE_A);
+	it('登録情報に残った使用しない学年の対応も削除できる', () =>
+		withTestDatabase(async (db) => {
+			queries.writeSetting(db, 'grade.role.7', ROLE_A);
 
-		const reply = await gradeRoleClear.run(context(), { grade: 7 });
+			const reply = await gradeRoleClear.run(context(db), { grade: 7 });
 
-		expect(replyText(reply)).toContain('7年');
-		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
-	});
+			expect(replyText(reply)).toContain('7年');
+			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
+		}));
 });
