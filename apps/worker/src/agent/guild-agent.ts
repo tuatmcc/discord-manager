@@ -7,6 +7,7 @@ import { fiscalYearOf, OB_OG_GRADE } from '../domain/grade';
 import { isPlausibleCorrection, PROMOTION_REMINDER_OFFSETS_MS, promotionOutcome } from '../domain/promotion';
 import { promotionDmMessage } from '../discord/promotion';
 import * as queries from './queries';
+import { deliverPromotionDms, PROMOTION_DM_BATCH_DELAY_MS } from './promotion-dm';
 import { diffGradeRoles } from '../domain/role-sync';
 import {
 	claimDueResync,
@@ -116,7 +117,9 @@ export class GuildAgent extends DurableObject<Env> {
 		};
 		void ctx.blockConcurrencyWhile(async () => {
 			migrate(this.db);
-			if (nextDueDelay(this.db) !== null || nextResyncDueDelay(this.db) !== null) await this.scheduleAlarm(1_000);
+			if (nextDueDelay(this.db) !== null || nextResyncDueDelay(this.db) !== null || queries.getOpenPromotionCampaign(this.db) !== null) {
+				await this.scheduleAlarm(1_000);
+			}
 		});
 	}
 
@@ -279,18 +282,13 @@ export class GuildAgent extends DurableObject<Env> {
 		if (delays.length > 0) await this.ctx.storage.setAlarm(Date.now() + Math.min(...delays));
 	}
 
-	private async ensureAlarm(at: number): Promise<void> {
-		const current = await this.ctx.storage.getAlarm();
-		if (current === null || at < current) await this.ctx.storage.setAlarm(at);
-	}
-
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
 		const db = this.db;
 		const result = queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt });
-		if (result.created) await this.ensureAlarm(deadlineAt - (PROMOTION_REMINDER_OFFSETS_MS[0] ?? 0));
+		if (result.created) await this.scheduleAlarm(PROMOTION_DM_BATCH_DELAY_MS);
 		return result;
 	}
 
@@ -425,18 +423,38 @@ export class GuildAgent extends DurableObject<Env> {
 			return null;
 		}
 
-		let next = campaign.deadlineAt - now;
 		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		const delivery = await deliverPromotionDms({ db, campaign, rest });
+		if (delivery.unreachable !== null) {
+			const targets = queries.listPromotionTargets(db, campaign.fiscalYear);
+			const sent = targets.filter((target) => target.dmState === 'sent').length;
+			this.createPending({
+				actionId: 'member.promotion.unreachable',
+				input: {
+					fiscal_year: campaign.fiscalYear,
+					discord_ids: delivery.unreachable.map((target) => target.discordId),
+				},
+				summary: `${campaign.fiscalYear}年度の進級確認: DM を送れなかった人 ${delivery.unreachable.length} 名`,
+				fields: [
+					{ label: '年度', value: `${campaign.fiscalYear}年度` },
+					{ label: 'DM 送信', value: `${sent} / ${targets.length} 名` },
+					{ label: '送れなかった人', value: delivery.unreachable.map((target) => `<@${target.discordId}>`).join(', '), emphasis: true },
+					{
+						label: '対応',
+						value: 'DM が閉じている可能性。ギルド内で確認して、必要ならダッシュボードの部員詳細で学年を直してくれ。',
+					},
+				],
+				requestedBy: 'system',
+			});
+		}
+		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
+
 		for (const target of queries.listPromotionTargets(db, campaign.fiscalYear)) {
 			if (target.answeredAt !== null || target.dmState !== 'sent') continue;
 			if (target.reminders >= PROMOTION_REMINDER_OFFSETS_MS.length) continue;
 			const offset = PROMOTION_REMINDER_OFFSETS_MS[target.reminders];
 			if (offset === undefined) continue;
-			const at = campaign.deadlineAt - offset;
-			if (now < at) {
-				next = Math.min(next, at - now);
-				continue;
-			}
+			if (now < campaign.deadlineAt - offset) continue;
 			try {
 				const dm = await rest.createDM(target.discordId);
 				await rest.sendMessage(dm.id, promotionDmMessage(campaign, target, { reminder: true }));
@@ -445,6 +463,15 @@ export class GuildAgent extends DurableObject<Env> {
 				console.error('promotion reminder failed', { discordId: target.discordId, error: String(error) });
 				queries.markPromotionDm(db, campaign.fiscalYear, target.discordId, 'failed', String(error));
 			}
+		}
+
+		let next = campaign.deadlineAt - now;
+		for (const target of queries.listPromotionTargets(db, campaign.fiscalYear)) {
+			if (target.answeredAt !== null || target.dmState !== 'sent') continue;
+			if (target.reminders >= PROMOTION_REMINDER_OFFSETS_MS.length) continue;
+			const offset = PROMOTION_REMINDER_OFFSETS_MS[target.reminders];
+			if (offset === undefined) continue;
+			next = Math.min(next, Math.max(0, campaign.deadlineAt - offset - now));
 		}
 		return next;
 	}

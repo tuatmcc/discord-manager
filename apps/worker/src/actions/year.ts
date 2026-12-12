@@ -1,12 +1,10 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
-import { logError } from '../discord/errors';
 import { container, separator, text } from '../discord/components';
 import type { PendingField } from '../domain/types';
 import type { ActionErrorCode, Reply } from './types';
 import { promotionFiscalYearOf } from '../domain/grade';
 import { formatJst, isPromotionTarget, PROMOTION_DEADLINE_MS } from '../domain/promotion';
-import { promotionDmMessage } from '../discord/promotion';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(body)]), separator()] };
@@ -85,7 +83,7 @@ export const yearRollover = defineAction({
 
 export const yearRolloverStart = defineAction({
 	id: 'year.rollover.start',
-	description: '承認済みの進級確認を開始する（DM を送る）',
+	description: '承認済みの進級確認を開始する（DM を順次送る）',
 	permission: 'admin',
 	background: true,
 	input: z.object({
@@ -108,57 +106,21 @@ export const yearRolloverStart = defineAction({
 			);
 		}
 
-		let sent = 0;
-		const failed: string[] = [];
-		for (const target of targets) {
-			try {
-				const dm = await ctx.rest.createDM(target.discordId);
-				await ctx.rest.sendMessage(dm.id, promotionDmMessage(campaign, target));
-				await ctx.guildStore.markPromotionDm(campaign.fiscalYear, target.discordId, 'sent');
-				sent += 1;
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				console.error('promotion dm failed', { discordId: target.discordId, message });
-				try {
-					await ctx.guildStore.markPromotionDm(campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
-				} catch (markError) {
-					logError('promotion dm failure not recorded', markError, { discordId: target.discordId });
-				}
-				failed.push(target.discordId);
-			}
-		}
 		await ctx.guildStore.recordAudit({
 			actorId: ctx.actor.id,
 			action: 'year.promotion.start',
 			target: String(campaign.fiscalYear),
-			detail: { sent, failed: failed.length },
+			detail: { targets: targets.length },
 		});
-
-		if (failed.length > 0) {
-			return {
-				kind: 'pending',
-				actionId: 'member.promotion.unreachable',
-				input: { fiscal_year: campaign.fiscalYear, discord_ids: failed },
-				summary: `${campaign.fiscalYear}年度の進級確認: DM を送れなかった人 ${failed.length} 名`,
-				fields: [
-					{ label: '年度', value: `${campaign.fiscalYear}年度` },
-					{ label: 'DM 送信', value: `${sent} / ${targets.length} 名` },
-					{ label: '送れなかった人', value: failed.map((id) => `<@${id}>`).join(', '), emphasis: true },
-					{
-						label: '対応',
-						value: 'DM が閉じている可能性。ギルド内で確認して、必要ならダッシュボードの部員詳細で学年を直してくれ。',
-					},
-				],
-			};
-		}
 
 		return reply(
 			[
 				`**${campaign.fiscalYear}年度の進級確認を始めた**`,
-				`- DM: ${sent} 名に送った`,
+				`- DM: ${targets.length} 名に順次送る（時間がかかる）`,
 				`- 回答期限: ${formatJst(campaign.deadlineAt)}（JST）`,
 				'- 未回答は期限後に据え置き',
 				'- 期限の7日前と2日前にリマインドする',
+				'- 送れなかった人は、まとめて承認待ちに積む',
 			].join('\n'),
 		);
 	},

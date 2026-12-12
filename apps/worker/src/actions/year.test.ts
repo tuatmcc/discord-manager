@@ -59,8 +59,6 @@ function context(
 		created?: boolean;
 		campaign?: PromotionCampaign;
 		targets?: PromotionTarget[];
-		dmFails?: boolean;
-		markSentFails?: string[];
 	} = {},
 ) {
 	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, applyApprovalChannelId: null }));
@@ -72,9 +70,6 @@ function context(
 		campaign: options.campaign ?? { ...CAMPAIGN, fiscalYear, deadlineAt },
 		targets: options.targets ?? [TARGET_ROW],
 	}));
-	const markPromotionDm = vi.fn(async (_fiscalYear: number, discordId: string, state: 'sent' | 'failed') => {
-		if (state === 'sent' && options.markSentFails?.includes(discordId)) throw new Error('guild store write failed');
-	});
 	const recordAudit = vi.fn(async () => {});
 	const guildStore = {
 		getSettings,
@@ -82,23 +77,17 @@ function context(
 		getPromotionCampaign,
 		listMembers,
 		startPromotionCampaign,
-		markPromotionDm,
 		recordAudit,
 	} as unknown as GuildStoreApi;
-	const createDM = vi.fn(async () => ({ id: 'dm' }));
-	const sendMessage = vi.fn(async (_channelId: string, _message: unknown) => {
-		if (options.dmFails) throw Object.assign(new Error('50007'), { status: 403 });
-		return { id: 'm' };
-	});
 	const ctx: ActionContext = {
 		env: {} as Env,
 		guildId: 'g',
 		actor: { id: ACTOR, name: 'admin', isAdmin: true },
 		guildStore,
-		rest: { createDM, sendMessage } as unknown as DiscordRest,
+		rest: {} as DiscordRest,
 		approval: null,
 	};
-	return { ctx, startPromotionCampaign, markPromotionDm, createDM, sendMessage };
+	return { ctx, startPromotionCampaign, recordAudit };
 }
 
 describe('year.rollover（プレビュー）', () => {
@@ -149,38 +138,25 @@ describe('year.rollover（プレビュー）', () => {
 });
 
 describe('year.rollover.start', () => {
-	it('対象者に DM を送り、送信済みにする', async () => {
-		const { ctx, startPromotionCampaign, markPromotionDm, sendMessage } = context();
+	it('キャンペーンを作り、DM の送信は Durable Object に任せる', async () => {
+		const { ctx, startPromotionCampaign } = context();
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
 		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number));
-		expect(sendMessage).toHaveBeenCalledWith('dm', expect.objectContaining({ components: expect.any(Array) }));
-		expect(markPromotionDm).toHaveBeenCalledWith(2026, TARGET, 'sent');
-		expect(replyText(result)).toContain('DM: 1 名に送った');
-	});
-
-	it('DM を送れない人は承認待ちに積む', async () => {
-		const { ctx, markPromotionDm } = context({ dmFails: true });
-		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
-		expect(markPromotionDm).toHaveBeenCalledWith(2026, TARGET, 'failed', expect.any(String));
-		expect(result.kind).toBe('pending');
-		if (result.kind !== 'pending') throw new Error('pending を期待した');
-		expect(result.actionId).toBe('member.promotion.unreachable');
-		expect(result.fields?.find((field) => field.label === '送れなかった人')?.value).toContain(TARGET);
+		expect(replyText(result)).toContain('DM: 1 名に順次送る');
 	});
 
 	it('承認待ちに積んだ期限で開始する（承認が遅れても期限は伸びない）', async () => {
-		const { ctx, startPromotionCampaign, sendMessage } = context();
+		const { ctx, startPromotionCampaign } = context();
 		const deadlineAt = Date.now() + 1234;
-		await yearRolloverStart.run(ctx, { fiscal_year: 2026, deadline_at: deadlineAt });
+		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026, deadline_at: deadlineAt });
 		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, deadlineAt);
-		expect(JSON.stringify(sendMessage.mock.calls[0]?.[1])).toContain(formatJst(deadlineAt));
+		expect(replyText(result)).toContain(formatJst(deadlineAt));
 	});
 
 	it('実行済みなら conflict で何もしない', async () => {
-		const { ctx, startPromotionCampaign, sendMessage } = context({ created: false });
+		const { ctx, startPromotionCampaign } = context({ created: false });
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
-		expect(markDmNever(startPromotionCampaign)).toBe(1);
-		expect(sendMessage).not.toHaveBeenCalled();
+		expect(startPromotionCampaign).toHaveBeenCalledTimes(1);
 		expect(result.kind).toBe('error');
 		if (result.kind !== 'error') return;
 		expect(result.code).toBe('conflict');
@@ -188,31 +164,14 @@ describe('year.rollover.start', () => {
 	});
 
 	it('別年度の進級確認が実行中なら conflict で開始せず、その年度を返す', async () => {
-		const { ctx, sendMessage } = context({ created: false, campaign: CAMPAIGN });
+		const { ctx } = context({ created: false, campaign: CAMPAIGN });
 		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2027 });
-		expect(sendMessage).not.toHaveBeenCalled();
 		expect(result.kind).toBe('error');
 		if (result.kind !== 'error') return;
 		expect(result.code).toBe('conflict');
 		const body = replyText(result);
 		expect(body).toContain('2026年度の進級確認が実行中');
 		expect(body).toContain(formatJst(CAMPAIGN.deadlineAt));
-	});
-
-	it('DM の記録に失敗しても他の対象者へ送り続ける', async () => {
-		const OTHER = '444444444444444444';
-		const { ctx, markPromotionDm, sendMessage } = context({
-			targets: [TARGET_ROW, { ...TARGET_ROW, discordId: OTHER }],
-			markSentFails: [TARGET],
-		});
-		const result = await yearRolloverStart.run(ctx, { fiscal_year: 2026 });
-
-		expect(sendMessage).toHaveBeenCalledTimes(2);
-		expect(markPromotionDm).toHaveBeenCalledWith(2026, TARGET, 'failed', 'guild store write failed');
-		expect(markPromotionDm).toHaveBeenCalledWith(2026, OTHER, 'sent');
-		expect(result.kind).toBe('pending');
-		if (result.kind !== 'pending') throw new Error('pending を期待した');
-		expect(result.fields?.find((field) => field.label === 'DM 送信')?.value).toBe('1 / 2 名');
 	});
 });
 
@@ -229,18 +188,14 @@ describe('year.rollover（実際の登録情報）', () => {
 			listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
 			startPromotionCampaign: async (fiscalYear: number, deadlineAt: number) =>
 				queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt }),
-			markPromotionDm: async (fiscalYear: number, discordId: string, state: 'sent' | 'failed', error: string | null = null) =>
-				queries.markPromotionDm(db, fiscalYear, discordId, state, error),
 			recordAudit: async () => {},
 		} as unknown as GuildStoreApi;
-		const createDM = vi.fn(async () => ({ id: 'dm' }));
-		const sendMessage = vi.fn(async () => ({ id: 'm' }));
 		const ctx: ActionContext = {
 			env: {} as Env,
 			guildId: 'g',
 			actor: { id: ACTOR, name: 'admin', isAdmin: true },
 			guildStore,
-			rest: { createDM, sendMessage } as unknown as DiscordRest,
+			rest: {} as DiscordRest,
 			approval: null,
 		};
 
@@ -251,13 +206,8 @@ describe('year.rollover（実際の登録情報）', () => {
 		await yearRolloverStart.run(ctx, first.input as { fiscal_year: number; deadline_at: number });
 		const result = await yearRolloverStart.run(ctx, second.input as { fiscal_year: number; deadline_at: number });
 
-		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(replyText(result)).toContain('2026年度の進級確認が実行中');
 		expect(queries.getPromotionCampaign(db, 2027)).toBeNull();
 		db.close();
 	});
 });
-
-function markDmNever(fn: ReturnType<typeof vi.fn>): number {
-	return fn.mock.calls.length;
-}
