@@ -12,7 +12,7 @@ const guildId = process.env.DISCORD_GUILD_ID;
 const token = process.env.DISCORD_BOT_TOKEN;
 
 if (!applicationId || !guildId || !token) {
-	console.error('DISCORD_APPLICATION_ID / DISCORD_GUILD_ID / DISCORD_BOT_TOKEN を環境変数で渡す');
+	console.error('DISCORD_APPLICATION_ID / DISCORD_GUILD_ID / DISCORD_BOT_TOKEN を環境変数で指定してください');
 	process.exit(1);
 }
 
@@ -29,9 +29,9 @@ const response = await fetch(`https://discord.com/api/v10${Routes.applicationGui
 });
 
 if (!response.ok) {
-	console.error(`登録に失敗: ${response.status} ${await response.text()}`);
+	console.error(`登録に失敗しました: ${response.status} ${await response.text()}`);
 	process.exit(1);
 }
 
 const registered = (await response.json()) as RESTPutAPIApplicationGuildCommandsResult;
-console.log(`${registered.length} 件のコマンドを登録した`);
+console.log(`${registered.length} 件のコマンドを登録しました`);

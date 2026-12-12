@@ -36,7 +36,7 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 /**
  * 最小限の Discord REST クライアント。
  *
- * - レート制限の数値は非公開なので、`X-RateLimit-*` ヘッダを読む前提で組む（今は 429 の retry_after だけ見ている）
+ * - レート制限の詳細はエンドポイントごとに異なるため、`X-RateLimit-*` ヘッダを読む前提で組む（今は 429 の retry_after だけ見ている）
  * - ロール付与のようなギルド単位の書き込みは、呼び出し側で直列化する（GuildAgent 経由にする）
  */
 export class DiscordRest {

@@ -26,13 +26,14 @@ export function SettingsSection() {
 			/>
 			<h3>承認依頼</h3>
 			<p className="note">
-				承認待ちができたとき、ここで選んだチャンネルに承認・却下ボタン付きのメッセージを送る。入部申請だけでなく、一括進級や登録リセットも送る。（未設定）なら送らない。
+				承認待ちの申請が作成されたとき、ここで選んだチャンネルに承認・却下ボタン付きのメッセージを送信します。入部申請だけでなく、一括進級や登録リセットの承認依頼も送信します。（未設定）の場合は送信しません。
 			</p>
 			{settings === undefined ? null : <ApprovalChannelRow settings={settings} channels={channels} />}
 			<h3>学年とロールの対応</h3>
 			<p className="note">
-				登録情報の学年から付与する Discord ロール。候補はギルドのロール一覧から @everyone と連携アプリのロールを除いたもの。 bot
-				のロールより下に置くこと。変更は「全員を再同期」を押したときから効く。同じロールは1つの学年にだけ割り当てられる。既存の重複は「重複」と出るので、片方を（未設定）にして保存してくれ。
+				登録情報の学年に応じて付与する Discord ロールです。候補はサーバーのロール一覧から @everyone
+				と連携アプリのロールを除いたものです。bot
+				のロールより下に置いてください。変更は「全員を再同期」を押したときから反映されます。同じロールは1つの学年にだけ割り当てられます。既存の重複は「重複」と表示されるので、片方を（未設定）にして保存してください。
 			</p>
 			<table id="grade-roles">
 				<thead>
@@ -76,14 +77,14 @@ function ApprovalChannelRow({ settings, channels }: { settings: GuildSettings; c
 			const body = await readBody(response);
 			if (!response.ok || body.settings === undefined) {
 				setDraft(null);
-				showNotice(errorMessage(body, '保存に失敗した', response.status), true);
+				showNotice(errorMessage(body, '保存できませんでした', response.status), true);
 				return;
 			}
 			setDraft(null);
 			queryClient.setQueryData(guildQueryKeys.settings(guildId), body.settings as GuildSettings);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 			const name = options.find((channel) => channel.id === channelId)?.name ?? channelId;
-			showNotice(channelId === '' ? '承認依頼を送らないようにした。' : `承認依頼を #${name} に送るようにした。`);
+			showNotice(channelId === '' ? '承認依頼を送信しないようにしました。' : `承認依頼を #${name} に送信するようにしました。`);
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});
@@ -150,14 +151,16 @@ function GradeRoleRow({ grade, settings, roles }: { grade: number; settings: Gui
 			const body = await readBody(response);
 			if (!response.ok || body.settings === undefined) {
 				setDraft(null);
-				showNotice(errorMessage(body, '保存に失敗した', response.status), true);
+				showNotice(errorMessage(body, '保存できませんでした', response.status), true);
 				return;
 			}
 			setDraft(null);
 			queryClient.setQueryData(guildQueryKeys.settings(guildId), body.settings as GuildSettings);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 			showNotice(
-				roleId === '' ? `${gradeText(grade)}のロール対応を消した。` : `${gradeText(grade)}に「${roleLabel(roles, roleId)}」を割り当てた。`,
+				roleId === ''
+					? `${gradeText(grade)}のロールの対応を削除しました。`
+					: `${gradeText(grade)}に「${roleLabel(roles, roleId)}」を割り当てました。`,
 			);
 		},
 		onError: (error) => showNotice(errorText(error), true),

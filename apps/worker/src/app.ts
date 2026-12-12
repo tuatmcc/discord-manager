@@ -36,7 +36,7 @@ export const app = new Hono<{
 app.onError((error, c) => {
 	if (error instanceof HTTPException) return error.getResponse();
 	logError('unhandled request error', error, { path: c.req.path });
-	if (c.req.path.startsWith('/api')) return c.json({ error: '処理に失敗した。' }, 500);
+	if (c.req.path.startsWith('/api')) return c.json({ error: '処理に失敗しました。' }, 500);
 	return c.text('Internal Server Error', 500);
 });
 
@@ -54,7 +54,7 @@ app.use('/api/*', async (c, next) => {
 	const session = secret ? await verifySession(secret, readCookie(sessionCookie, SESSION_COOKIE) ?? '') : null;
 	const token = c.env.DASHBOARD_TOKEN;
 	const authorized = token !== undefined && c.req.header('authorization') === `Bearer ${token}`;
-	// 入部フォームは未ログインでも「ログインしてくれ」を返せるようにする（POST は自分で 401 にする）。
+	// 入部フォームは未ログインでも「ログインしてください」を返せるようにする（POST は自分で 401 にする）。
 	const isApply = c.req.path === '/api/apply' || c.req.path.startsWith('/api/apply/');
 
 	if (!session && !authorized && !isApply) {
@@ -141,5 +141,5 @@ app.route('/api', apiGuilds);
 
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 
-// runWorkerFirst + notFoundHandling: single-page-application なので、ファイルが無ければ index.html が返る。
+// runWorkerFirst と notFoundHandling を設定しているため、SPA のルーティングではファイルが無ければ index.html が返る。
 app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));

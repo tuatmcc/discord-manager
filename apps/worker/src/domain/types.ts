@@ -59,7 +59,7 @@ export type NewMember = {
 	discordId: string;
 	displayName: string;
 	status?: MemberStatus;
-	/** 学年。undefined は変更しない、null は不明にする。 */
+	/** 学年。undefined なら変更せず、null なら不明にする。 */
 	grade?: number | null;
 	joinedAt?: number | null;
 	consentAt?: number | null;

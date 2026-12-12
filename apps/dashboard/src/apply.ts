@@ -26,7 +26,7 @@ function fillSelect(name: string, options: Option[]): void {
 	select.innerHTML = '';
 	const placeholder = document.createElement('option');
 	placeholder.value = '';
-	placeholder.textContent = '選ぶ';
+	placeholder.textContent = '選択してください';
 	placeholder.disabled = true;
 	placeholder.selected = true;
 	select.append(placeholder);
@@ -48,12 +48,12 @@ function renderStatus(state: ApplyState): void {
 	switch (state.status) {
 		case 'pending':
 			title.textContent = '承認待ち';
-			rows.push(['状態', '管理者の承認を待っている']);
+			rows.push(['状態', '管理者の承認待ちです']);
 			if (state.pending) {
 				rows.push(['申請', state.pending.id]);
 				rows.push(['期限', formatJst(state.pending.expiresAt)]);
 			}
-			rows.push(['次にできること', '承認されると学年ロールが付く。取り下げたいときは管理者に伝えてくれ。']);
+			rows.push(['次にできること', '承認されると学年ロールが付きます。取り下げたい場合は管理者に伝えてください。']);
 			break;
 		case 'approved':
 			title.textContent = '登録済み';
@@ -61,15 +61,15 @@ function renderStatus(state: ApplyState): void {
 				rows.push(['表示名', state.member.displayName]);
 				rows.push(['学年', gradeText(state.member.grade)]);
 			}
-			rows.push(['次にできること', '内容を変えたいときは、もう一度このフォームから送ると更新申請になる。']);
+			rows.push(['次にできること', '内容を変更したい場合は、もう一度このフォームから送信すると更新申請になります。']);
 			break;
 		case 'denied':
-			title.textContent = '却下された';
-			rows.push(['次にできること', '管理者に理由を聞いて、もう一度このフォームから送ってくれ。']);
+			title.textContent = '却下されました';
+			rows.push(['次にできること', '管理者に理由を確認して、もう一度このフォームから送信してください。']);
 			break;
 		case 'expired':
 			title.textContent = '期限切れ';
-			rows.push(['次にできること', '承認されないまま期限が切れた。もう一度このフォームから送ってくれ。']);
+			rows.push(['次にできること', '承認されないまま期限が切れました。もう一度このフォームから送信してください。']);
 			break;
 		default:
 			return;
@@ -116,30 +116,32 @@ async function submit(state: ApplyState, event: SubmitEvent): Promise<void> {
 			header: { 'x-csrf-token': state.csrf ?? '' },
 		});
 		if (response.status === 401) {
-			notice('ログインが切れている。もう一度ログインしてくれ。');
+			notice('ログインの有効期限が切れています。もう一度ログインしてください。');
 			show('form', true);
 			show('login');
 			return;
 		}
 		if (response.status === 400) {
 			const body = await response.json();
-			notice(body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ') ?? `送信できなかった（${response.status}）`);
+			notice(body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ') ?? `送信できませんでした（${response.status}）`);
 			return;
 		}
 		const body = await response.json();
 		if (response.status === 403 && 'error' in body && body.error === 'reauth required') {
-			notice('参加の確認ができなかった。Discord と連携し直してくれ。');
+			notice('参加を確認できませんでした。Discord と連携し直してください。');
 			show('form', true);
 			show('reauth');
 			return;
 		}
 		if (!response.ok) {
 			notice(
-				'error' in body && body.error === 'already pending' ? 'すでに承認待ちの申請がある。' : `送信できなかった（${response.status}）`,
+				'error' in body && body.error === 'already pending'
+					? 'すでに承認待ちの申請があります。'
+					: `送信できませんでした（${response.status}）`,
 			);
 			return;
 		}
-		notice('送信した。承認されると登録される。');
+		notice('送信しました。承認されると登録されます。');
 		show('form', true);
 		await load();
 	} finally {
@@ -191,8 +193,8 @@ async function load(): Promise<void> {
 }
 
 const params = new URLSearchParams(location.search);
-if (params.get('join') === 'required') notice('MCC の Discord サーバーに参加してから、もう一度開いてくれ。');
-if (params.get('join') === 'unknown') notice('参加しているサーバーを確認できなかった。連携し直してくれ。');
-if (params.get('login')) notice('ログインできなかった。もう一度試してくれ。');
+if (params.get('join') === 'required') notice('MCC の Discord サーバーに参加してから、もう一度開いてください。');
+if (params.get('join') === 'unknown') notice('参加しているサーバーを確認できませんでした。連携し直してください。');
+if (params.get('login')) notice('ログインできませんでした。もう一度試してください。');
 
 void load().catch((error: unknown) => notice(error instanceof Error ? error.message : String(error)));

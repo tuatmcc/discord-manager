@@ -4,14 +4,14 @@ import { container, text, truncate } from '../discord/components';
 import type { ResolvedInteraction } from './resolve';
 
 const DASHBOARD_ONLY_ACTIONS = new Map([
-	['member.roles.set', '学年ロールの対応づけはダッシュボードの「学年ロール」で変える。'],
-	['member.roles.clear', '学年ロールの対応づけはダッシュボードの「学年ロール」で変える。'],
-	['member.roles.show', '学年ロールの対応はダッシュボードの「学年ロール」で確認できる。'],
-	['member.grade', '学年の変更はダッシュボードの部員詳細から行う。'],
-	['member.leave', '退部はダッシュボードの部員詳細から行う。'],
-	['member.sync_roles', 'ロールの再同期はダッシュボードのロール同期から「全員を再同期」で積める。'],
-	['year.snapshot', '年度のスナップショットはダッシュボードの「年度」から記録する。'],
-	['year.rollover', '4月の一括進級はダッシュボードの「年度」から始める。'],
+	['member.roles.set', '学年ロールの対応付けは、ダッシュボードの「学年ロール」で変更できます。'],
+	['member.roles.clear', '学年ロールの対応付けは、ダッシュボードの「学年ロール」で変更できます。'],
+	['member.roles.show', '学年ロールの対応は、ダッシュボードの「学年ロール」で確認できます。'],
+	['member.grade', '学年の変更は、ダッシュボードの部員詳細から行えます。'],
+	['member.leave', '退部は、ダッシュボードの部員詳細から行えます。'],
+	['member.sync_roles', 'ロールの再同期は、ダッシュボードのロール同期にある「全員を再同期」から実行できます。'],
+	['year.snapshot', '年度のスナップショットは、ダッシュボードの「年度」から記録できます。'],
+	['year.rollover', '一括進級は、ダッシュボードの「年度」から始められます。'],
 ]);
 
 type InteractionDispatchArgs = ActionExecutionContext & { resolved: ResolvedInteraction };
@@ -36,6 +36,6 @@ export async function dispatch(args: InteractionDispatchArgs): Promise<Reply> {
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('dispatch failed', { actionId: resolved.kind === 'action' ? resolved.actionId : resolved.verb, message });
-		return notice(`処理に失敗した。\n\`${message}\``);
+		return notice(`処理に失敗しました。\n\`${message}\``);
 	}
 }

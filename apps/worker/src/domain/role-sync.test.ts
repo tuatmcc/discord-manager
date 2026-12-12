@@ -23,31 +23,31 @@ describe('diffGradeRoles', () => {
 		expect(drift.inSync).toBe(false);
 	});
 
-	it('学年不明は同期と言い切らない', () => {
+	it('学年不明は同期と判定しない', () => {
 		const drift = diffGradeRoles({ grade: null, settings, actualRoleIds: ['r3'] });
 		expect(drift).toMatchObject({ expectedRoleId: null, evaluable: false, blocker: 'unknown-grade', inSync: false });
 		expect(drift.unexpected).toEqual(['r3']);
 	});
 
-	it('学年ロールのマッピング未設定は同期と言い切らない', () => {
+	it('学年ロールの対応が未設定なら同期と判定しない', () => {
 		const drift = diffGradeRoles({ grade: 3, settings: noMapping, actualRoleIds: [] });
 		expect(drift).toMatchObject({ expectedRoleId: null, evaluable: false, blocker: 'no-mapping', inSync: false });
 	});
 
-	it('マッピングに無い学年は未設定扱い', () => {
+	it('対応にない学年は未設定として扱う', () => {
 		const drift = diffGradeRoles({ grade: 5, settings, actualRoleIds: [] });
 		expect(drift.blocker).toBe('no-mapping');
 	});
 });
 
 describe('describeRoleDrift', () => {
-	it('学年不明のときに「ずれは無い」と言わない', () => {
+	it('学年不明のときに「ずれはない」と言わない', () => {
 		const lines = describeRoleDrift({ userId, drift: diffGradeRoles({ grade: null, settings, actualRoleIds: [] }) });
 		const body = lines.join('\n');
 		expect(body).toContain('学年不明');
-		expect(body).toContain('判定できない');
+		expect(body).toContain('判定できません');
 		expect(body).toContain('ダッシュボードの部員詳細');
-		expect(body).not.toContain('ずれは無い');
+		expect(body).not.toContain('ずれはありません');
 		expect(body).not.toContain('(なし)');
 	});
 
@@ -66,33 +66,33 @@ describe('describeRoleDrift', () => {
 			drift: diffGradeRoles({ grade: 4, settings, actualRoleIds: [] }),
 			facts: { grade: 4 },
 		});
-		expect(lines.join('\n')).toContain('登録情報: 4年');
+		expect(lines.join('\n')).toContain('登録情報: 学部4年');
 	});
 
-	it('マッピング未設定のときはその旨を出す', () => {
+	it('対応未設定のときはその旨を出す', () => {
 		const lines = describeRoleDrift({ userId, drift: diffGradeRoles({ grade: 3, settings: noMapping, actualRoleIds: [] }) });
 		const body = lines.join('\n');
-		expect(body).toContain('3年');
+		expect(body).toContain('学部3年');
 		expect(body).toContain('未設定');
-		expect(body).toContain('guild_settings');
-		expect(body).not.toContain('ずれは無い');
+		expect(body).toContain('対応');
+		expect(body).not.toContain('ずれはありません');
 	});
 
-	it('同期しているときは「ずれは無い」', () => {
+	it('同期しているときは「ずれはありません」', () => {
 		const lines = describeRoleDrift({ userId, drift: diffGradeRoles({ grade: 3, settings, actualRoleIds: ['r3'] }) });
-		expect(lines.join('\n')).toContain('ずれは無い。');
+		expect(lines.join('\n')).toContain('ずれはありません。');
 	});
 
 	it('ずれがあるときは内訳を出す', () => {
 		const lines = describeRoleDrift({ userId, drift: diffGradeRoles({ grade: 3, settings, actualRoleIds: ['r2'] }) });
 		const body = lines.join('\n');
-		expect(body).toContain('付いていない: <@&r3>');
-		expect(body).toContain('余分に付いている: <@&r2>');
-		expect(body).not.toContain('ずれは無い');
+		expect(body).toContain('不足しているロール: <@&r3>');
+		expect(body).toContain('不要なロール: <@&r2>');
+		expect(body).not.toContain('ずれはありません');
 	});
 
 	it('学年不明でも学年ロールが付いていれば指摘する', () => {
 		const lines = describeRoleDrift({ userId, drift: diffGradeRoles({ grade: null, settings, actualRoleIds: ['r2'] }) });
-		expect(lines.join('\n')).toContain('学年ロールが付いている: <@&r2>');
+		expect(lines.join('\n')).toContain('学年は不明ですが、学年ロールが付いています: <@&r2>');
 	});
 });

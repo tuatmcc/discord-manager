@@ -81,7 +81,7 @@ describe('app', () => {
 
 			expect(response.status).toBe(500);
 			expect(response.headers.get('content-type')).toContain('application/json');
-			await expect(response.json()).resolves.toEqual({ error: '処理に失敗した。' });
+			await expect(response.json()).resolves.toEqual({ error: '処理に失敗しました。' });
 		} finally {
 			errorSpy.mockRestore();
 		}
@@ -306,7 +306,7 @@ describe('app', () => {
 		expect(response.status).toBe(400);
 		const body = (await response.json()) as { ok: boolean; message: string };
 		expect(body.ok).toBe(false);
-		expect(body.message).toContain('見つからない');
+		expect(body.message).toContain('見つかりません');
 	});
 
 	it('承認で実行した action が失敗したら 4xx を返し、成否を監査に残す', async () => {
@@ -357,7 +357,7 @@ describe('app', () => {
 		expect(response.status).toBe(400);
 		const body = (await response.json()) as { ok: boolean; message: string };
 		expect(body.ok).toBe(false);
-		expect(body.message).toContain('登録されていない');
+		expect(body.message).toContain('登録されていません');
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'admin',
 			action: 'pending.approve',
@@ -423,7 +423,7 @@ describe('app', () => {
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { ok: boolean; message: string };
 		expect(body.ok).toBe(true);
-		expect(body.message).toContain('裏で続ける');
+		expect(body.message).toContain('裏で続けます');
 		expect(tasks).toHaveLength(1);
 
 		await Promise.all(tasks);
@@ -478,7 +478,7 @@ describe('app', () => {
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { ok: boolean; message: string };
 		expect(body.ok).toBe(true);
-		expect(body.message).toContain('一括進級を適用した');
+		expect(body.message).toContain('一括進級を適用しました');
 		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number), 'http://localhost');
 	});
 
@@ -864,7 +864,7 @@ describe('設定・ロール同期 API', () => {
 			executionCtx,
 		);
 		expect(response.status).toBe(400);
-		await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('このサーバーに無い') });
+		await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('このサーバーにありません') });
 		expect(setGradeRole).not.toHaveBeenCalled();
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
@@ -874,7 +874,7 @@ describe('設定・ロール同期 API', () => {
 		});
 	});
 
-	it('DELETE /api/settings/grade-roles/:grade は action 経由で対応を消す', async () => {
+	it('DELETE /api/settings/grade-roles/:grade は action 経由で対応を削除する', async () => {
 		const { env, clearGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
 			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
@@ -930,7 +930,7 @@ describe('設定・ロール同期 API', () => {
 		]);
 	});
 
-	it('POST /api/members/:discordId/sync-roles は1人分を積んで状態を返す', async () => {
+	it('POST /api/members/:discordId/sync-roles は1人分をキューに追加して状態を返す', async () => {
 		const { env, syncMemberRoles, roleQueueStatus } = tokenEnv();
 		const response = await app.request(
 			`/api/g/${GUILD_ID}/members/${roleId}/sync-roles`,
@@ -988,7 +988,7 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(401);
 	});
 
-	it('POST /api/sync-roles は在籍メンバー全員を再同期キューに積む', async () => {
+	it('POST /api/sync-roles は在籍メンバー全員を再同期キューに追加する', async () => {
 		const { env, enqueueRoleResync, roleQueueStatus, syncMemberRoles } = tokenEnv([
 			{ discordId: '111111111111111111' },
 			{ discordId: '222222222222222222' },

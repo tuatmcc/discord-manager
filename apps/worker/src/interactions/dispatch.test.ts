@@ -247,7 +247,7 @@ describe('API からの承認', () => {
 		);
 
 		expect(result.ok).toBe(true);
-		expect(result.message).toContain('裏で続ける');
+		expect(result.message).toContain('裏で続けます');
 		expect((await guildStore.getPending(created.id))?.state).toBe('approved');
 		expect(tasks).toHaveLength(1);
 		expect(finished).toBe(false);
@@ -312,7 +312,7 @@ describe('API からの承認', () => {
 		);
 
 		expect(result.ok).toBe(false);
-		expect(result.message).toContain('処理に失敗した');
+		expect(result.message).toContain('処理に失敗しました');
 		expect(result.message).toContain('boom');
 	});
 });
@@ -446,7 +446,7 @@ describe('dispatch', () => {
 		});
 		if (reply.kind !== 'error') throw new Error('error を期待した');
 		expect(reply.code).toBe('invalid');
-		expect(firstText(reply.components)).toContain('入力が不正');
+		expect(firstText(reply.components)).toContain('入力内容に誤りがあります');
 	});
 
 	it('撤去した入部モーダルのボタンには Web フォームへの案内を返す', async () => {
@@ -461,7 +461,7 @@ describe('dispatch', () => {
 			});
 			if (reply.kind !== 'error') throw new Error('error を期待した');
 			expect(reply.code).toBe('invalid');
-			expect(firstText(reply.components)).toContain('Web フォームに移った');
+			expect(firstText(reply.components)).toContain('Web フォームに移りました');
 			expect(firstText(reply.components)).toContain('/member apply');
 		}
 	});
@@ -572,7 +572,7 @@ describe('dispatch', () => {
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		expect(JSON.stringify(reply.components)).not.toContain('pending.approve');
-		expect(plainText(reply.components)).toContain('管理者が承認するまで待ってくれ');
+		expect(plainText(reply.components)).toContain('管理者が承認するまでお待ちください');
 	});
 
 	it('reset の確認は Container の中に承認・却下ボタンを出す', async () => {
@@ -625,7 +625,7 @@ describe('dispatch', () => {
 			rest: testRest,
 		});
 		if (approved.kind !== 'reply') throw new Error('reply を期待した');
-		expect(firstText(approved.components)).toContain('登録を消した');
+		expect(firstText(approved.components)).toContain('登録を削除しました');
 		expect(await guildStore.getMember('111111111111111111')).toBeNull();
 		expect((await guildStore.getPending(pending.id))?.state).toBe('approved');
 	});
@@ -674,7 +674,7 @@ describe('dispatch', () => {
 		expect((await guildStore.getPending(created.id))?.state).toBe('denied');
 	});
 
-	it('pending は別の action と入力で積める（入部申請 -> register）', async () => {
+	it('pending は別の action と入力で追加できる（入部申請 -> register）', async () => {
 		const guildStore = fakeGuildStore();
 		defineAction({
 			id: 'test.redirectsToApproval',
@@ -741,7 +741,7 @@ describe('dispatch', () => {
 		});
 		if (reply.kind !== 'error') throw new Error('error を期待した');
 		expect(reply.code).toBe('invalid');
-		expect(firstText(reply.components)).toContain('登録されていない');
+		expect(firstText(reply.components)).toContain('登録されていません');
 	});
 
 	it('ダッシュボードに移した操作は案内を返す（古いコマンド登録）', async () => {
@@ -897,7 +897,7 @@ describe('action の成否を監査に残す', () => {
 		expect(audits).toEqual([{ actorId: member.id, action: 'test.adminOnly', target: '2', detail: { ok: false, code: 'forbidden' } }]);
 	});
 
-	it('入力不正は invalid で ok:false を残す', async () => {
+	it('入力が不正なら invalid で ok:false を残す', async () => {
 		const { guildStore, audits } = guildStoreWithAudits();
 		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, guildStore, rest: testRest }, 'test.adminOnly', {
 			user: 'サンプル太郎',
@@ -934,7 +934,7 @@ describe('action の成否を監査に残す', () => {
 		}
 	});
 
-	it('消すものが無い reset は invalid で ok:false を残す', async () => {
+	it('削除するものが無い reset は invalid で ok:false を残す', async () => {
 		const { guildStore, audits } = guildStoreWithAudits();
 		const discordId = '111111111111111111';
 		const result = await dispatchActionForApi({ env: testEnv, guildId: 'g', actor: admin, guildStore, rest: testRest }, 'member.reset', {

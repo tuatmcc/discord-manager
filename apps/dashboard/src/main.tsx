@@ -13,7 +13,7 @@ const queryClient = new QueryClient({
 });
 
 const rootElement = document.getElementById('root');
-if (rootElement === null) throw new Error('#root が無い');
+if (rootElement === null) throw new Error('#root がありません');
 
 createRoot(rootElement).render(
 	<QueryClientProvider client={queryClient}>

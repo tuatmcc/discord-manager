@@ -305,7 +305,7 @@ function pendingIdsFor(db: SqlDatabase, discordId: string): string[] {
 			try {
 				parsed = JSON.parse(row.input_json) as { user?: unknown };
 			} catch (error) {
-				throw new Error(`承認待ち ${row.id} の入力を読めない: ${error instanceof Error ? error.message : String(error)}`);
+				throw new Error(`承認待ち ${row.id} の入力を読み取れません: ${error instanceof Error ? error.message : String(error)}`);
 			}
 			return parsed.user === discordId;
 		})

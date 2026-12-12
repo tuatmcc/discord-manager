@@ -34,10 +34,10 @@ export const GRADE_OPTIONS = [
 
 const GRADE_LABELS = new Map(GRADE_OPTIONS.map((option) => [Number(option.value), option.label]));
 
-/** 使わない番号（7〜9 など）が紛れ込んだら、それらしい文字列を作らずに失敗させる。 */
+/** 使用しない番号（7〜9 など）が紛れ込んだら、それらしい文字列を作らずにエラーにする。 */
 export function gradeLabel(grade: number): string {
 	const label = GRADE_LABELS.get(grade);
-	if (label === undefined) throw new Error(`学年 ${grade} は使わない（1〜6 と ${OB_OG_GRADE} だけ）`);
+	if (label === undefined) throw new Error(`学年 ${grade} は使用できません（1〜6 と ${OB_OG_GRADE} のみ使用できます）`);
 	return label;
 }
 
@@ -45,9 +45,9 @@ export function isKnownGrade(grade: number): boolean {
 	return GRADE_LABELS.has(grade);
 }
 
-/** 入力の学年を検証する。7〜9 などは OB/OG に寄せず、そのままエラーにする。 */
+/** 入力の学年を検証する。7〜9 などは OB・OG に寄せず、そのままエラーにする。 */
 export function assertKnownGrade(grade: number): number {
-	if (!isKnownGrade(grade)) throw new Error(`学年 ${grade} は使わない（学部1〜4・修士1〜2・OB/OG から選ぶ）`);
+	if (!isKnownGrade(grade)) throw new Error(`学年 ${grade} は使用できません（学部1〜4・修士1〜2・OB・OG から選んでください）`);
 	return grade;
 }
 

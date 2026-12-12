@@ -96,7 +96,7 @@ auth.get('/login', (c) => {
 			{
 				error: 'discord oauth is not configured',
 				missing: [...(!secret ? ['DISCORD_CLIENT_SECRET'] : []), ...(!oauthEnv.SESSION_SECRET ? ['SESSION_SECRET'] : [])],
-				hint: 'Discord Developer Portal の OAuth2 にリダイレクト URL を登録し、cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text で値を入れる',
+				hint: 'Discord Developer Portal の OAuth2 にリダイレクト URL を登録し、cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text で値を設定する',
 				redirectUri: redirectUriFor(c.req.raw),
 			},
 			503,
@@ -163,7 +163,7 @@ auth.get('/callback', async (c) => {
 	const isApply = next.startsWith('/apply');
 	let guilds: UserGuild[] = [];
 	let inGuild: boolean | null = null;
-	// guilds スコープが付いていなければ一覧は引けない（未参加とは違う）。
+	// guilds スコープが付いていなければ一覧を取得できない（未参加とは異なる）。
 	if (!hasGuildsScope(scopes)) {
 		logError('oauth: guilds scope was not granted', new Error('scope に guilds が無い'), {
 			userId: user.id,

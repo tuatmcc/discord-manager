@@ -20,7 +20,7 @@ export const authQuery = queryOptions({
 	queryKey: ['auth'],
 	queryFn: async (): Promise<AuthMe> => {
 		const response = await fetch('/auth/me', { credentials: 'include' });
-		return readJson(response, 'ログイン状態を取れなかった');
+		return readJson(response, 'ログイン状態を取得できませんでした');
 	},
 	staleTime: 60_000,
 	refetchInterval: REFRESH_INTERVAL_MS,
@@ -29,7 +29,7 @@ export const authQuery = queryOptions({
 export const guildsQuery = queryOptions({
 	queryKey: ['guilds'],
 	queryFn: async (): Promise<GuildSummary[]> => {
-		const body = await readJson<{ guilds: GuildSummary[] }>(await guildsApi.guilds.$get(), 'ギルド一覧を取れなかった');
+		const body = await readJson<{ guilds: GuildSummary[] }>(await guildsApi.guilds.$get(), 'サーバー一覧を取得できませんでした');
 		return body.guilds;
 	},
 	refetchInterval: REFRESH_INTERVAL_MS,
@@ -52,7 +52,7 @@ export function rolesQuery(guildId: string) {
 	return queryOptions({
 		queryKey: rolesQueryKey(guildId),
 		queryFn: async (): Promise<AssignableRole[]> => {
-			const body = await readJson<{ roles: AssignableRole[] }>(await guildApi(guildId).roles.$get(), 'ロール一覧を取れなかった');
+			const body = await readJson<{ roles: AssignableRole[] }>(await guildApi(guildId).roles.$get(), 'ロール一覧を取得できませんでした');
 			return body.roles;
 		},
 		staleTime: Number.POSITIVE_INFINITY,
@@ -64,7 +64,10 @@ export function channelsQuery(guildId: string) {
 	return queryOptions({
 		queryKey: channelsQueryKey(guildId),
 		queryFn: async (): Promise<GuildChannel[]> => {
-			const body = await readJson<{ channels: GuildChannel[] }>(await guildApi(guildId).channels.$get(), 'チャンネル一覧を取れなかった');
+			const body = await readJson<{ channels: GuildChannel[] }>(
+				await guildApi(guildId).channels.$get(),
+				'チャンネル一覧を取得できませんでした',
+			);
 			return body.channels;
 		},
 		staleTime: Number.POSITIVE_INFINITY,
@@ -76,7 +79,7 @@ export function membersQuery(guildId: string) {
 	return queryOptions({
 		queryKey: guildQueryKeys.members(guildId),
 		queryFn: async (): Promise<MemberView[]> => {
-			const body = await readJson<{ members: MemberView[] }>(await guildApi(guildId).members.$get(), '部員一覧を取れなかった');
+			const body = await readJson<{ members: MemberView[] }>(await guildApi(guildId).members.$get(), '部員一覧を取得できませんでした');
 			return body.members;
 		},
 		refetchInterval: REFRESH_INTERVAL_MS,
@@ -87,7 +90,10 @@ export function memberDetailQuery(guildId: string, discordId: string) {
 	return queryOptions({
 		queryKey: guildQueryKeys.memberDetail(guildId, discordId),
 		queryFn: async (): Promise<MemberDetail> => {
-			return readJson<MemberDetail>(await guildApi(guildId).members[':discordId'].$get({ param: { discordId } }), '詳細を取れなかった');
+			return readJson<MemberDetail>(
+				await guildApi(guildId).members[':discordId'].$get({ param: { discordId } }),
+				'詳細を取得できませんでした',
+			);
 		},
 		refetchInterval: REFRESH_INTERVAL_MS,
 	});
@@ -97,7 +103,7 @@ export function settingsQuery(guildId: string) {
 	return queryOptions({
 		queryKey: guildQueryKeys.settings(guildId),
 		queryFn: async (): Promise<GuildSettings> => {
-			const body = await readJson<{ settings: GuildSettings }>(await guildApi(guildId).settings.$get(), '設定を取れなかった');
+			const body = await readJson<{ settings: GuildSettings }>(await guildApi(guildId).settings.$get(), '設定を取得できませんでした');
 			return body.settings;
 		},
 		refetchInterval: REFRESH_INTERVAL_MS,
@@ -108,7 +114,7 @@ export function pendingQuery(guildId: string) {
 	return queryOptions({
 		queryKey: guildQueryKeys.pending(guildId),
 		queryFn: async (): Promise<PendingAction[]> => {
-			const body = await readJson<{ pending: PendingAction[] }>(await guildApi(guildId).pending.$get(), '承認待ちを取れなかった');
+			const body = await readJson<{ pending: PendingAction[] }>(await guildApi(guildId).pending.$get(), '承認待ちを取得できませんでした');
 			return body.pending;
 		},
 		refetchInterval: REFRESH_INTERVAL_MS,
@@ -119,7 +125,7 @@ export function roleQueueQuery(guildId: string) {
 	return queryOptions({
 		queryKey: guildQueryKeys.roleQueue(guildId),
 		queryFn: async (): Promise<RoleQueue> => {
-			return readJson<RoleQueue>(await guildApi(guildId)['role-queue'].$get(), 'ロール同期キューを取れなかった');
+			return readJson<RoleQueue>(await guildApi(guildId)['role-queue'].$get(), 'ロール同期キューを取得できませんでした');
 		},
 		refetchInterval: REFRESH_INTERVAL_MS,
 	});
@@ -131,7 +137,7 @@ export function yearQuery(guildId: string, fiscalYear: number) {
 		queryFn: async (): Promise<YearRecord[]> => {
 			const body = await readJson<{ records: YearRecord[] }>(
 				await guildApi(guildId).years[':fiscalYear'].$get({ param: { fiscalYear: String(fiscalYear) } }),
-				'年度を取れなかった',
+				'年度を取得できませんでした',
 			);
 			return body.records;
 		},

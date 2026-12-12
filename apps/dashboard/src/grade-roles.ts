@@ -78,5 +78,5 @@ export function gradeRoleStatus(params: {
 
 	const duplicate = conflictingGrade(gradeRoleAssignments(params.gradeRoleIds), params.roleId, params.grade);
 	if (duplicate === null) return { text: roleLabel(params.roles, params.roleId), duplicate: false };
-	return { text: `${roleLabel(params.roles, params.roleId)}（${gradeText(duplicate)} と重複）`, duplicate: true };
+	return { text: `${roleLabel(params.roles, params.roleId)}（${gradeText(duplicate)}と重複）`, duplicate: true };
 }

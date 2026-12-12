@@ -28,7 +28,7 @@ function setup() {
 }
 
 describe('ロールキュー', () => {
-	it('同じ操作は積み増さない', () => {
+	it('同じ操作は重複して追加しない', () => {
 		const db = setup();
 		expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' })).toBe(true);
 		expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' })).toBe(false);
@@ -73,7 +73,7 @@ describe('ロールキュー', () => {
 		expect(queueCounts(db)).toEqual({ queued: 0, done: 2, failed: 0 });
 	});
 
-	it('404 は積み直さず失敗にする（退出済み・ロール削除）', async () => {
+	it('404 は再試行せず失敗にする（退出済み・ロール削除）', async () => {
 		const db = setup();
 		enqueueRoleOp(db, { discordId: 'gone', roleId: 'r3', op: 'add' });
 		const result = await runRoleQueueOnce({
@@ -90,7 +90,7 @@ describe('ロールキュー', () => {
 		expect(queueCounts(db)).toEqual({ queued: 0, done: 0, failed: 1 });
 	});
 
-	it('403 は積み直さず、権限とロール位置の確認を促して失敗にする', async () => {
+	it('403 は再試行せず、権限とロール位置の確認を促して失敗にする', async () => {
 		const db = setup();
 		enqueueRoleOp(db, { discordId: 'u1', roleId: 'r3', op: 'add' });
 		const result = await runRoleQueueOnce({
@@ -183,7 +183,7 @@ describe('ロールキュー', () => {
 		expect(listRoleJobs(db, { states: [], limit: 2 }).map((job) => job.discordId)).toEqual(['u3', 'u2']);
 	});
 
-	it('再同期は同じ人を積み増さず、終わった人は積み直せる', () => {
+	it('再同期は同じ人を重複して追加せず、終わった人は再び追加できる', () => {
 		const db = setup();
 		expect(enqueueResyncJob(db, 'u1', 1_000)).toBe(true);
 		expect(enqueueResyncJob(db, 'u1', 2_000)).toBe(false);

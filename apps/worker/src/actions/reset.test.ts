@@ -58,7 +58,7 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 }
 
 describe('member.reset', () => {
-	it('消えるものを数えて承認待ちに積む（実行はまだしない）', async () => {
+	it('削除されるものを数えて承認待ちに追加する（実行はまだしない）', async () => {
 		const { ctx, resetMember } = context({ member: MEMBER });
 		const result = await memberReset.run(ctx, { user: TARGET });
 		expect(result.kind).toBe('pending');
@@ -68,23 +68,23 @@ describe('member.reset', () => {
 		expect(result.summary).toContain('登録のリセット');
 		expect(result.summary).toContain('個人情報: 9 項目');
 		expect(result.summary).toContain('承認待ち: 2 件');
-		expect(result.summary).toContain('進級確認の対象: 1 件');
-		expect(result.summary).toContain('元に戻せない');
+		expect(result.summary).toContain('一括進級の対象: 1 件');
+		expect(result.summary).toContain('元に戻せません');
 		expect(resetMember).not.toHaveBeenCalled();
 	});
 
-	it('消すものが無ければ invalid で承認待ちを積まない', async () => {
+	it('削除するものが無ければ invalid で承認待ちに追加しない', async () => {
 		const { ctx } = context({ member: null, counts: { ...COUNTS, pending: 0 } });
 		const result = await memberReset.run(ctx, { user: TARGET });
 		expect(result.kind).toBe('error');
 		if (result.kind !== 'error') return;
 		expect(result.code).toBe('invalid');
-		expect(replyText(result)).toContain('無い');
+		expect(replyText(result)).toContain('ありません');
 	});
 });
 
 describe('member.reset.execute', () => {
-	it('登録情報を消し、付いている学年ロールだけ外すキューに積む', async () => {
+	it('登録情報を削除し、付いている学年ロールだけ外すキューに追加する', async () => {
 		const { ctx, resetMember, queueRoleRemovals, recordAudit } = context({ member: MEMBER });
 		const result = await memberResetExecute.run(ctx, { user: TARGET });
 
@@ -93,18 +93,18 @@ describe('member.reset.execute', () => {
 		expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'member.reset', target: TARGET }));
 
 		const body = replyText(result);
-		expect(body).toContain('登録を消した');
+		expect(body).toContain('登録を削除しました');
 		expect(body).toContain('個人情報: 9 項目');
-		expect(body).toContain('進級確認の対象: 1 件');
+		expect(body).toContain('一括進級の対象: 1 件');
 		expect(body).toContain('学年ロール: 1 件');
-		expect(body).toContain('もう一度 `/member apply` から登録を試せる');
+		expect(body).toContain('もう一度 `/member apply` から登録を試せます');
 	});
 
-	it('ギルドに居なくても（404）登録情報は消す', async () => {
+	it('サーバーにいなくても（404）登録情報は削除する', async () => {
 		const { ctx, resetMember, queueRoleRemovals } = context({ member: MEMBER, restStatus: 404 });
 		const result = await memberResetExecute.run(ctx, { user: TARGET });
 		expect(resetMember).toHaveBeenCalledWith(TARGET);
 		expect(queueRoleRemovals).not.toHaveBeenCalled();
-		expect(replyText(result)).toContain('学年ロール: 外すものは無い');
+		expect(replyText(result)).toContain('学年ロール: 外すものはありません');
 	});
 });

@@ -21,11 +21,11 @@ export function authorizeUrl(
 	url.searchParams.set('scope', scopes.join(' '));
 	url.searchParams.set('redirect_uri', config.redirectUri);
 	url.searchParams.set('state', state);
-	// スコープを増やしたあとは、既存の認可だと新しいスコープが付かない。
+	// スコープを増やしたあとも、既存の認可では新しいスコープが付かない。
 	// 同意画面を出し直したいときだけ prompt=consent を付ける。
 	if (options.promptConsent) url.searchParams.set('prompt', 'consent');
-	// prompt=none は付けない。未認可のユーザーには同意画面が出ず consent_required で
-	// 弾かれるため、初回ログインが成立しない。既定なら既に認可済みの人は画面が出ない。
+	// prompt=none は付けない。未認可のユーザーには同意画面が出ず、consent_required で
+	// 弾かれて初回ログインが成立しないため。既定では、認可済みのユーザーには画面が出ない。
 	return url.toString();
 }
 
@@ -88,7 +88,7 @@ export function managedGuildIdsOf(guilds: UserGuild[]): string[] {
  * 参加しているギルド。guilds スコープのアクセストークンで引く。
  *
  * Discord は1回で最大200件しか返さないので、`after` でページングする。
- * `with_counts` は付けない（付けると形が変わるうえ、ここでは権限しか要らない）。
+ * `with_counts` は付けない（付けるとレスポンスの形が変わるうえ、ここでは権限だけが必要なため）。
  */
 export async function fetchUserGuilds(accessToken: string, fetcher: Fetcher = fetch): Promise<UserGuild[]> {
 	const guilds: UserGuild[] = [];

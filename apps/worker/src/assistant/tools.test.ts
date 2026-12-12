@@ -199,7 +199,7 @@ describe('assistant tool execution', () => {
 		const result = await toolNamed(tools, 'member_grade').execute({ user: TARGET, grade: 7 }, {} as never, {} as never);
 
 		expect(result).toMatchObject({ isError: true });
-		expect(outputText(result)).toContain('入力が不正');
+		expect(outputText(result)).toContain('入力内容に誤りがあります');
 		expect(audits).toHaveLength(1);
 		expect(audits[0]).toMatchObject({ actorId: 'admin', action: 'member.grade', detail: { ok: false, code: 'invalid' } });
 		expect(actions).toEqual([{ id: 'member.grade', ok: false, pendingId: null }]);
@@ -230,7 +230,7 @@ describe('assistant tool execution', () => {
 		expect(tool.description).toContain('grade / status');
 	});
 
-	it('承認待ちは成功にせず、まだ実行していないことをモデルに伝える', async () => {
+	it('承認待ちは成功にせず、まだ実行されていないことをモデルに伝える', async () => {
 		const pending = pendingAction('member.reset.execute', { user: TARGET }, '登録のリセット');
 		const guildStore = {
 			getMember: async () => null,
@@ -249,11 +249,11 @@ describe('assistant tool execution', () => {
 
 		expect(result.isError).toBeUndefined();
 		expect(text).toContain('承認待ち');
-		expect(text).toContain('まだ実行していない');
+		expect(text).toContain('まだ実行されていません');
 		expect(actions).toEqual([{ id: 'member.reset', ok: false, pendingId: pending.id }]);
 	});
 
-	it('year.rollover の承認待ちもまだ実行していないと伝える', async () => {
+	it('year.rollover の承認待ちもまだ実行されていないと伝える', async () => {
 		const pending = pendingAction('year.rollover.start', { fiscal_year: 2026 }, '2026年度の進級確認');
 		const guildStore = {
 			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }),
@@ -272,7 +272,7 @@ describe('assistant tool execution', () => {
 		const result = await toolNamed(tools, 'year_rollover').execute({ fiscal_year: 2026 }, {} as never, {} as never);
 
 		expect(result.isError).toBeUndefined();
-		expect(outputText(result)).toContain('まだ実行していない');
+		expect(outputText(result)).toContain('まだ実行されていません');
 		expect(actions).toEqual([{ id: 'year.rollover', ok: false, pendingId: pending.id }]);
 	});
 

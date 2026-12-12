@@ -50,22 +50,22 @@ const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().
 export const applyFormSchema = z.object({
 	full_name: z.string().trim().min(1).max(100),
 	furigana: z.string().trim().min(1).max(100),
-	gender: oneOf(GENDERS, '性別の選択肢が不正'),
-	department: oneOf(DEPARTMENTS, '学科の選択肢が不正'),
-	grade: oneOf(GRADES, '学年の選択肢が不正'),
+	gender: oneOf(GENDERS, '性別の選択肢が正しくありません'),
+	department: oneOf(DEPARTMENTS, '学科の選択肢が正しくありません'),
+	grade: oneOf(GRADES, '学年の選択肢が正しくありません'),
 	student_id: z.string().trim().min(1).max(50),
 	email: z
 		.string()
 		.trim()
 		.max(100)
-		.refine((value) => EMAIL_PATTERN.test(value), 'メールアドレスの形式が不正'),
+		.refine((value) => EMAIL_PATTERN.test(value), 'メールアドレスの形式が正しくありません'),
 	emergency_phone: z
 		.string()
 		.trim()
-		.refine((value) => PHONE_PATTERN.test(value), '電話番号の形式が不正'),
-	insurance: oneOf(INSURANCES, '保険加入の選択肢が不正'),
+		.refine((value) => PHONE_PATTERN.test(value), '電話番号の形式が正しくありません'),
+	insurance: oneOf(INSURANCES, '保険加入の選択肢が正しくありません'),
 	note: optionalText(500),
-	consent: z.literal(true, { message: '個人情報の取り扱いへの同意が必要' }),
+	consent: z.literal(true, { message: '個人情報の取り扱いへの同意が必要です' }),
 });
 
 export type ApplyForm = z.infer<typeof applyFormSchema>;
@@ -108,7 +108,7 @@ export function profileKeys(profile: Record<string, string>): string[] {
 		.sort((a, b) => PROFILE_ORDER.indexOf(a as (typeof PROFILE_ORDER)[number]) - PROFILE_ORDER.indexOf(b as (typeof PROFILE_ORDER)[number]))
 		.map((key) => {
 			const label = PROFILE_LABELS[key];
-			if (label === undefined) throw new Error(`個人情報の項目 ${key} の表示名が無い`);
+			if (label === undefined) throw new Error(`個人情報の項目 ${key} の表示名がありません`);
 			return label;
 		});
 }

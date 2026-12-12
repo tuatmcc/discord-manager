@@ -13,15 +13,17 @@ describe('describeError', () => {
 	});
 
 	it('自分たちのエラーはそのまま（長すぎなければ）出す', () => {
-		expect(describeError(new Error('学年 8 は使わない（学部1〜4・修士1〜2・OB/OG から選ぶ）'))).toContain('学年 8 は使わない');
+		expect(describeError(new Error('学年 8 は使用できません（学部1〜4・修士1〜2・OB・OG から選んでください）'))).toContain(
+			'学年 8 は使用できません',
+		);
 	});
 
 	it('長すぎるメッセージは丸める', () => {
 		const message = describeError(new Error('x'.repeat(500)));
-		expect(message).toBe('処理に失敗した。もう一度試してくれ。');
+		expect(message).toBe('処理に失敗しました。もう一度試してください。');
 	});
 
 	it('Error 以外でも落ちない', () => {
-		expect(describeError('boom')).toBe('処理に失敗した。もう一度試してくれ。');
+		expect(describeError('boom')).toBe('処理に失敗しました。もう一度試してください。');
 	});
 });

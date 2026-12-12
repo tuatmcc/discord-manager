@@ -190,7 +190,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 				channelId,
 				rest,
 				pending: created.pending,
-				footer: '承認すると登録され、学年ロールが付く。',
+				footer: '承認すると登録され、学年ロールが付きます。',
 			});
 		}
 	} catch (error) {

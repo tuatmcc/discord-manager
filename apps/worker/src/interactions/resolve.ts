@@ -82,7 +82,7 @@ export function resolveInteraction(interaction: SupportedInteraction): ResolvedI
 			throw new InteractionResolutionError(`未知の custom_id: ${customId}`);
 		}
 		if (actionId === 'pending.approve' || actionId === 'pending.deny') {
-			if (!arg) throw new InteractionResolutionError('pending id がない');
+			if (!arg) throw new InteractionResolutionError('pending id がありません');
 			return { kind: 'pending', verb: actionId === 'pending.approve' ? 'approve' : 'deny', pendingId: arg };
 		}
 		return { kind: 'action', actionId, input: arg ? { id: arg } : {} };

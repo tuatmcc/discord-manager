@@ -98,7 +98,7 @@ describe('gradeRoleOptions', () => {
 		expect(options.map((option) => option.value)).toEqual(['', 'r1', 'r2', 'r3']);
 	});
 
-	it('ギルドのロール一覧に無い対応も、いまの値として出す', () => {
+	it('サーバーのロール一覧にない対応も、いまの値として出す', () => {
 		const options = gradeRoleOptions({ grade: 2, currentRoleId: 'gone', gradeRoleIds: { 2: 'gone' }, roles });
 
 		expect(options).toContainEqual({ value: 'gone', label: 'gone' });
@@ -128,7 +128,7 @@ describe('gradeRoleStatus', () => {
 
 	it('別の学年と同じロールなら、相手の学年つきで重複として出す', () => {
 		expect(gradeRoleStatus({ grade: 3, roleId: 'r1', gradeRoleIds: { 1: 'r1', 3: 'r1' }, roles })).toEqual({
-			text: '学部1年ロール（学部1年 と重複）',
+			text: '学部1年ロール（学部1年と重複）',
 			duplicate: true,
 		});
 	});

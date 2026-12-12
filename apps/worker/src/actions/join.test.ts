@@ -73,7 +73,7 @@ describe('member.pending', () => {
 		const ctx = { ...context(), guildStore: { listPending: async () => [] } as unknown as GuildStoreApi };
 		const result = await memberPending.run(ctx, {});
 		if (result.kind !== 'reply') throw new Error('reply を期待した');
-		expect(plainText(result.components)).toContain('承認待ちの申請は無い');
+		expect(plainText(result.components)).toContain('承認待ちの申請はありません');
 	});
 
 	it('承認ボタンつきで一覧する', async () => {
