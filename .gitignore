@@ -5,6 +5,7 @@ dist/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+.dev.keys.json
 .env
 .env.*
 !.env.example

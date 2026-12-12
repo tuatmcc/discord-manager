@@ -25,7 +25,7 @@ import {
 	runRoleQueueOnce,
 } from './role-queue';
 import { migrate, type SqlDatabase } from './sql';
-import { DiscordRest } from '../discord/rest';
+import { discordRestFor } from '../discord/rest';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -193,7 +193,7 @@ export class GuildAgent extends DurableObject<Env> {
 		if (!member) return { queued: 0 };
 
 		const settings = queries.readSettings(this.db);
-		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		const rest = discordRestFor(this.env);
 		let actualRoleIds: string[] = [];
 		try {
 			const discordMember = await rest.getMember(this.guildId, discordId);
@@ -265,7 +265,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	async alarm(): Promise<void> {
-		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		const rest = discordRestFor(this.env);
 		const result = await runRoleQueueOnce({
 			db: this.db,
 			guildId: this.guildId,
@@ -423,7 +423,7 @@ export class GuildAgent extends DurableObject<Env> {
 			return null;
 		}
 
-		const rest = new DiscordRest({ token: this.env.DISCORD_BOT_TOKEN });
+		const rest = discordRestFor(this.env);
 		const delivery = await deliverPromotionDms({ db, campaign, rest });
 		if (delivery.unreachable !== null) {
 			const targets = queries.listPromotionTargets(db, campaign.fiscalYear);

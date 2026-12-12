@@ -13,7 +13,8 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.scripts.json",
-		"register:commands": "node scripts/register-commands.ts"
+		"register:commands": "node scripts/register-commands.ts",
+		"simulate": "esbuild scripts/simulate.ts --bundle --platform=node --format=esm --target=node24 --outfile=.cloudflare/simulate.mjs --log-level=warning && node .cloudflare/simulate.mjs"
 	},
 	"dependencies": {
 		"@earendil-works/chord": "~1.8.0",
@@ -28,6 +29,7 @@
 		"@types/node": "^26.6.11",
 		"cf": "1.0.0-rc.9",
 		"discord-api-types": "^0.38.55",
+		"esbuild": "^0.28.2",
 		"typescript": "^7.0.2",
 		"vitest": "~5.1.2",
 		"wrangler": "^4"

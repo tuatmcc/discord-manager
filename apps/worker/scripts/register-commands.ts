@@ -16,7 +16,7 @@ if (!applicationId || !guildId || !token) {
 	process.exit(1);
 }
 
-const manifestPath = fileURLToPath(new URL('../commands.json', import.meta.url));
+const manifestPath = fileURLToPath(new URL('../commands.json', import.meta.url).href);
 const commands = JSON.parse(await readFile(manifestPath, 'utf8')) as RESTPutAPIApplicationGuildCommandsJSONBody;
 
 const response = await fetch(`https://discord.com/api/v10${Routes.applicationGuildCommands(applicationId, guildId)}`, {
