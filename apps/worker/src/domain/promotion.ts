@@ -1,7 +1,7 @@
 import { OB_OG_GRADE } from './grade';
 import type { PromotionCampaign } from './types';
 
-/** DM で案内する登録情報更新の受付期間。過ぎても更新フォーム自体は使える。 */
+/** DM で案内する登録情報更新の受付期間。期限を過ぎても更新フォーム自体は使える。 */
 export const PROMOTION_DEADLINE_MS = 14 * 24 * 60 * 60 * 1000;
 
 export function isPromotionTarget(grade: number | null): grade is number {
@@ -9,8 +9,8 @@ export function isPromotionTarget(grade: number | null): grade is number {
 }
 
 /**
- * 機械的に進める先の学年。学部4は大学院進学、修士2は卒業として OB/OG にする。
- * 留年・就職などで違う場合は、本人が更新フォームから直す。
+ * 機械的に進める先の学年。学部4年は大学院進学、修士2年は卒業として OB・OG にする。
+ * 留年や就職などで異なる場合は、本人が更新フォームから修正する。
  */
 export function nextPromotionGrade(grade: number): number | null {
 	if (grade >= 1 && grade <= 3) return grade + 1;

@@ -2,7 +2,7 @@
 /**
  * Discord の interaction を手元で再現する。
  *
- * - 既定: 本物の app を Node 上で動かし、Discord REST だけを記録用の fetch に差し替える。
+ * - 既定: 実際の app を Node 上で動かし、Discord REST だけを記録用の fetch に差し替える。
  * - `--url`: 起動中の `cf dev` に署名付きで POST し、偽 Discord API が受け取った返信を表示する。
  *
  * 使い方:
@@ -84,7 +84,7 @@ function keyValue(values: string[] | undefined, label: string): Record<string, s
 	const result: Record<string, string> = {};
 	for (const value of values ?? []) {
 		const separator = value.indexOf('=');
-		if (separator <= 0) throw new Error(`${label} は key=value の形式で渡してくれ: ${value}`);
+		if (separator <= 0) throw new Error(`${label} は key=value の形式で指定してください: ${value}`);
 		result[value.slice(0, separator)] = value.slice(separator + 1);
 	}
 	return result;
@@ -92,7 +92,7 @@ function keyValue(values: string[] | undefined, label: string): Record<string, s
 
 function parseSeed(value: string): SeedMember {
 	const [id, name, grade, status] = value.split(',').map((part) => part.trim());
-	if (!id || !name) throw new Error(`--member は id,name,grade,status の形式で渡してくれ: ${value}`);
+	if (!id || !name) throw new Error(`--member は id,name,grade,status の形式で指定してください: ${value}`);
 	return {
 		id,
 		name,
@@ -109,7 +109,7 @@ function buildPayload() {
 	}
 	const path = positionals.join(' ').trim();
 	if (!path) {
-		throw new Error('コマンドを指定してくれ（例: simulate member whoami --user 123... --seed-user）');
+		throw new Error('コマンドを指定してください（例: simulate member whoami --user 123... --seed-user）');
 	}
 	return commandInteraction({ path, options: keyValue(cli.option, '--option'), user, guildId });
 }
@@ -192,7 +192,7 @@ async function loadOrCreateKeys(): Promise<DevKeys> {
 		privateKey: bytesToHex((await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer),
 	};
 	await writeFile(path, `${JSON.stringify(keys, null, '\t')}\n`);
-	console.log(`開発用の鍵を作った: ${path}`);
+	console.log(`開発用の鍵を作成しました: ${path}`);
 	return keys;
 }
 
@@ -202,9 +202,9 @@ async function assertDevVars(keys: DevKeys) {
 	const match = /^DISCORD_PUBLIC_KEY=(.*)$/m.exec(text);
 	const configured = match?.[1]?.trim().replace(/^['"]|['"]$/g, '') ?? '';
 	if (configured !== keys.publicKey) {
-		console.error(`.dev.vars の DISCORD_PUBLIC_KEY が開発用の鍵と一致しない。次を設定して cf dev を起動し直してくれ:\n`);
+		console.error(`.dev.vars の DISCORD_PUBLIC_KEY が開発用の鍵と一致しません。次を設定して cf dev を起動し直してください:\n`);
 		console.error(`DISCORD_PUBLIC_KEY=${keys.publicKey}\n`);
-		console.error('（本物の Discord と繋ぐときは元の公開鍵に戻すこと）');
+		console.error('（実際の Discord に接続するときは元の公開鍵に戻してください）');
 		process.exitCode = 1;
 		throw new Error('DISCORD_PUBLIC_KEY mismatch');
 	}
@@ -215,7 +215,7 @@ async function assertDevVars(keys: DevKeys) {
 		.replace(/^['"]|['"]$/g, '');
 	if (apiBase !== `http://127.0.0.1:${fakePort}`) {
 		console.warn(
-			`.dev.vars の DISCORD_API_BASE が偽 Discord を指していない。cf dev を次のように起動するか、.dev.vars に設定してくれ:\n` +
+			`.dev.vars の DISCORD_API_BASE が偽の Discord を指していません。cf dev を次のように起動するか、.dev.vars に設定してください:\n` +
 				`  cf dev -- --var DISCORD_API_BASE:http://127.0.0.1:${fakePort}\n`,
 		);
 	}
@@ -239,7 +239,7 @@ async function startFakeDiscord() {
 		resolveReply = resolvePromise;
 		rejectReply = rejectPromise;
 	});
-	const timer = setTimeout(() => rejectReply(new Error(`偽 Discord API が ${timeoutMs}ms 以内に返信を受け取らなかった`)), timeoutMs);
+	const timer = setTimeout(() => rejectReply(new Error(`偽の Discord API が ${timeoutMs}ms 以内に返信を受け取りませんでした`)), timeoutMs);
 
 	const server = createServer(async (request, response) => {
 		const chunks: Buffer[] = [];
@@ -278,7 +278,9 @@ async function startFakeDiscord() {
 		server.once('error', rejectPromise);
 		server.listen(fakePort, '127.0.0.1', resolvePromise);
 	});
-	console.log(`偽 Discord API: http://127.0.0.1:${fakePort}（${resolve(process.cwd(), '.dev.vars')} の DISCORD_API_BASE をここに向ける）`);
+	console.log(
+		`偽の Discord API: http://127.0.0.1:${fakePort}（${resolve(process.cwd(), '.dev.vars')} の DISCORD_API_BASE をここに向ける）`,
+	);
 
 	return {
 		waitForReply: () => reply,
@@ -292,9 +294,9 @@ async function startFakeDiscord() {
 
 async function runRemote() {
 	const url = (cli.url ?? '').replace(/\/$/, '');
-	if (!url) throw new Error('--url を指定してくれ（例: --url http://127.0.0.1:8787）');
+	if (!url) throw new Error('--url を指定してください（例: --url http://127.0.0.1:8787）');
 	if ((cli.member?.length ?? 0) > 0 || cli['seed-user']) {
-		console.warn('--member / --seed-user は --url では使わない（開発用 Durable Object のデータが使われる）');
+		console.warn('--member / --seed-user は --url では使えません（開発用 Durable Object のデータが使われます）');
 	}
 	const keys = await loadOrCreateKeys();
 	await assertDevVars(keys);
@@ -341,7 +343,7 @@ async function runRemote() {
 
 		if (type !== 5 && type !== 6) return;
 
-		console.log('\n--- 偽 Discord API が受け取った返信 ---');
+		console.log('\n--- 偽の Discord API が受け取った返信 ---');
 		console.log(await discord.waitForReply());
 	} finally {
 		await discord.close();

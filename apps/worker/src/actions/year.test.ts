@@ -101,7 +101,7 @@ function context(
 }
 
 describe('year.rollover（プレビュー）', () => {
-	it('対象者と進める学年を見せて承認待ちに積む', async () => {
+	it('対象者と進める学年を見せて承認待ちに追加する', async () => {
 		const { ctx } = context({ members: [member(TARGET, 2), member(ACTOR, 10), member('333', null)] });
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
 		expect(result.kind).toBe('pending');
@@ -110,10 +110,10 @@ describe('year.rollover（プレビュー）', () => {
 		expect(result.input).toEqual({ fiscal_year: 2026 });
 		expect(result.fields?.find((field) => field.label === '対象者')?.value).toContain('1 名');
 		expect(result.fields?.find((field) => field.label === '進める学年')?.value).toContain('学部2年 → 学部3年: 1 名');
-		expect(result.fields?.find((field) => field.label === '更新の受付')?.value).toContain('2週間');
+		expect(result.fields?.find((field) => field.label === '更新の受付期間')?.value).toContain('2週間');
 	});
 
-	it('修士2年は OB/OG に進める', async () => {
+	it('修士2年は OB・OG に進める', async () => {
 		const { ctx } = context({ members: [member(TARGET, 6)] });
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
@@ -129,13 +129,13 @@ describe('year.rollover（プレビュー）', () => {
 		expect(result.input).toMatchObject({ fiscal_year: 2026 });
 	});
 
-	it('対象者が居なければ invalid で積まない', async () => {
+	it('対象者がいなければ invalid で追加しない', async () => {
 		const { ctx } = context({ members: [member(TARGET, 10)] });
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
 		expect(result.kind).toBe('error');
 		if (result.kind !== 'error') return;
 		expect(result.code).toBe('invalid');
-		expect(replyText(result)).toContain('対象者が居ない');
+		expect(replyText(result)).toContain('対象者がいません');
 	});
 
 	it('実行中・実行済みなら conflict で始めない', async () => {
@@ -160,9 +160,9 @@ describe('year.rollover.start', () => {
 		expect(startPromotionCampaign).toHaveBeenCalledWith(2026, expect.any(Number), ORIGIN);
 		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
 		const body = replyText(result);
-		expect(body).toContain('一括進級を適用した');
-		expect(body).toContain('1 名を1つ進めた');
-		expect(body).toContain('DM: 1 名に順次送る');
+		expect(body).toContain('一括進級を適用しました');
+		expect(body).toContain('1 名を1つ進めました');
+		expect(body).toContain('DM: 1 名に順次送信します');
 	});
 
 	it('origin が無ければ何も進めない', async () => {
@@ -171,7 +171,7 @@ describe('year.rollover.start', () => {
 		expect(startPromotionCampaign).not.toHaveBeenCalled();
 		expect(result.kind).toBe('error');
 		if (result.kind !== 'error') return;
-		expect(replyText(result)).toContain('origin が分からない');
+		expect(replyText(result)).toContain('origin が分かりません');
 	});
 
 	it('実行済みなら conflict で何もしない', async () => {

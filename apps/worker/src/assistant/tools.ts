@@ -82,20 +82,20 @@ export function createAssistantTools(options: {
 			parameters: definition.parameters,
 			async execute(args) {
 				const action = getAction(definition.actionId);
-				if (!action) return textResult(`action \`${definition.actionId}\` は登録されていない。`, true);
+				if (!action) return textResult(`action \`${definition.actionId}\` は登録されていません。`, true);
 				if (action.permission === 'admin' && !options.identity.actor.isAdmin) {
-					return textResult('この操作には管理者権限が要る。', true);
+					return textResult('この操作には管理者権限が必要です。', true);
 				}
 
 				const input = asInput(args);
-				if (input === null) return textResult('ツールの引数がオブジェクトではない。', true);
+				if (input === null) return textResult('ツールの引数がオブジェクトではありません。', true);
 
 				let outcome: AssistantActionOutcome;
 				try {
 					outcome = await options.execute(definition.actionId, input, options.identity);
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
-					return textResult(`処理に失敗した。\n\`${message}\``, true);
+					return textResult(`処理に失敗しました。\n\`${message}\``, true);
 				}
 
 				options.actions().push({ id: definition.actionId, ok: outcome.ok, pendingId: outcome.pendingId });
@@ -117,11 +117,11 @@ export function createAssistantExtension(options: {
 				'guild-assistant',
 				() =>
 					[
-						'あなたは部員管理 Discord bot の管理画面アシスタント。日本語で簡潔に答える。',
-						'部員や年度に関する操作は、必ず用意されたツールを呼ぶ。推測で登録情報を語らない。',
-						'ツールの結果はそのまま利用者に見える文面なので、要約しすぎず、必要な行は残す。',
-						'承認待ちになった操作は、承認が必要だと伝える。',
-						'個人情報（本名・学籍番号など）はツールの結果に含まれる範囲だけを扱い、推測して補わない。',
+						'あなたは部員管理 Discord bot の管理画面アシスタントです。日本語で簡潔に答えてください。',
+						'部員や年度に関する操作は、必ず用意されたツールを呼んでください。推測で登録情報を語らないでください。',
+						'ツールの結果はそのまま利用者に見える文面なので、要約しすぎず、必要な行は残してください。',
+						'承認待ちになった操作は、承認が必要だと伝えてください。',
+						'個人情報（本名・学籍番号など）はツールの結果に含まれる範囲だけを扱い、推測で補わないでください。',
 					].join('\n'),
 				{ tag: false },
 			),

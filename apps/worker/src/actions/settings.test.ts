@@ -71,14 +71,14 @@ function context(
 }
 
 describe('member.roles.set', () => {
-	it('ギルドに無いロールは invalid で、登録情報を書かない', async () => {
+	it('サーバーにないロールは invalid で、登録情報を書かない', async () => {
 		const reply = await gradeRoleSet.run(context({ roles: [role(ROLE_B)] }), { grade: 2, roleId: ROLE_A });
 
 		expect(reply.kind).toBe('error');
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('invalid');
 		expect(replyText(reply)).toContain(ROLE_A);
-		expect(replyText(reply)).toContain('このサーバーに無い');
+		expect(replyText(reply)).toContain('このサーバーにありません');
 		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 
@@ -125,11 +125,11 @@ describe('member.roles.set', () => {
 
 		expect(reply.kind).toBe('error');
 		if (reply.kind !== 'error') return;
-		expect(replyText(reply)).toContain(`ロール ${ROLE_A} はこのサーバーに無い`);
+		expect(replyText(reply)).toContain(`ロール ${ROLE_A} はこのサーバーにありません`);
 		expect(replyText(reply)).not.toContain('`');
 	});
 
-	it('REST でロール一覧を取れなければ unavailable で、登録情報を書かない', async () => {
+	it('REST でロール一覧を取得できなければ unavailable で、登録情報を書かない', async () => {
 		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const reply = await gradeRoleSet.run(context({ restError: new Error('boom') }), { grade: 2, roleId: ROLE_A });
@@ -137,7 +137,7 @@ describe('member.roles.set', () => {
 			expect(reply.kind).toBe('error');
 			if (reply.kind !== 'error') return;
 			expect(reply.code).toBe('unavailable');
-			expect(replyText(reply)).toContain('時間をおいてもう一度試してくれ');
+			expect(replyText(reply)).toContain('時間をおいてもう一度試してください');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 		} finally {
 			spy.mockRestore();
@@ -153,7 +153,7 @@ describe('member.roles.set', () => {
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('conflict');
 		expect(replyText(reply)).toContain('学部2年');
-		expect(replyText(reply)).toContain('先にそちらを外してくれ');
+		expect(replyText(reply)).toContain('先にそちらを外してください');
 		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A });
 	});
 
@@ -167,7 +167,7 @@ describe('member.roles.set', () => {
 		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
 	});
 
-	it('登録情報に残った使わない学年が相手でも、落ちずに学年7として返す', async () => {
+	it('登録情報に残った使用しない学年が相手でも、落ちずに7年として返す', async () => {
 		queries.writeSetting(db, 'grade.role.7', ROLE_A);
 
 		const reply = await gradeRoleSet.run(context(), { grade: 2, roleId: ROLE_A });
@@ -175,8 +175,8 @@ describe('member.roles.set', () => {
 		expect(reply.kind).toBe('error');
 		if (reply.kind !== 'error') return;
 		expect(reply.code).toBe('conflict');
-		expect(replyText(reply)).toContain('学年7');
-		expect(replyText(reply)).toContain('先にそちらを外してくれ');
+		expect(replyText(reply)).toContain('7年');
+		expect(replyText(reply)).toContain('先にそちらを外してください');
 		expect(queries.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
 	});
 });
@@ -213,7 +213,7 @@ describe('pending.channel.set', () => {
 		expect(queries.readSettings(db).approvalChannelId).toBeNull();
 	});
 
-	it('REST でチャンネル一覧を取れなければ unavailable で、設定しない', async () => {
+	it('REST でチャンネル一覧を取得できなければ unavailable で、設定しない', async () => {
 		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
 			const reply = await approvalChannelSet.run(context({ restError: new Error('boom') }), { channelId: CHANNEL_A });
@@ -229,7 +229,7 @@ describe('pending.channel.set', () => {
 });
 
 describe('pending.channel.clear', () => {
-	it('通知先を消す', async () => {
+	it('通知先を削除する', async () => {
 		queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, CHANNEL_A);
 
 		const reply = await approvalChannelClear.run(context(), {});
@@ -240,12 +240,12 @@ describe('pending.channel.clear', () => {
 });
 
 describe('member.roles.clear', () => {
-	it('登録情報に残った使わない学年の対応も消せる', async () => {
+	it('登録情報に残った使用しない学年の対応も削除できる', async () => {
 		queries.writeSetting(db, 'grade.role.7', ROLE_A);
 
 		const reply = await gradeRoleClear.run(context(), { grade: 7 });
 
-		expect(replyText(reply)).toContain('学年7');
+		expect(replyText(reply)).toContain('7年');
 		expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 	});
 });

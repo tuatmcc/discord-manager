@@ -1,10 +1,11 @@
 import type { GuildSettings } from './types';
+import { gradeLabel } from './grade';
 
 export type RoleDriftBlocker = 'unknown-grade' | 'no-mapping';
 
 export type RoleDrift = {
 	grade: number | null;
-	/** 登録情報から期待される学年ロール。学年が不明、またはマッピング未設定なら null。 */
+	/** 登録情報から期待される学年ロール。学年が不明、または対応が未設定なら null。 */
 	expectedRoleId: string | null;
 	missing: string[];
 	unexpected: string[];
@@ -12,7 +13,7 @@ export type RoleDrift = {
 	evaluable: boolean;
 	/** 判定できない理由。判定できるなら null。 */
 	blocker: RoleDriftBlocker | null;
-	/** ずれが無いと言い切れるか。判定できないときは常に false。 */
+	/** ずれがないと判定できるか。判定できないときは常に false。 */
 	inSync: boolean;
 };
 
@@ -48,37 +49,37 @@ export type RoleDriftFacts = {
 
 export function describeRoleDrift(params: { userId: string; drift: RoleDrift; facts?: RoleDriftFacts }): string[] {
 	const { userId, drift, facts } = params;
-	const gradeLabel = drift.grade === null ? '学年不明' : `${drift.grade}年`;
+	const gradeText = drift.grade === null ? '学年不明' : gradeLabel(drift.grade);
 	const expectedLabel =
 		drift.blocker === 'unknown-grade'
-			? '判定できない（登録情報の学年が不明）'
+			? '判定できません（登録情報の学年が不明です）'
 			: drift.blocker === 'no-mapping'
-				? '未設定（学年→ロールのマッピングが無い）'
+				? '未設定（学年とロールの対応がありません）'
 				: drift.expectedRoleId === null
 					? '(なし)'
 					: `<@&${drift.expectedRoleId}>`;
 
-	const lines = [`**<@${userId}>** ${gradeLabel}`];
+	const lines = [`**<@${userId}>** ${gradeText}`];
 	if (facts) {
-		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : `${facts.grade}年`}`);
+		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : gradeLabel(facts.grade)}`);
 	}
-	lines.push(`期待ロール: ${expectedLabel}`);
+	lines.push(`期待されるロール: ${expectedLabel}`);
 
 	if (drift.blocker === 'unknown-grade') {
-		lines.push('学年が決まっていないので、ずれの有無は判定できない。');
-		lines.push('ダッシュボードの部員詳細で学年を設定してくれ（`/member roles check` で再確認できる）。');
+		lines.push('学年が決まっていないため、ずれの有無は判定できません。');
+		lines.push('ダッシュボードの部員詳細で学年を設定してください（`/member roles check` で再確認できます）。');
 	} else if (drift.blocker === 'no-mapping') {
-		lines.push(`${drift.grade}年 のロールが guild_settings に未登録なので、ずれの有無は判定できない。`);
-		lines.push('ダッシュボードの「学年ロール」で対応を登録すれば比較できる。');
+		lines.push(`${gradeText}のロールが未登録なので、ずれの有無は判定できません。`);
+		lines.push('ダッシュボードの「学年ロール」で対応を登録すると比較できます。');
 	} else if (drift.inSync) {
-		lines.push('ずれは無い。');
+		lines.push('ずれはありません。');
 	} else {
-		if (drift.missing.length > 0) lines.push(`付いていない: ${drift.missing.map((id) => `<@&${id}>`).join(', ')}`);
-		if (drift.unexpected.length > 0) lines.push(`余分に付いている: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}`);
+		if (drift.missing.length > 0) lines.push(`不足しているロール: ${drift.missing.map((id) => `<@&${id}>`).join(', ')}`);
+		if (drift.unexpected.length > 0) lines.push(`不要なロール: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}`);
 	}
 
 	if (drift.blocker === 'unknown-grade' && drift.unexpected.length > 0) {
-		lines.push(`学年ロールが付いている: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}（登録情報の学年が不明なので要確認）`);
+		lines.push(`学年は不明ですが、学年ロールが付いています: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}（要確認）`);
 	}
 
 	return lines;

@@ -49,7 +49,7 @@ export function MemberDetailPanel({
 			return;
 		}
 		if (detailError instanceof ApiError && detailError.status === 404) {
-			showNotice('部員が見つからなかった。');
+			showNotice('部員が見つかりませんでした。');
 			onClose();
 		}
 	}, [detailError, requireLogin, showNotice, onClose]);
@@ -64,10 +64,10 @@ export function MemberDetailPanel({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok) {
-					showNotice(errorMessage(body, '学年を保存できなかった', response.status), true);
+					showNotice(errorMessage(body, '学年を保存できませんでした', response.status), true);
 					return;
 				}
-				showNotice(missingMemberMessage(body) ?? `${memberName} を ${gradeText(input.grade)} にした。`);
+				showNotice(missingMemberMessage(body) ?? `${memberName} を ${gradeText(input.grade)} にしました。`);
 				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 				return;
 			}
@@ -76,10 +76,10 @@ export function MemberDetailPanel({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok) {
-					showNotice(errorMessage(body, '退部にできなかった', response.status), true);
+					showNotice(errorMessage(body, '退部にできませんでした', response.status), true);
 					return;
 				}
-				showNotice(missingMemberMessage(body) ?? `${memberName} を退部にした。`);
+				showNotice(missingMemberMessage(body) ?? `${memberName} を退部にしました。`);
 				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 				return;
 			}
@@ -88,11 +88,11 @@ export function MemberDetailPanel({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok) {
-					showNotice(`同期を積めなかった（${response.status}）`, true);
+					showNotice(`同期をキューに追加できませんでした（${response.status}）`, true);
 					return;
 				}
 				const queued = typeof body.queued === 'number' ? body.queued : 0;
-				showNotice(queued === 0 ? 'ロールの差分は無い。' : `${queued} 件のロール変更をキューに積んだ。`);
+				showNotice(queued === 0 ? 'ロールの差分はありません。' : `${queued} 件のロール変更をキューに追加しました。`);
 				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 				return;
 			}
@@ -100,10 +100,12 @@ export function MemberDetailPanel({
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
-				showNotice(errorMessage(body, 'リセットを申請できなかった', response.status), true);
+				showNotice(errorMessage(body, 'リセットを申請できませんでした', response.status), true);
 				return;
 			}
-			showNotice(body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに積んだ。承認待ちの欄で承認してくれ。');
+			showNotice(
+				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。承認待ちの欄で承認してください。',
+			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 		},
 		onError: (error) => showNotice(errorText(error), true),
@@ -115,18 +117,18 @@ export function MemberDetailPanel({
 		detailError === null || isAuthError(detailError) || (detailError instanceof ApiError && detailError.status === 404)
 			? ''
 			: detailError instanceof ApiError
-				? `詳細を取れなかった（${detailError.status}）`
+				? `詳細を取得できませんでした（${detailError.status}）`
 				: `詳細: ${errorText(detailError)}`;
 
 	const leave = () => {
-		if (!confirm(`${memberName} を退部にする。登録情報とロールに反映する。いいか？`)) return;
+		if (!confirm(`${memberName} を退部にします。登録情報とロールに反映されます。よろしいですか？`)) return;
 		mutation.mutate({ kind: 'leave' });
 	};
 
 	const reset = () => {
 		if (
 			!confirm(
-				`${memberName} の登録リセットを申請する。承認すると登録情報・個人情報・年度履歴・承認待ち・進級確認の対象・未処理のロールジョブ・学年ロールが消える。取り返しがつかない。いいか？`,
+				`${memberName} の登録リセットを申請します。承認すると登録情報・個人情報・年度履歴・承認待ち・一括進級の対象・未処理のロール同期・学年ロールが削除されます。元に戻せません。よろしいですか？`,
 			)
 		)
 			return;
@@ -152,7 +154,9 @@ export function MemberDetailPanel({
 						<dd>{detail.member.joinedAt === null ? '-' : formatJst(detail.member.joinedAt)}</dd>
 					</dl>
 					<h3>学年</h3>
-					<p className="note">変えると登録情報に反映し、学年ロールをキューに積む。ロールは下の「ロールを同期」でずれを直せる。</p>
+					<p className="note">
+						変更すると登録情報に反映され、学年ロールをキューに追加します。ロールのずれは下の「ロールを同期」で修正できます。
+					</p>
 					<div className="detail-actions">
 						<select
 							id="detail-grade"
@@ -192,7 +196,7 @@ export function MemberDetailPanel({
 						</button>
 					</div>
 					<h3>個人情報</h3>
-					<p className="note">個人情報はマスクした値だけを出す。生の値は API から返らない。</p>
+					<p className="note">個人情報はマスクした値だけを表示します。生の値は API から返されません。</p>
 					<dl id="detail-profile">
 						{Object.entries(detail.profile).length === 0 ? (
 							<>
@@ -217,7 +221,7 @@ export function MemberDetailPanel({
 						</thead>
 						<tbody>
 							{detail.history.length === 0 ? (
-								<EmptyRow colSpan={3}>年度の履歴はまだ無い。</EmptyRow>
+								<EmptyRow colSpan={3}>年度の履歴はまだありません。</EmptyRow>
 							) : (
 								detail.history.map((record) => (
 									<tr key={`${record.fiscalYear}:${record.recordedAt}`}>

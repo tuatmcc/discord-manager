@@ -9,7 +9,7 @@ import type { Member } from '../domain/types';
 import { describeRoleDrift, diffGradeRoles } from '../domain/role-sync';
 import { gradeLabel } from '../domain/grade';
 
-const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID を渡す');
+const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
 
 const PROFILE_LABELS: Record<string, string> = {
 	full_name: '本名',
@@ -69,19 +69,19 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 		profile,
 	});
 
-	const lines = ['登録した。', describeMember(member)];
+	const lines = ['登録しました。', describeMember(member)];
 	if (member.status === 'active') {
 		try {
 			const sync = await ctx.guildStore.syncMemberRoles(member.discordId);
-			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに積んだ。` : '学年ロール: 登録情報と一致している。');
+			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに追加しました。` : '学年ロール: 登録情報と一致しています。');
 		} catch (error) {
 			logError('role sync failed after register', error, { discordId: member.discordId });
-			lines.push('学年ロール: 同期に失敗した（ダッシュボードの「全員を再同期」でやり直せる）。');
+			lines.push('学年ロール: 同期に失敗しました（ダッシュボードの「全員を再同期」でやり直せます）。');
 		}
 	}
 	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
 	if (member.grade === null) {
-		lines.push('※ 学年が未設定。`/member roles check` はずれを判定できないので、ダッシュボードの部員詳細で設定してくれ。');
+		lines.push('※ 学年が未設定です。`/member roles check` ではずれを判定できないため、ダッシュボードの部員詳細で設定してください。');
 	}
 	return memberReply(lines.join('\n'));
 }
@@ -103,7 +103,7 @@ export const memberWhoami = defineAction({
 	async run(ctx) {
 		const detail = await ctx.guildStore.getMemberDetail(ctx.actor.id);
 		if (!detail) {
-			return memberReply('まだ登録されていない。入部申請を送るか、管理者に確認してくれ。');
+			return memberReply('まだ登録されていません。入部申請を送るか、管理者に確認してください。');
 		}
 		const profile = Object.entries(detail.profile)
 			.map(([key, value]) => `- ${PROFILE_LABELS[key] ?? key}: ${value ?? '(未設定)'}`)
@@ -111,7 +111,7 @@ export const memberWhoami = defineAction({
 		const body = [
 			`**${detail.member.displayName}**`,
 			describeMember(detail.member),
-			profile ? `\n登録済みの項目:\n${profile}` : '\n個人情報は未登録。',
+			profile ? `\n登録済みの項目:\n${profile}` : '\n個人情報は未登録です。',
 		].join('\n');
 		return memberReply(body);
 	},
@@ -128,14 +128,14 @@ export const memberList = defineAction({
 	}),
 	async run(ctx, input) {
 		const members = await ctx.guildStore.listMembers({ grade: input.grade, status: input.status });
-		if (members.length === 0) return memberReply('該当する部員がいない。');
+		if (members.length === 0) return memberReply('該当する部員はいません。');
 
 		const body = members.map(describeMember).join('\n');
-		const header = `**部員 ${members.length} 件**（grade=${input.grade ?? 'all'}, status=${input.status ?? 'all'}）`;
+		const header = `**部員 ${members.length} 人**（grade=${input.grade ?? 'all'}, status=${input.status ?? 'all'}）`;
 		const fullText = [header, body].join('\n');
 		if (fullText.length <= MAX_TEXT_LENGTH) return memberReply(fullText);
 
-		const notice = '（表示上限により一部を省略した。grade / status で絞り込んでくれ。）';
+		const notice = '（表示上限により一部を省略しました。grade / status で絞り込んでください。）';
 		return memberReply([truncate(fullText, MAX_TEXT_LENGTH - notice.length - 1), notice].join('\n'));
 	},
 });
@@ -159,7 +159,7 @@ export const memberRoles = defineAction({
 	async run(ctx, input) {
 		const userId = input.user ?? ctx.actor.id;
 		const detail = await ctx.guildStore.getMemberDetail(userId);
-		if (!detail) return memberReply(`<@${userId}> は登録されていない。`);
+		if (!detail) return memberReply(`<@${userId}> は登録されていません。`);
 
 		const settings = await ctx.guildStore.getSettings();
 		const discordMember = (await ctx.rest.getMember(ctx.guildId, userId)) as APIGuildMember;

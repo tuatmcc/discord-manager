@@ -23,12 +23,12 @@ export function AssistantSection() {
 			const response = await guildApi(guildId).assistant.$post({ json: { message: text } });
 			if (isAuthStatus(response.status)) return requireLogin();
 			if (response.status === 409) {
-				showNotice('前のリクエストを処理中。終わってから送り直してくれ。', true);
+				showNotice('前のリクエストを処理中です。完了してから送り直してください。', true);
 				return;
 			}
 			const body = await readBody(response);
 			if (!response.ok || typeof body.reply !== 'string' || !Array.isArray(body.actions)) {
-				showNotice(errorMessage(body, '送信に失敗した', response.status), true);
+				showNotice(errorMessage(body, '送信に失敗しました', response.status), true);
 				return;
 			}
 			const nextActions = body.actions as AssistantActionRecord[];
@@ -43,7 +43,7 @@ export function AssistantSection() {
 		if (mutation.isPending) return;
 		const text = message.trim();
 		if (text === '') {
-			showNotice('メッセージを入力してくれ。', true);
+			showNotice('メッセージを入力してください。', true);
 			return;
 		}
 		mutation.mutate(text);
@@ -53,13 +53,13 @@ export function AssistantSection() {
 		<section>
 			<h2>アシスタント</h2>
 			<p className="note">
-				自然言語で部員の照会や学年・年度の操作を行う。実行できるのは管理者向けの操作だけ。1つのギルドで同時に処理できるのは1リクエストだけ。
+				自然言語で部員の照会や学年・年度の操作を行えます。実行できるのは管理者向けの操作のみです。1つのサーバーで同時に処理できるのは1リクエストだけです。
 			</p>
 			<textarea
 				id="assistant-message"
 				rows={3}
 				maxLength={2000}
-				placeholder="例: 学部3年の在籍者を一覧して"
+				placeholder="例: 学部3年の在籍者を一覧表示して"
 				value={message}
 				onChange={(event) => setMessage(event.target.value)}
 			/>
@@ -81,7 +81,7 @@ export function AssistantSection() {
 				</thead>
 				<tbody>
 					{actions.length === 0 ? (
-						<EmptyRow colSpan={3}>実行した操作は無い。</EmptyRow>
+						<EmptyRow colSpan={3}>実行した操作はありません。</EmptyRow>
 					) : (
 						actions.map((action) => (
 							<tr key={action.id}>

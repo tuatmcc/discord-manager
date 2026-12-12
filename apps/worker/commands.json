@@ -6,7 +6,7 @@
 			{
 				"type": 1,
 				"name": "apply",
-				"description": "入部申請の Web フォームの URL を出す",
+				"description": "入部申請の Web フォームの URL を返す",
 				"options": []
 			},
 			{
@@ -52,7 +52,7 @@
 			{
 				"type": 1,
 				"name": "reset",
-				"description": "登録を消して入部フローをやり直す（管理者のみ）",
+				"description": "登録を削除して入部フローをやり直す（管理者のみ）",
 				"options": [
 					{
 						"type": 6,

@@ -27,8 +27,8 @@ export function PendingSection() {
 			const body = await readBody(response);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 			if (typeof body.message === 'string' && body.message !== '') showNotice(body.message);
-			else if (!response.ok) showNotice(`失敗した（${response.status}）`, true);
-			else showNotice('処理した。');
+			else if (!response.ok) showNotice(`失敗しました（${response.status}）`, true);
+			else showNotice('処理しました。');
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});
@@ -39,7 +39,7 @@ export function PendingSection() {
 	return (
 		<section>
 			<h2>承認待ち</h2>
-			<p className="note">承認すると実行する。通知先を設定していれば、Discord の指定チャンネルにも承認依頼を送っている。</p>
+			<p className="note">承認すると実行します。通知先を設定している場合、Discord の指定チャンネルにも承認依頼を送信しています。</p>
 			<table id="pending">
 				<thead>
 					<tr>
@@ -50,7 +50,7 @@ export function PendingSection() {
 				</thead>
 				<tbody>
 					{pending === undefined ? null : pending.length === 0 ? (
-						<EmptyRow colSpan={3}>承認待ちは無い。</EmptyRow>
+						<EmptyRow colSpan={3}>承認待ちはありません。</EmptyRow>
 					) : (
 						pending.map((item) => (
 							<tr key={item.id}>

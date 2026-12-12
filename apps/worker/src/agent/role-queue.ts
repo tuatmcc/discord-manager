@@ -272,12 +272,12 @@ export type RoleQueueRest = {
 
 export type RoleQueueTickResult = {
 	processed: { id: string; op: RoleOp; discordId: string; roleId: string; ok: boolean; error?: string }[];
-	/** 次に alarm をセットするまでの ms。null ならもう積まれていない。 */
+	/** 次に alarm をセットするまでの ms。キューが空なら null。 */
 	nextDelayMs: number | null;
 };
 
 /** Discord がロール変更を拒否したときに、管理者が直すべき設定。 */
-const PERMISSION_HINT = 'Bot のロールを対象のロールより上に置き、「ロールの管理」権限を付けてから再同期してくれ。';
+const PERMISSION_HINT = 'Bot のロールを対象のロールより上に置き、「ロールの管理」権限を付けてから再同期してください。';
 
 function failureDetail(status: number | undefined, message: string): string {
 	return status === 403 ? `${message}（${PERMISSION_HINT}）` : message;

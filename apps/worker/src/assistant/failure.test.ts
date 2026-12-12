@@ -9,7 +9,9 @@ describe('unansweredReply', () => {
 		]);
 
 		expect(failure.errorMessage).toBe('AiError: Model @cf/example is not available on the Workers Free plan');
-		expect(failure.text).toBe('応答を作れなかった（model_error）。\nAiError: Model @cf/example is not available on the Workers Free plan');
+		expect(failure.text).toBe(
+			'応答を生成できませんでした（model_error）。\nAiError: Model @cf/example is not available on the Workers Free plan',
+		);
 	});
 
 	it('モデルメッセージ側の errorMessage も読む', () => {
@@ -24,7 +26,7 @@ describe('unansweredReply', () => {
 		const failure = unansweredReply('aborted', [{ kind: 'pi.assistant', model: [{ role: 'assistant' }] }]);
 
 		expect(failure.errorMessage).toBeUndefined();
-		expect(failure.text).toBe('応答を作れなかった（aborted）。');
+		expect(failure.text).toBe('応答を生成できませんでした（aborted）。');
 	});
 
 	it('messages が想定外の形でも例外を投げない', () => {
@@ -32,7 +34,7 @@ describe('unansweredReply', () => {
 			const failure = unansweredReply('model_error', messages);
 
 			expect(failure.errorMessage).toBeUndefined();
-			expect(failure.text).toBe('応答を作れなかった（model_error）。');
+			expect(failure.text).toBe('応答を生成できませんでした（model_error）。');
 		}
 	});
 });
@@ -42,12 +44,12 @@ describe('failureReply / failureText', () => {
 		const failure = failureReply('model_error', failureText(new Error('set model failed')));
 
 		expect(failure.errorMessage).toBe('set model failed');
-		expect(failure.text).toBe('応答を作れなかった（model_error）。\nset model failed');
+		expect(failure.text).toBe('応答を生成できませんでした（model_error）。\nset model failed');
 	});
 
 	it('例外でない値や空のメッセージは理由だけにする', () => {
 		expect(failureText(undefined)).toBeUndefined();
 		expect(failureText(new Error('   '))).toBeUndefined();
-		expect(failureReply('model_error', undefined).text).toBe('応答を作れなかった（model_error）。');
+		expect(failureReply('model_error', undefined).text).toBe('応答を生成できませんでした（model_error）。');
 	});
 });

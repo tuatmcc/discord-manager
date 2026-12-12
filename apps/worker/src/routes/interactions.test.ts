@@ -52,6 +52,6 @@ describe('componentsFor', () => {
 	it('modal はこの経路で開けない旨に落とす', () => {
 		const reply: Reply = { kind: 'modal', modal: { custom_id: 'act:test:', title: 'test', components: [] } };
 
-		expect(JSON.stringify(componentsFor(reply))).toContain('モーダルはこの経路では開けない');
+		expect(JSON.stringify(componentsFor(reply))).toContain('モーダルはこの経路では開けません');
 	});
 });

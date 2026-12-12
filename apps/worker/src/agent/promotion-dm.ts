@@ -13,7 +13,7 @@ export type PromotionDmRest = {
 };
 
 export type PromotionDmBatch = {
-	/** このバッチで送った数・送れなかった数。 */
+	/** このバッチで送信した数・送信できなかった数。 */
 	sent: number;
 	failed: number;
 	/** まだ送っていない人数。0 なら初期 DM は全部試し終えている。 */

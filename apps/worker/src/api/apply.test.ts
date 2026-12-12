@@ -116,7 +116,7 @@ function post(body: unknown, headers: Record<string, string>) {
 }
 
 describe('GET /api/apply', () => {
-	it('未ログインでも 200 で「ログインが要る」を返す', async () => {
+	it('未ログインでも 200 を返す', async () => {
 		const response = await app.request('/api/apply', undefined, env(), executionCtx);
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { authenticated: boolean; csrf: string | null; options: { grades: unknown[] } };

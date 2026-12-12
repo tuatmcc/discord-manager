@@ -21,7 +21,7 @@ export function Header({
 			<div className="bar-actions">
 				{guilds !== null && guildId !== null ? (
 					<label className="guild">
-						ギルド
+						サーバー
 						<select id="guild" value={guildId} onChange={(event) => selectGuild(event.target.value)}>
 							{guilds.map((guild) => (
 								<option key={guild.id} value={guild.id}>

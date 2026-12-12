@@ -5,7 +5,7 @@ async function fetchJson(input: RequestInfo | URL, init?: RequestInit): Promise<
 	const response = await fetch(input, init);
 	const contentType = response.headers.get('content-type') ?? '';
 	if (!contentType.includes('application/json')) {
-		throw new Error(`JSON を期待したが ${response.status} で ${contentType || 'content-type なし'} が返った`);
+		throw new Error(`JSON を期待しましたが、${response.status} で ${contentType || 'Content-Type なし'} が返されました`);
 	}
 	return response;
 }

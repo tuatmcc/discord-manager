@@ -50,7 +50,9 @@ function pendingView(args: { pending: PendingAction; canApprove: boolean; title?
 		components: detailView({
 			title: args.title ?? '承認待ち',
 			fields: pendingFieldsOrSummary(args.pending),
-			footer: args.footer ?? (args.canApprove ? '承認すると実行する。内容を確認してから押してくれ。' : '管理者が承認するまで待ってくれ。'),
+			footer:
+				args.footer ??
+				(args.canApprove ? '承認すると実行します。内容を確認してから押してください。' : '管理者が承認するまでお待ちください。'),
 			buttons,
 		}),
 	};
@@ -66,15 +68,15 @@ async function runActionById(
 	if (!action) {
 		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
 			return {
-				reply: errorNotice('invalid', '入部申請は Web フォームに移った。`/member apply` から開き直してくれ。'),
+				reply: errorNotice('invalid', '入部申請は Web フォームに移りました。`/member apply` から開き直してください。'),
 				pending: null,
 			};
 		}
-		return { reply: errorNotice('invalid', `action \`${actionId}\` は登録されていない。`), pending: null };
+		return { reply: errorNotice('invalid', `action \`${actionId}\` は登録されていません。`), pending: null };
 	}
 
 	if (action.permission === 'admin' && !args.actor.isAdmin) {
-		return { reply: errorNotice('forbidden', 'この操作には管理者権限が要る。'), pending: null };
+		return { reply: errorNotice('forbidden', 'この操作には管理者権限が必要です。'), pending: null };
 	}
 
 	const parsed = action.input.safeParse(rawInput);
@@ -82,7 +84,7 @@ async function runActionById(
 		return {
 			reply: errorNotice(
 				'invalid',
-				`入力が不正。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
+				`入力内容に誤りがあります。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
 			),
 			pending: null,
 		};
@@ -121,15 +123,25 @@ async function runActionById(
 	return { reply: result, pending: null };
 }
 
+const PENDING_STATE_LABELS: Record<string, string> = {
+	open: '承認待ち',
+	approved: '承認済み',
+	denied: '却下済み',
+	expired: '期限切れ',
+};
+
 export async function resolvePendingAction(args: ActionExecutionContext, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
-	if (!args.actor.isAdmin) return errorNotice('forbidden', 'この操作には管理者権限が要る。');
+	if (!args.actor.isAdmin) return errorNotice('forbidden', 'この操作には管理者権限が必要です。');
 
 	const pending = await args.guildStore.getPending(pendingId);
-	if (!pending) return errorNotice('invalid', '対象の申請が見つからない。');
-	if (pending.state !== 'open') return errorNotice('conflict', `この申請はすでに \`${pending.state}\` になっている。`);
+	if (!pending) return errorNotice('invalid', '対象の申請が見つかりません。');
+	if (pending.state !== 'open') {
+		const label = PENDING_STATE_LABELS[pending.state] ?? pending.state;
+		return errorNotice('conflict', `この申請はすでに「${label}」になっています。`);
+	}
 	const state = pending.expiresAt < Date.now() ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
 	if (!(await args.guildStore.resolvePending(pendingId, state, args.actor.id))) {
-		return errorNotice('conflict', 'この申請はすでに処理された。');
+		return errorNotice('conflict', 'この申請はすでに処理されています。');
 	}
 
 	if (state === 'expired') {
@@ -137,14 +149,14 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 			pending,
 			canApprove: false,
 			title: '期限切れ',
-			footer: 'この申請は期限切れ。もう一度申請からやり直してくれ。',
+			footer: 'この申請は期限切れです。もう一度申請からやり直してください。',
 		});
 		return { kind: 'error', code: 'conflict', components: view.components };
 	}
 
 	if (state === 'denied') {
 		await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
-		return pendingView({ pending, canApprove: false, title: '却下した', footer: `却下: <@${args.actor.id}>` });
+		return pendingView({ pending, canApprove: false, title: '却下しました', footer: `却下した人: <@${args.actor.id}>` });
 	}
 
 	await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
@@ -157,7 +169,7 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 		args.defer(task);
 		return {
 			kind: 'reply',
-			components: [container([text('承認した。時間のかかる処理なので裏で続ける。DM を送れなかった人だけ承認待ちに積まれる。')])],
+			components: [container([text('承認しました。時間のかかる処理なので裏で続けます。DM を送れなかった人だけ承認待ちに追加されます。')])],
 		};
 	}
 

@@ -43,7 +43,7 @@ function context(options: { syncError?: Error } = {}) {
 }
 
 describe('member.register.execute', () => {
-	it('承認済み申請を在籍として登録し、ロール付与キューを積む', async () => {
+	it('承認済み申請を在籍として登録し、ロール付与キューに追加する', async () => {
 		const { ctx, upsertMember, syncMemberRoles } = context();
 		const reply = await memberRegisterExecute.run(ctx, {
 			user: TARGET,
@@ -53,8 +53,8 @@ describe('member.register.execute', () => {
 			student_id: '1234567',
 			activate: true,
 		});
-		expect(replyText(reply)).toContain('登録した。');
-		expect(replyText(reply)).toContain('学年ロール: 1 件をキューに積んだ。');
+		expect(replyText(reply)).toContain('登録しました。');
+		expect(replyText(reply)).toContain('学年ロール: 1 件をキューに追加しました。');
 		expect(upsertMember).toHaveBeenCalledWith(
 			expect.objectContaining({
 				discordId: TARGET,
@@ -74,8 +74,8 @@ describe('member.register.execute', () => {
 			display_name: 'OKAZU',
 			activate: true,
 		});
-		expect(replyText(reply)).toContain('登録した。');
-		expect(replyText(reply)).toContain('同期に失敗した');
+		expect(replyText(reply)).toContain('登録しました。');
+		expect(replyText(reply)).toContain('同期に失敗しました');
 		expect(upsertMember).toHaveBeenCalled();
 		expect(syncMemberRoles).toHaveBeenCalledWith(TARGET);
 	});

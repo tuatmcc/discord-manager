@@ -16,7 +16,7 @@ export async function notifyPendingApproval(args: {
 	const components = detailView({
 		title: pending.summary.split('\n')[0] ?? '承認待ち',
 		fields: pending.fields.length > 0 ? pending.fields : [{ label: '内容', value: pending.summary }],
-		footer: args.footer ?? '承認すると実行する。内容を確認してから押してくれ。',
+		footer: args.footer ?? '承認すると実行します。内容を確認してから押してください。',
 		buttons: [
 			textButton(encodeComponentId('pending.approve', pending.id), '承認', ButtonStyle.Success),
 			textButton(encodeComponentId('pending.deny', pending.id), '却下', ButtonStyle.Danger),

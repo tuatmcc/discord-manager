@@ -5,7 +5,7 @@ import { actionRow, container, linkButton, separator, text, textButton } from '.
 import { encodeComponentId } from '../discord/component-id';
 import type { Reply } from './types';
 
-/** Web フォームのパス。dashboard の `/apply` が受ける。 */
+/** Web フォームのパス。dashboard の `/apply` が処理する。 */
 export const APPLY_PATH = '/apply';
 
 function reply(body: string, components: ReturnType<typeof container>[] = []): Reply {
@@ -14,7 +14,7 @@ function reply(body: string, components: ReturnType<typeof container>[] = []): R
 
 export const memberApply = defineAction({
 	id: 'member.apply',
-	description: '入部申請の Web フォームの URL を出す',
+	description: '入部申請の Web フォームの URL を返す',
 	permission: 'member',
 	input: z.object({}),
 	async run(ctx) {
@@ -26,9 +26,9 @@ export const memberApply = defineAction({
 				container([
 					text(
 						[
-							'入部申請は Web フォームで受け付けている。Discord でログインすると、そのまま回答できる。',
+							'入部申請は Web フォームで受け付けています。Discord でログインすると、そのまま回答できます。',
 							`${url}`,
-							'送信すると管理者の承認待ちに入る。承認されると登録され、学年ロールが付く。',
+							'送信すると管理者の承認待ちになります。承認されると登録され、学年ロールが付きます。',
 						].join('\n'),
 					),
 					actionRow([linkButton(url, '入部フォームを開く')]),
@@ -47,7 +47,7 @@ export const memberPending = defineAction({
 	input: z.object({}),
 	async run(ctx) {
 		const pending = await ctx.guildStore.listPending('open');
-		if (pending.length === 0) return reply('承認待ちの申請は無い。');
+		if (pending.length === 0) return reply('承認待ちの申請はありません。');
 
 		const shown = pending.slice(0, 4);
 		const lines = [`**承認待ち ${pending.length} 件**`];

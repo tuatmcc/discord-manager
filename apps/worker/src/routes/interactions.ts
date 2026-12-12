@@ -27,16 +27,16 @@ function permissionsOf(interaction: SupportedInteraction): string | undefined {
 
 export function toActor(interaction: SupportedInteraction): Actor {
 	const user = invokeUser(interaction);
-	if (!user) throw new InteractionResolutionError('interaction に user がない');
+	if (!user) throw new InteractionResolutionError('interaction に user がありません');
 	return { id: user.id, name: user.global_name ?? user.username, isAdmin: canManageGuild(permissionsOf(interaction)) };
 }
 
 function errorComponents(error: unknown): Component[] {
-	return [container([text(`処理に失敗した。\n\`${describeError(error)}\``)])];
+	return [container([text(`処理に失敗しました。\n\`${describeError(error)}\``)])];
 }
 
 export function componentsFor(reply: Reply): Component[] {
-	if (reply.kind === 'modal') return [container([text('モーダルはこの経路では開けない。')])];
+	if (reply.kind === 'modal') return [container([text('モーダルはこの経路では開けません。')])];
 	return reply.components;
 }
 
@@ -157,7 +157,7 @@ interactions.post('/', async (c) => {
 	if (!interaction.guild_id) {
 		return c.json({
 			type: InteractionResponseType.ChannelMessageWithSource,
-			data: v2Message([container([text('この操作は MCC サーバー内で実行してくれ（DM では使えない）。')])]),
+			data: v2Message([container([text('この操作は MCC サーバー内で実行してください（DM では使えません）。')])]),
 		});
 	}
 

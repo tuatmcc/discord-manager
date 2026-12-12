@@ -35,7 +35,7 @@ describe('interaction の通し確認', () => {
 			{ store, guildId: GUILD_ID },
 		);
 
-		expect(result.replies[0]).toContain('部員 2 件');
+		expect(result.replies[0]).toContain('部員 2 人');
 		expect(result.replies[0]).toContain(`<@${MEMBER_ID}>`);
 		expect(result.replies[0]).toContain('<@222222222222222222>');
 	});

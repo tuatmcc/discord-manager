@@ -41,10 +41,10 @@ export function YearSection() {
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || typeof body.message !== 'string') {
-					showNotice(errorMessage(body, '記録できなかった', response.status), true);
+					showNotice(errorMessage(body, '記録できませんでした', response.status), true);
 					return;
 				}
-				showNotice(`${input.fiscalYear}年度の履歴に記録した。`);
+				showNotice(`${input.fiscalYear}年度の履歴に記録しました。`);
 				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 				return;
 			}
@@ -52,11 +52,13 @@ export function YearSection() {
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
-				showNotice(errorMessage(body, '一括進級を始められなかった', response.status), true);
+				showNotice(errorMessage(body, '一括進級を開始できませんでした', response.status), true);
 				return;
 			}
 			showNotice(
-				body.pendingId === null ? plainMessage(body.message) : '承認待ちに積んだ。承認待ちの欄で承認すると学年を進めて DM を送る。',
+				body.pendingId === null
+					? plainMessage(body.message)
+					: '承認待ちに追加しました。承認待ちの欄で承認すると、学年を進めて DM を送信します。',
 			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 		},
@@ -64,14 +66,15 @@ export function YearSection() {
 	});
 
 	const snapshot = () => {
-		if (!confirm(`${selectedFiscalYear}年度の履歴に今の登録情報を書く。既存の記録は上書きされ、備考は残る。いいか？`)) return;
+		if (!confirm(`${selectedFiscalYear}年度の履歴に現在の登録情報を記録します。既存の記録は上書きされ、備考は残ります。よろしいですか？`))
+			return;
 		mutation.mutate({ kind: 'snapshot', fiscalYear: selectedFiscalYear });
 	};
 
 	const rollover = () => {
 		if (
 			!confirm(
-				`${rolloverFiscalYear}年度の一括進級を承認待ちに積む。承認すると対象者の学年を1つ進め、変更者全員に DM で報告する。留年・院進・転科・退学などは、DM のリンクからそれぞれ更新する。人数分の時間がかかる。いいか？`,
+				`${rolloverFiscalYear}年度の一括進級を承認待ちに追加します。承認すると対象者の学年を1つ進め、対象者全員に DM で通知します。留年・院進・転科・退学などの場合は、DM のリンクからそれぞれ更新してください。人数分の時間がかかります。よろしいですか？`,
 			)
 		)
 			return;
@@ -83,15 +86,15 @@ export function YearSection() {
 		yearError === null
 			? null
 			: yearError instanceof ApiError
-				? `年度を取れなかった（${yearError.status}）`
+				? `年度を取得できませんでした（${yearError.status}）`
 				: `年度: ${errorText(yearError)}`;
 
 	return (
 		<section>
 			<h2>年度</h2>
 			<p className="note">
-				スナップショットは、今の登録情報を選んだ「履歴の年度」に書く（既存の記録は上書き、備考は残る）。一括進級は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行う。承認すると対象者の学年を先に進め、変更者へ更新リンク付きの
-				DM を送る。留年・院進・転科・退学などは、本人がリンクから更新する。
+				スナップショットは、現在の登録情報を「履歴の年度」で選択した年度に記録します。既存の記録は上書きされ、備考は残ります。一括進級は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行います。承認すると対象者の学年を先に進め、対象者へ更新リンク付きの
+				DM を送信します。留年・院進・転科・退学などの場合は、本人がリンクから更新します。
 			</p>
 			<div className="filters">
 				<label>
@@ -108,7 +111,7 @@ export function YearSection() {
 					スナップショットを記録
 				</button>
 				<button id="year-rollover" type="button" className="primary" disabled={mutation.isPending} onClick={rollover}>
-					{rolloverFiscalYear}年度の進級確認を始める
+					{rolloverFiscalYear}年度の一括進級を始める
 				</button>
 			</div>
 			<table id="year-records">
@@ -127,7 +130,7 @@ export function YearSection() {
 							{yearErrorText}
 						</EmptyRow>
 					) : yearResult.data === undefined ? null : yearResult.data.length === 0 ? (
-						<EmptyRow colSpan={5}>この年度の記録はまだ無い。</EmptyRow>
+						<EmptyRow colSpan={5}>この年度の記録はまだありません。</EmptyRow>
 					) : (
 						yearResult.data.map((record) => (
 							<tr key={`${record.discordId}:${record.recordedAt}`}>

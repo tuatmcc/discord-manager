@@ -91,7 +91,7 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('member.leave')).toBeDefined();
 	});
 
-	it('sync_roles はコマンドに無い（全員の再同期はダッシュボードから積む）', () => {
+	it('sync_roles はコマンドに無い（全員の再同期はダッシュボードから追加する）', () => {
 		const member = commands.find((command) => command.name === 'member');
 		expect(member?.options?.some((option) => option.name === 'sync_roles')).toBe(false);
 		expect(getAction('member.sync_roles')).toBeUndefined();

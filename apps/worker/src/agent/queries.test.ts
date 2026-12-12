@@ -71,7 +71,7 @@ describe('migrate', () => {
 		}
 	});
 
-	it('v5 のデータを v6 に上げると、入学年度から学年を埋めて列を落とす', () => {
+	it('v5 のデータを v6 に上げると、入学年度から学年を計算して列を削除する', () => {
 		const fresh = testDatabase();
 		fresh.exec('CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 		for (const migration of MIGRATIONS.filter((item) => item.version <= 5)) {
@@ -278,7 +278,7 @@ describe('setGradeRole', () => {
 });
 
 describe('clearGradeRole', () => {
-	it('正規化されていないキー（grade.role.02）も同じ学年として消す', () => {
+	it('正規化されていないキー（grade.role.02）も同じ学年として削除する', () => {
 		writeSetting(db, 'grade.role.02', 'r2');
 		writeSetting(db, 'grade.role.3', 'r3');
 
@@ -287,7 +287,7 @@ describe('clearGradeRole', () => {
 		expect(readSettings(db).gradeRoleIds).toEqual({ 3: 'r3' });
 	});
 
-	it('登録情報に残った使わない学年（7）も消せる', () => {
+	it('登録情報に残った使用しない学年（7）も削除できる', () => {
 		writeSetting(db, 'grade.role.7', 'r7');
 
 		clearGradeRole(db, 7);
@@ -367,12 +367,12 @@ describe('resetStats / resetMember', () => {
 		);
 	}
 
-	it('消えるものを数える', () => {
+	it('削除されるものを数える', () => {
 		seed('u1');
 		expect(resetStats(db, 'u1')).toEqual({ profileFields: 2, yearRecords: 1, pending: 2, promotionTargets: 1, queuedRoles: 1 });
 	});
 
-	it('登録・個人情報・履歴・承認待ち・未処理ジョブを消す', () => {
+	it('登録・個人情報・履歴・承認待ち・未処理ジョブを削除する', () => {
 		seed('u1');
 		seed('u2');
 		const counts = resetMember(db, 'u1');

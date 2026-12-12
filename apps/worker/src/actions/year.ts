@@ -24,14 +24,14 @@ export const yearSnapshot = defineAction({
 	input: fiscalYearInput,
 	async run(ctx, input) {
 		const result = await ctx.guildStore.snapshotYear(input.fiscal_year);
-		return reply(`**${result.fiscalYear}年度**のスナップショットを記録した（${result.count} 件）。`);
+		return reply(`**${result.fiscalYear}年度**のスナップショットを記録しました（${result.count} 件）。`);
 	},
 });
 
 export const yearRollover = defineAction({
 	id: 'year.rollover',
 	llm: true,
-	description: '一括進級のプレビューを承認待ちに積む',
+	description: '一括進級のプレビューを承認待ちに追加する',
 	permission: 'admin',
 	input: fiscalYearInput,
 	async run(ctx, input) {
@@ -42,20 +42,20 @@ export const yearRollover = defineAction({
 		if (open) {
 			return errorReply(
 				'conflict',
-				`**${open.fiscalYear}年度の一括進級が実行中**（受付 ${formatJst(open.deadlineAt)} まで）。\n終わるまで新しく始められない。`,
+				`**${open.fiscalYear}年度の一括進級が実行中です**（更新期限 ${formatJst(open.deadlineAt)}）。\n終わるまで新しく始められません。`,
 			);
 		}
 		const existing = await ctx.guildStore.getPromotionCampaign(fiscalYear);
 		if (existing) {
 			return errorReply(
 				'conflict',
-				`**${fiscalYear}年度の一括進級は実行済み**（${existing.closedAt === null ? '実行中' : `終了 ${formatJst(existing.closedAt)}`}）。\n二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
+				`**${fiscalYear}年度の一括進級は実行済みです**（${existing.closedAt === null ? '実行中' : `終了 ${formatJst(existing.closedAt)}`}）。\n二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してください。`,
 			);
 		}
 
 		const targets = (await ctx.guildStore.listMembers({ status: 'active' })).filter((member) => isPromotionTarget(member.grade));
 		if (targets.length === 0) {
-			return errorReply('invalid', '対象者が居ない（学部1〜修士2の在籍者が対象。OB/OG と学年不明は対象外）。');
+			return errorReply('invalid', '対象者がいません（学部1〜修士2の在籍者が対象です。OB・OG と学年不明は対象外です）。');
 		}
 
 		const transitions = new Map<string, number>();
@@ -71,14 +71,14 @@ export const yearRollover = defineAction({
 			{ label: '対象年度', value: `${fiscalYear}年度` },
 			{ label: '対象者', value: `${targets.length} 名（学部1〜修士2の在籍者）` },
 			{ label: '進める学年', value: [...transitions].map(([label, count]) => `${label}: ${count} 名`).join(' / '), emphasis: true },
-			{ label: '更新の受付', value: '承認から2週間' },
-			{ label: 'DM', value: '学年を進めた人に順次送る（更新リンク付き）' },
-			{ label: 'DM を送れない人', value: '管理者の承認待ちに積む' },
+			{ label: '更新の受付期間', value: '承認から2週間' },
+			{ label: 'DM', value: '学年を進めた人に順次送信する（更新リンク付き）' },
+			{ label: 'DM を送信できない人', value: '管理者の承認待ちに追加する' },
 		];
 		const summary = [
 			`**${fiscalYear}年度の一括進級**`,
 			...fields.map((field) => `${field.label}: ${field.value}`),
-			'承認すると対象者の学年を先に進め、変更者へ DM で報告する。',
+			'承認すると対象者の学年を先に進め、対象者へ DM で通知します。',
 		].join('\n');
 		return {
 			kind: 'pending',
@@ -92,13 +92,13 @@ export const yearRollover = defineAction({
 
 export const yearRolloverStart = defineAction({
 	id: 'year.rollover.start',
-	description: '承認済みの一括進級を適用し、変更者への DM を積む',
+	description: '承認済みの一括進級を適用し、対象者への DM をキューに追加する',
 	permission: 'admin',
 	background: true,
 	input: z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100) }),
 	async run(ctx, input) {
 		if (ctx.origin === undefined) {
-			return errorReply('invalid', '更新リンクの origin が分からない。ダッシュボードからやり直してくれ。');
+			return errorReply('invalid', '更新リンクの origin が分かりません。ダッシュボードからやり直してください。');
 		}
 
 		const deadlineAt = Date.now() + PROMOTION_DEADLINE_MS;
@@ -107,12 +107,12 @@ export const yearRolloverStart = defineAction({
 			if (campaign.fiscalYear !== input.fiscal_year) {
 				return errorReply(
 					'conflict',
-					`**${campaign.fiscalYear}年度の一括進級が実行中**（受付 ${formatJst(campaign.deadlineAt)} まで）。終わるまで新しく始められない。`,
+					`**${campaign.fiscalYear}年度の一括進級が実行中です**（更新期限 ${formatJst(campaign.deadlineAt)}）。終わるまで新しく始められません。`,
 				);
 			}
 			return errorReply(
 				'conflict',
-				`**${campaign.fiscalYear}年度の一括進級は実行済み**。二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してくれ。`,
+				`**${campaign.fiscalYear}年度の一括進級は実行済みです**。二重に進級させないため、やり直すときはダッシュボードの部員詳細で学年を直してください。`,
 			);
 		}
 
@@ -132,12 +132,12 @@ export const yearRolloverStart = defineAction({
 
 		return reply(
 			[
-				`**${campaign.fiscalYear}年度の一括進級を適用した**`,
-				`- 学年: ${targets.length} 名を1つ進めた`,
-				`- 学年ロール: ${enqueued} 名を再同期キューに積んだ`,
-				`- DM: ${targets.length} 名に順次送る（時間がかかる）`,
-				`- 更新の受付: ${formatJst(campaign.deadlineAt)} まで（JST）`,
-				'- DM を送れなかった人は、まとめて承認待ちに積む',
+				`**${campaign.fiscalYear}年度の一括進級を適用しました**`,
+				`- 学年: ${targets.length} 名を1つ進めました`,
+				`- 学年ロール: ${enqueued} 名を再同期キューに追加しました`,
+				`- DM: ${targets.length} 名に順次送信します（時間がかかります）`,
+				`- 更新期限: ${formatJst(campaign.deadlineAt)}（JST）`,
+				'- DM を送信できなかった人は、まとめて承認待ちに追加します',
 			].join('\n'),
 		);
 	},
@@ -158,8 +158,8 @@ export const memberPromotionUnreachable = defineAction({
 		});
 		return reply(
 			[
-				`**${input.fiscal_year}年度**: DM を送れなかった人（${ids.length} 名）の確認を記録した。`,
-				'ギルド内で個別に確認して、必要ならダッシュボードの部員詳細で学年を直してくれ。',
+				`**${input.fiscal_year}年度**: DM を送信できなかった人（${ids.length} 名）の確認を記録しました。`,
+				'サーバー内で個別に確認し、必要ならダッシュボードの部員詳細で学年を直してください。',
 			].join('\n'),
 		);
 	},

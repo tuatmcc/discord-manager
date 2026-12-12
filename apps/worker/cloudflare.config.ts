@@ -2,8 +2,8 @@ import { bindings, defineConfig, defineWorker, exports } from 'cf/config';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
 /**
- * ギルドの登録情報を持つ Durable Object を自分自身に bind するので、いったん worker 定義を作ってから env で参照する。
- * こうすると `bindings.durableObject({ worker })` が GuildAgent の型まで推論してくれる。
+ * ギルドの登録情報を持つ Durable Object を自分自身にバインドするので、いったん worker 定義を作ってから env で参照する。
+ * こうすると `bindings.durableObject({ worker })` が GuildAgent の型まで推論される。
  */
 const worker = defineWorker({
 	name: 'discord-manager',
@@ -35,7 +35,7 @@ export default defineConfig({
 			DISCORD_GUILD_ID: bindings.text('967510601578446941'),
 			DISCORD_PUBLIC_KEY: bindings.secret(),
 			DISCORD_BOT_TOKEN: bindings.secret(),
-			// ローカルで偽 Discord API に向けるための差し替え口。本番は既定のまま。
+			// ローカルで偽の Discord API に向けるための差し替え口。本番は既定のまま。
 			DISCORD_API_BASE: bindings.text('https://discord.com/api/v10'),
 			// dashboard の Discord OAuth（identify + guilds）。未設定なら /auth/login が 503 を返す。
 			DISCORD_CLIENT_SECRET: bindings.secret(),

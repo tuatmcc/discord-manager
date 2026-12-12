@@ -42,9 +42,9 @@ describe('一括進級の DM', () => {
 		const view = promotionDmComponents(CAMPAIGN, target(2, 3));
 		const body = plainText(view);
 		expect(body).toContain('MCC 学年更新（2026年度）');
-		expect(body).toContain('学部2年 → 学部3年 に更新した。');
+		expect(body).toContain('学部2年から学部3年に更新しました。');
 		expect(body).toContain('https://example.com/apply');
-		expect(body).toContain('受付の目安: 2026-04-14 23:59（JST）');
+		expect(body).toContain('更新期限: 2026-04-14 23:59（JST）');
 	});
 
 	it('更新フォームへのリンクボタンを付ける', () => {
@@ -53,8 +53,8 @@ describe('一括進級の DM', () => {
 		expect(buttons[0]).toMatchObject({ style: ButtonStyle.Link, url: 'https://example.com/apply', label: '登録情報を更新する' });
 	});
 
-	it('修士2年は OB/OG として報告する', () => {
-		expect(plainText(promotionDmComponents(CAMPAIGN, target(6, 10)))).toContain('修士2年 → OB・OG に更新した。');
+	it('修士2年は OB・OG として報告する', () => {
+		expect(plainText(promotionDmComponents(CAMPAIGN, target(6, 10)))).toContain('修士2年からOB・OGに更新しました。');
 	});
 
 	it('origin が無い古いキャンペーンではリンクを出さない', () => {

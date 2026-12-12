@@ -308,7 +308,7 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	/**
-	 * 次の処理までのミリ秒を返す（無ければ null）。
+	 * 次の処理までのミリ秒を返す（処理が無ければ null）。
 	 */
 	async promotionTick(): Promise<number | null> {
 		const db = this.db;
@@ -333,14 +333,15 @@ export class GuildAgent extends DurableObject<Env> {
 					fiscal_year: campaign.fiscalYear,
 					discord_ids: delivery.unreachable.map((target) => target.discordId),
 				},
-				summary: `${campaign.fiscalYear}年度の一括進級: DM を送れなかった人 ${delivery.unreachable.length} 名`,
+				summary: `${campaign.fiscalYear}年度の一括進級: DM を送信できなかった人 ${delivery.unreachable.length} 名`,
 				fields: [
 					{ label: '年度', value: `${campaign.fiscalYear}年度` },
 					{ label: 'DM 送信', value: `${sent} / ${targets.length} 名` },
-					{ label: '送れなかった人', value: delivery.unreachable.map((target) => `<@${target.discordId}>`).join(', '), emphasis: true },
+					{ label: '送信できなかった人', value: delivery.unreachable.map((target) => `<@${target.discordId}>`).join(', '), emphasis: true },
 					{
 						label: '対応',
-						value: 'DM が閉じている可能性。ギルド内で確認して、必要ならダッシュボードの部員詳細で学年を直してくれ。',
+						value:
+							'DM を受け取れない設定になっている可能性があります。サーバー内で確認し、必要ならダッシュボードの部員詳細で学年を直してください。',
 					},
 				],
 				requestedBy: 'system',

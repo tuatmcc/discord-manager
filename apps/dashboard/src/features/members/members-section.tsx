@@ -77,13 +77,13 @@ export function MembersSection() {
 							<th>表示名</th>
 							<th>学年</th>
 							<th>状態</th>
-							<th>承認 / 参加</th>
+							<th>承認日 / 参加日</th>
 							<th>操作</th>
 						</tr>
 					</thead>
 					<tbody>
 						{members === undefined ? null : filtered.length === 0 ? (
-							<EmptyRow colSpan={5}>{members.length === 0 ? '部員がまだ居ない。' : '条件に合う部員が居ない。'}</EmptyRow>
+							<EmptyRow colSpan={5}>{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}</EmptyRow>
 						) : (
 							filtered.map((member) => (
 								<tr key={member.discordId}>

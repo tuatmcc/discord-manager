@@ -11,13 +11,13 @@ export async function resolvePendingForApi(
 		const reply = await resolvePendingAction(args, verb, pendingId);
 		return {
 			ok: reply.kind !== 'error',
-			message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
+			message: reply.kind === 'modal' ? 'モーダルは返せません。' : plainText(reply.components),
 			code: reply.kind === 'error' ? reply.code : null,
 		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('pending resolve failed for api', { verb, pendingId, message });
-		return { ok: false, message: `処理に失敗した。\n\`${message}\``, code: null };
+		return { ok: false, message: `処理に失敗しました。\n\`${message}\``, code: null };
 	}
 }
 
@@ -30,13 +30,13 @@ export async function dispatchActionForApi(
 		const { reply, pending } = await runActionWithAudit(args, actionId, input);
 		return {
 			ok: reply.kind === 'reply',
-			message: reply.kind === 'modal' ? 'モーダルは返せない。' : plainText(reply.components),
+			message: reply.kind === 'modal' ? 'モーダルは返せません。' : plainText(reply.components),
 			pendingId: pending?.id ?? null,
 			code: reply.kind === 'error' ? reply.code : null,
 		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('dispatch failed for api', { actionId, message });
-		return { ok: false, message: `処理に失敗した。\n\`${message}\``, pendingId: null, code: null };
+		return { ok: false, message: `処理に失敗しました。\n\`${message}\``, pendingId: null, code: null };
 	}
 }

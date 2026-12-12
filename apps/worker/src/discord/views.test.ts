@@ -35,7 +35,7 @@ describe('detailView', () => {
 		expect(rows[0]?.components?.map((button) => (button as { label?: string }).label)).toEqual(['承認', '却下']);
 	});
 
-	it('Section は accessory 付きでしか出さない（無いと Discord が 400 にする）', () => {
+	it('Section は accessory 付きでしか出さない（ないと Discord が 400 を返す）', () => {
 		walk(view as Node[], (node) => {
 			if (node.type === ComponentType.Section) expect(node.accessory).toBeDefined();
 		});

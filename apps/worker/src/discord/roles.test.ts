@@ -39,7 +39,7 @@ describe('assignableRoles', () => {
 		expect(assignableRoles(roles, 'g').map((item) => item.name)).toEqual(['あ', 'い']);
 	});
 
-	it('画面に要る項目だけを返す（色は primary_color）', () => {
+	it('画面に必要な項目だけを返す（色は primary_color）', () => {
 		const roles = [
 			role({ id: 'r1', name: '学部3年', position: 5, colors: { primary_color: 5_797_746, secondary_color: null, tertiary_color: null } }),
 		];

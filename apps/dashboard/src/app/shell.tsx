@@ -87,7 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 			return;
 		}
 		if (guilds !== null && guilds.length === 0) {
-			showNotice('管理できるギルドが見つからない。bot が参加しているか確かめてくれ。');
+			showNotice('管理できるサーバーが見つかりません。bot が参加しているか確認してください。');
 			return;
 		}
 		const previous = lastGuildsFailure.current;

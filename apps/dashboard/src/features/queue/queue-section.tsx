@@ -11,7 +11,7 @@ import { compactTime, formatJst } from '../../format';
 import { roleLabel } from '../../grade-roles';
 
 const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '完了', failed: '失敗' };
-const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '剥奪' };
+const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '解除' };
 
 export function QueueSection() {
 	const { guildId } = useGuild();
@@ -27,13 +27,13 @@ export function QueueSection() {
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.enqueued !== 'number') {
-				showNotice(`再同期を積めなかった（${response.status}）`, true);
+				showNotice(`再同期をキューに追加できませんでした（${response.status}）`, true);
 				return;
 			}
 			showNotice(
 				body.enqueued === 0
-					? '全員すでに再同期待ちに入っている。順に処理する。'
-					: `${body.enqueued} 人を再同期キューに積んだ。順に処理する。`,
+					? '全員がすでに再同期待ちです。順に処理します。'
+					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
 			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 		},
@@ -62,7 +62,7 @@ export function QueueSection() {
 		<section>
 			<h2>ロール同期キュー</h2>
 			<p className="note">
-				登録情報の学年と Discord のロールを全員分突き合わせ直す。1人ずつ順に処理し、差分は下の一覧に出る。
+				全員分の登録情報の学年と Discord のロールを突き合わせ直します。1人ずつ順に処理し、差分は下の一覧に表示されます。
 				<button id="resync" type="button" className="primary" disabled={resync.isPending} onClick={() => resync.mutate()}>
 					全員を再同期
 				</button>
@@ -71,18 +71,18 @@ export function QueueSection() {
 			<table id="jobs">
 				<thead>
 					<tr>
-						<th>相手</th>
+						<th>部員</th>
 						<th>操作</th>
 						<th>ロール</th>
 						<th>状態</th>
 						<th>試行</th>
-						<th>最終エラー</th>
+						<th>最後のエラー</th>
 						<th>更新</th>
 					</tr>
 				</thead>
 				<tbody>
 					{jobs === undefined ? null : jobs.length === 0 ? (
-						<EmptyRow colSpan={7}>キューは空。</EmptyRow>
+						<EmptyRow colSpan={7}>キューは空です。</EmptyRow>
 					) : (
 						jobs.map((job) => (
 							<tr key={job.id}>

@@ -12,7 +12,7 @@ export function unansweredReply(reason: string, messages: unknown): AssistantFai
 }
 
 export function failureReply(reason: string, errorMessage: string | undefined): AssistantFailure {
-	const text = `応答を作れなかった（${reason}）。`;
+	const text = `応答を生成できませんでした（${reason}）。`;
 	return { text: errorMessage === undefined ? text : `${text}\n${errorMessage}`, errorMessage };
 }
 

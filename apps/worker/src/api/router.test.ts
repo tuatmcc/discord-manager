@@ -214,18 +214,21 @@ describe('学年ロールの設定 API', () => {
 	});
 
 	it('action が forbidden を返したら 403 で error を返す', async () => {
-		const response = await testApp(failedRunAction('forbidden', '管理者権限が要る。')).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
-			method: 'PUT',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ roleId: ROLE_ID }),
-		});
+		const response = await testApp(failedRunAction('forbidden', '管理者権限が必要です。')).request(
+			`/g/${GUILD_ID}/settings/grade-roles/2`,
+			{
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ roleId: ROLE_ID }),
+			},
+		);
 
 		expect(response.status).toBe(403);
-		await expect(response.json()).resolves.toEqual({ error: '管理者権限が要る。' });
+		await expect(response.json()).resolves.toEqual({ error: '管理者権限が必要です。' });
 	});
 
 	it('action が conflict を返したら 409 で error を返す', async () => {
-		const message = '学部2年 はすでにこのロールを使っている。先にそちらを外してくれ。';
+		const message = '学部2年はすでにこのロールを使っています。先にそちらを外してください。';
 		const app = testApp(failedRunAction('conflict', message));
 		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
 			method: 'PUT',
@@ -412,11 +415,11 @@ describe('承認依頼チャンネル API', () => {
 
 describe('POST /members/:discordId/reset', () => {
 	it('member.reset を呼び、承認待ちの id を返す', async () => {
-		const runAction = mockRunAction('承認待ちに積んだ。', 'pa_reset');
+		const runAction = mockRunAction('承認待ちに追加しました。', 'pa_reset');
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/reset`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ message: '承認待ちに積んだ。', pendingId: 'pa_reset' });
+		await expect(response.json()).resolves.toEqual({ message: '承認待ちに追加しました。', pendingId: 'pa_reset' });
 		expect(runAction).toHaveBeenCalledWith('member.reset', { user: DISCORD_ID });
 	});
 
@@ -470,11 +473,11 @@ describe('POST /years/:fiscalYear/snapshot', () => {
 
 describe('POST /years/:fiscalYear/rollover', () => {
 	it('year.rollover を年度つきで呼び、承認待ちの id を返す', async () => {
-		const runAction = mockRunAction('承認待ちに積んだ。', 'pa_rollover');
+		const runAction = mockRunAction('承認待ちに追加しました。', 'pa_rollover');
 		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2027/rollover`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ message: '承認待ちに積んだ。', pendingId: 'pa_rollover' });
+		await expect(response.json()).resolves.toEqual({ message: '承認待ちに追加しました。', pendingId: 'pa_rollover' });
 		expect(runAction).toHaveBeenCalledWith('year.rollover', { fiscal_year: 2027 });
 	});
 
@@ -489,12 +492,12 @@ describe('POST /years/:fiscalYear/rollover', () => {
 	});
 
 	it('action が invalid を返したら 400 で error を返す', async () => {
-		const response = await testApp(failedRunAction('invalid', '対象者が居ない。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+		const response = await testApp(failedRunAction('invalid', '対象者がいません。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
 			method: 'POST',
 		});
 
 		expect(response.status).toBe(400);
-		await expect(response.json()).resolves.toEqual({ error: '対象者が居ない。' });
+		await expect(response.json()).resolves.toEqual({ error: '対象者がいません。' });
 	});
 
 	it('action が conflict を返したら 409 で error を返す', async () => {
