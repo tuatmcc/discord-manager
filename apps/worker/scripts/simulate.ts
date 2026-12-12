@@ -22,6 +22,7 @@ import {
 } from '../src/testing/interaction-harness';
 import { plainText } from '../src/discord/components';
 import { bytesToHex, hexToBytes } from '../src/lib/hex';
+import { fakeDiscordReply } from '../src/testing/fake-discord';
 
 type CliValues = {
 	user?: string;
@@ -140,18 +141,6 @@ async function assertDevVars(keys: DevKeys) {
 	}
 }
 
-function fakeDiscordResponse(method: string, path: string): unknown {
-	if (method === 'GET') {
-		if (/\/users\/@me\/guilds\/[^/]+\/member$/.test(path)) return { user: { id: 'sim-bot', username: 'simulated bot' }, roles: [] };
-		const member = /\/guilds\/[^/]+\/members\/([^/]+)$/.exec(path);
-		if (member) return { user: { id: member[1], username: 'simulated' }, roles: [] };
-		if (/\/guilds\/[^/]+\/roles$/.test(path)) return [];
-		if (/\/users\/@me\/guilds/.test(path)) return [];
-	}
-	if (method === 'POST' && path.endsWith('/users/@me/channels')) return { id: 'sim-dm-channel' };
-	return { id: `sim-${method.toLowerCase()}` };
-}
-
 async function startFakeDiscord() {
 	let resolveReply!: (text: string) => void;
 	let rejectReply!: (error: Error) => void;
@@ -190,8 +179,15 @@ async function startFakeDiscord() {
 			console.log(`[fake-discord] ${method} ${path}`);
 		}
 
-		response.writeHead(200, { 'content-type': 'application/json' });
-		response.end(JSON.stringify(fakeDiscordResponse(method, path)));
+		const reply = fakeDiscordReply(method, path);
+		if (reply.status === 404) console.error(`[fake-discord] 未知のルートです: ${method} ${path}`);
+		if (reply.status === 204) {
+			response.writeHead(204);
+			response.end();
+			return;
+		}
+		response.writeHead(reply.status, { 'content-type': 'application/json' });
+		response.end(JSON.stringify(reply.body));
 	});
 
 	await new Promise<void>((resolvePromise, rejectPromise) => {

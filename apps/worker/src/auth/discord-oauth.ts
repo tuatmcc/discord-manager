@@ -1,5 +1,6 @@
-import type { RESTAPIPartialCurrentUserGuild } from 'discord-api-types/v10';
+import { Routes, type RESTAPIPartialCurrentUserGuild } from 'discord-api-types/v10';
 import { canManageGuild } from '../discord/permissions';
+import { DISCORD_API_BASE } from '../discord/rest';
 
 export type OAuthConfig = {
 	clientId: string;
@@ -50,7 +51,7 @@ export type TokenResult = {
 };
 
 export async function exchangeCode(config: OAuthConfig, code: string, fetcher: Fetcher = fetch): Promise<TokenResult> {
-	const response = await fetcher.call(globalThis, 'https://discord.com/api/v10/oauth2/token', {
+	const response = await fetcher.call(globalThis, `${DISCORD_API_BASE}${Routes.oauth2TokenExchange()}`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 		body: new URLSearchParams({
@@ -70,7 +71,7 @@ export async function exchangeCode(config: OAuthConfig, code: string, fetcher: F
 }
 
 export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): Promise<DiscordUser> {
-	const response = await fetcher.call(globalThis, 'https://discord.com/api/v10/users/@me', {
+	const response = await fetcher.call(globalThis, `${DISCORD_API_BASE}${Routes.user()}`, {
 		headers: { Authorization: `Bearer ${accessToken}` },
 	});
 	if (!response.ok) throw new OAuthError(`user fetch failed: ${response.status}`, response.status);
@@ -94,7 +95,7 @@ export async function fetchUserGuilds(accessToken: string, fetcher: Fetcher = fe
 	const guilds: UserGuild[] = [];
 	const limit = 200;
 	for (let page = 0; page < 20; page += 1) {
-		const url = new URL('https://discord.com/api/v10/users/@me/guilds');
+		const url = new URL(`${DISCORD_API_BASE}${Routes.userGuilds()}`);
 		url.searchParams.set('limit', String(limit));
 		const after = guilds.at(-1)?.id;
 		if (after !== undefined) url.searchParams.set('after', after);
@@ -121,7 +122,7 @@ export async function fetchUserGuilds(accessToken: string, fetcher: Fetcher = fe
 
 export async function isGuildMember(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
 	const fetcher = params.fetcher ?? fetch;
-	const response = await fetcher.call(globalThis, `https://discord.com/api/v10/guilds/${params.guildId}/members/${params.userId}`, {
+	const response = await fetcher.call(globalThis, `${DISCORD_API_BASE}${Routes.guildMember(params.guildId, params.userId)}`, {
 		headers: { Authorization: `Bot ${params.botToken}` },
 	});
 	if (response.status === 404) return false;
