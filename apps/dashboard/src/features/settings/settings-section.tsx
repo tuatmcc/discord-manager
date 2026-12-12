@@ -12,6 +12,7 @@ import { gradeText } from '../../format';
 import { gradeRoleOptions, gradeRoleRowGrades, gradeRoleStatus, roleLabel } from '../../grade-roles';
 import { DataTable } from '../../ui/data-table';
 import { Section } from '../../ui/section';
+import { Select } from '../../ui/select';
 
 export function SettingsSection() {
 	const { guildId } = useGuild();
@@ -82,20 +83,17 @@ function ApprovalChannelTable({ settings, channels }: { settings: GuildSettings;
 				{
 					header: 'チャンネル',
 					cell: (row) => (
-						<select
-							aria-label="承認待ちを送るチャンネル"
+						<Select
+							ariaLabel="承認待ちを送るチャンネル"
 							value={row.value}
 							disabled={mutation.isPending}
-							onChange={(event) => setDraft(event.target.value)}
-						>
-							<option value="">（未設定）</option>
-							{row.options.map((channel) => (
-								<option key={channel.id} value={channel.id}>
-									#{channel.name}
-								</option>
-							))}
-							{saved !== '' && savedChannel === undefined ? <option value={saved}>不明なチャンネル（{saved}）</option> : null}
-						</select>
+							onValueChange={setDraft}
+							options={[
+								{ value: '', label: '（未設定）' },
+								...row.options.map((channel) => ({ value: channel.id, label: `#${channel.name}` })),
+								...(saved !== '' && savedChannel === undefined ? [{ value: saved, label: `不明なチャンネル（${saved}）` }] : []),
+							]}
+						/>
 					),
 				},
 				{ header: '現在', cell: (row) => row.current },
@@ -165,18 +163,13 @@ function GradeRoleTable({ settings, roles }: { settings: GuildSettings; roles: A
 						const value = drafts[grade] ?? savedRoleId(grade);
 						const options = gradeRoleOptions({ grade, currentRoleId: value, gradeRoleIds: settings.gradeRoleIds, roles });
 						return (
-							<select
-								aria-label={`${gradeText(grade)}のロール`}
+							<Select
+								ariaLabel={`${gradeText(grade)}のロール`}
 								value={value}
 								disabled={mutation.isPending}
-								onChange={(event) => setDrafts((current) => ({ ...current, [grade]: event.target.value }))}
-							>
-								{options.map((option) => (
-									<option key={option.value} value={option.value}>
-										{option.label}
-									</option>
-								))}
-							</select>
+								onValueChange={(roleId) => setDrafts((current) => ({ ...current, [grade]: roleId }))}
+								options={options}
+							/>
 						);
 					},
 				},
