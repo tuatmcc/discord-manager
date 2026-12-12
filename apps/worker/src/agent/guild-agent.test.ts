@@ -266,6 +266,51 @@ describe('GuildAgent', () => {
 		expect([...roles]).toEqual(['r2']);
 	});
 
+	it('再同期が積んだロールジョブのために次回の alarm を残す', async () => {
+		const stub = guildStub();
+		const now = Date.now();
+		await runInDurableObject(stub, async (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r1', ?)", now);
+			state.storage.sql.exec(
+				`INSERT INTO role_resync_jobs (discord_id, state, attempts, not_before, last_error, created_at, updated_at)
+				 VALUES ('u1', 'queued', 0, ?, NULL, ?, ?)`,
+				now,
+				now,
+				now,
+			);
+			// alarm 実行中に getAlarm() が見せる「実行中の（過去の）予約」を再現する。
+			await state.storage.setAlarm(now - 1_000);
+		});
+
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith('/roles') && (init?.method ?? 'GET') === 'GET') {
+				return Response.json([{ id: 'r1' }]);
+			}
+			if (url.includes('/members/u1') && !url.includes('/roles/')) {
+				return Response.json({ user: { username: 'u1' }, roles: [] });
+			}
+			throw new Error(`unexpected request: ${url}`);
+		});
+
+		await runInDurableObject(stub, (instance) => instance.alarm());
+
+		const { queued, alarm } = await runInDurableObject(stub, async (_instance, state) => ({
+			queued: state.storage.sql.exec<{ op: string }>("SELECT op FROM role_jobs WHERE state = 'queued'").toArray(),
+			alarm: await state.storage.getAlarm(),
+		}));
+		expect(queued).toEqual([{ op: 'add' }]);
+		expect(alarm).not.toBeNull();
+		expect(alarm!).toBeGreaterThan(Date.now());
+	});
+
 	it('対応を削除すると、そのロールを外すジョブを積む', async () => {
 		const stub = guildStub();
 		const now = Date.now();

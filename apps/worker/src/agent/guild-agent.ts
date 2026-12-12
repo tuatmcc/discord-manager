@@ -200,9 +200,12 @@ export class GuildAgent extends DurableObject<Env> {
 	}
 
 	private async scheduleAlarm(delayMs: number): Promise<void> {
-		const at = Date.now() + Math.max(0, delayMs);
+		const now = Date.now();
+		const at = now + Math.max(0, delayMs);
 		const current = await this.ctx.storage.getAlarm();
-		if (current !== null && current <= at) return;
+		// alarm 実行中は getAlarm() が実行中の（過去の）時刻を返すことがある。過去の予約は
+		// 無いものとして扱わないと、その中の再予約が握り潰される。
+		if (current !== null && current > now && current <= at) return;
 		await this.ctx.storage.setAlarm(at);
 	}
 
@@ -425,7 +428,14 @@ export class GuildAgent extends DurableObject<Env> {
 		const nextResync = await this.runRoleResyncTick();
 		const nextPromotion = await this.promotionTick();
 
-		const delays = [result.nextDelayMs, nextResync, nextPromotion].filter((value): value is number => value !== null);
+		// 再同期が積んだロールジョブも含めて数え直す。処理前の遅延を使うと、この alarm で
+		// 新しく積まれたジョブのための次回 alarm が予約されない。
+		const nextRole = nextDueDelay(this.db);
+		const delays = [
+			nextRole === null ? null : Math.min(Math.max(nextRole, ROLE_QUEUE_SPACING_MS), ROLE_QUEUE_MAX_DELAY_MS),
+			nextResync,
+			nextPromotion,
+		].filter((value): value is number => value !== null);
 		if (delays.length > 0) await this.ctx.storage.setAlarm(Date.now() + Math.min(...delays));
 	}
 
