@@ -1,4 +1,4 @@
-import type { GradeRoleSetResult, MembershipReconcileResult } from '../guild-store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult, MembershipReconcileResult } from '../guild-store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { parseGuildAgentName } from '../guild-store/client';
@@ -10,6 +10,7 @@ import { diffGradeRoles } from '../domain/role-sync';
 import {
 	claimDueResync,
 	enqueueResyncJob,
+	enqueueRoleOp,
 	listRoleJobs,
 	markResyncDone,
 	markResyncRetry,
@@ -45,6 +46,8 @@ import { newId } from '../lib/id';
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROLE_START_DELAY_MS = 500;
 const MEMBERSHIP_CHECK_CONCURRENCY = 8;
+/** 削除済みロールの判定に使うロール一覧のキャッシュ。再同期を回す間、毎回は引かない。 */
+const ROLE_IDS_CACHE_MS = 60_000;
 
 type PendingRow = typeof pendingActions.$inferSelect;
 type PendingViewRow = Omit<PendingRow, 'inputJson'>;
@@ -101,6 +104,7 @@ function parsePendingFields(json: string | null): PendingField[] {
 export class GuildAgent extends DurableObject<Env> {
 	private readonly guildId: string;
 	private readonly db: Database;
+	private roleIdsCache: { fetchedAt: number; roleIds: Set<string> } | null = null;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -159,14 +163,27 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.readSettings(db);
 	}
 
-	setGradeRole(grade: number, roleId: string): GradeRoleSetResult {
-		return queries.setGradeRole(this.db, grade, roleId);
+	/** 保存した対応を、その学年の部員にそのまま反映する。 */
+	async setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult> {
+		const previousRoleId = this.gradeRoleId(grade);
+		const result = queries.setGradeRole(this.db, grade, roleId);
+		if (result.conflictGrade !== null) return { ...result, enqueued: 0 };
+
+		const enqueued = await this.enqueueResyncForGrade(grade);
+		if (previousRoleId !== null && previousRoleId !== roleId) await this.removeRoleFromGrade(grade, previousRoleId);
+		return { ...result, enqueued };
 	}
 
-	clearGradeRole(grade: number): GuildSettings {
-		const db = this.db;
-		queries.clearGradeRole(db, grade);
-		return queries.readSettings(db);
+	async clearGradeRole(grade: number): Promise<GradeRoleClearResult> {
+		const previousRoleId = this.gradeRoleId(grade);
+		queries.clearGradeRole(this.db, grade);
+		const enqueued = await this.enqueueResyncForGrade(grade);
+		if (previousRoleId !== null) await this.removeRoleFromGrade(grade, previousRoleId);
+		return { settings: queries.readSettings(this.db), enqueued };
+	}
+
+	private gradeRoleId(grade: number): string | null {
+		return queries.readSettings(this.db).gradeRoleIds[grade] ?? null;
 	}
 
 	setApprovalChannel(channelId: string | null): GuildSettings {
@@ -256,14 +273,20 @@ export class GuildAgent extends DurableObject<Env> {
 		}
 
 		const expectedGrade = member.status === 'active' ? member.grade : null;
-		const drift = diffGradeRoles({ grade: expectedGrade, settings, actualRoleIds });
+		const drift = diffGradeRoles({
+			grade: expectedGrade,
+			settings,
+			actualRoleIds,
+			existingRoleIds: await this.guildRoleIds(rest),
+		});
 		const queued = queueRoleDiff(this.db, { discordId, missing: drift.missing, unexpected: drift.unexpected });
 		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		return { queued };
 	}
 
-	async enqueueRoleResync(): Promise<{ enqueued: number }> {
+	async enqueueRoleResync(): Promise<{ enqueued: number; clearedRoles: number }> {
 		const db = this.db;
+		const clearedRoles = await this.clearMissingGradeRoles(discordRestFor(this.env));
 		let enqueued = 0;
 		for (const member of queries.listMembers(db)) {
 			if (enqueueResyncJob(db, member.discordId)) enqueued += 1;
@@ -272,7 +295,70 @@ export class GuildAgent extends DurableObject<Env> {
 		if (enqueued > 0 || nextDueDelay(db) !== null || nextResyncDueDelay(db) !== null) {
 			await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		}
-		return { enqueued };
+		return { enqueued, clearedRoles };
+	}
+
+	private async guildRoleIds(rest: DiscordRest, options: { fresh?: boolean } = {}): Promise<ReadonlySet<string> | undefined> {
+		const cached = this.roleIdsCache;
+		if (!options.fresh && cached !== null && Date.now() - cached.fetchedAt < ROLE_IDS_CACHE_MS) return cached.roleIds;
+
+		try {
+			const roles = await rest.getGuildRoles(this.guildId);
+			const roleIds = new Set(roles.map((role) => role.id));
+			this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
+			return roleIds;
+		} catch (error) {
+			// ロール一覧が引けないだけなら、存在確認なしで同期を続ける。
+			console.error('role sync: failed to fetch guild roles', { guildId: this.guildId, error: String(error) });
+			return undefined;
+		}
+	}
+
+	/** 対応表に残った削除済みロールを外す。外した件数を返す。 */
+	private async clearMissingGradeRoles(rest: DiscordRest): Promise<number> {
+		const roleIds = await this.guildRoleIds(rest, { fresh: true });
+		if (roleIds === undefined) return 0;
+
+		const settings = queries.readSettings(this.db);
+		const missing = Object.entries(settings.gradeRoleIds).filter(([, roleId]) => !roleIds.has(roleId));
+		for (const [grade] of missing) queries.clearGradeRole(this.db, Number(grade));
+		if (missing.length > 0) {
+			this.recordAudit({
+				actorId: 'system',
+				action: 'member.roles.clear_missing',
+				target: null,
+				detail: { gradeRoles: missing.map(([grade, roleId]) => ({ grade: Number(grade), roleId })) },
+			});
+		}
+		return missing.length;
+	}
+
+	/** 対応を変えた学年の部員を再同期キューに積む。既に待ちの部員も数える。 */
+	private async enqueueResyncForGrade(grade: number): Promise<number> {
+		let enqueued = 0;
+		for (const member of queries.listMembers(this.db, { status: 'active' })) {
+			if (member.grade !== grade) continue;
+			enqueueResyncJob(this.db, member.discordId);
+			enqueued += 1;
+		}
+		if (enqueued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		return enqueued;
+	}
+
+	/**
+	 * 対応から外したロールを、その学年の部員から解除する。
+	 * 対応表から消えたロールは diff の `unexpected` に出てこないため、ここで明示的に積む。
+	 */
+	private async removeRoleFromGrade(grade: number, roleId: string): Promise<void> {
+		const roleIds = await this.guildRoleIds(discordRestFor(this.env));
+		// ロール自体が削除済みなら、外すものは無い。
+		if (roleIds !== undefined && !roleIds.has(roleId)) return;
+
+		let queued = 0;
+		for (const member of queries.listMembers(this.db, { status: 'active', grade })) {
+			if (enqueueRoleOp(this.db, { discordId: member.discordId, roleId, op: 'remove' })) queued += 1;
+		}
+		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
 	}
 
 	roleQueueStatus(): { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number } {

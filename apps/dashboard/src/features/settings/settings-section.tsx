@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { AssignableRole, GuildChannel, GuildSettings } from '../../api';
+import type { AssignableRole, GuildChannel, GuildSettings, MissingGradeRole } from '../../api';
 import { guildApi } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { channelsQuery, guildQueryKeys, rolesQuery, settingsQuery } from '../../api/queries';
+import { channelsQuery, guildQueryKeys, rolesQuery, rolesQueryKey, settingsQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
@@ -23,7 +23,9 @@ type SettingsChanges = {
 export function SettingsSection() {
 	const { guildId } = useGuild();
 	const settings = useQuery(settingsQuery(guildId)).data;
-	const roles = useQuery(rolesQuery(guildId)).data;
+	const rolesData = useQuery(rolesQuery(guildId)).data;
+	const roles = rolesData?.roles;
+	const missingGradeRoles = rolesData?.missingGradeRoles ?? [];
 	const channels = useQuery(channelsQuery(guildId)).data;
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
@@ -100,6 +102,8 @@ export function SettingsSection() {
 			}
 			discardDrafts();
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			// 対応先が削除済みかどうかも変わるので、ロール一覧ごと取り直す。
+			await queryClient.invalidateQueries({ queryKey: rolesQueryKey(guildId) });
 			showNotice(savedNotice(changes, roles ?? null, channels ?? []));
 		},
 		onError: (error) => showNotice(errorText(error), true),
@@ -126,8 +130,9 @@ export function SettingsSection() {
 			<h3>学年とロールの対応</h3>
 			<p className="note">
 				登録情報の学年に応じて付与する Discord ロールです。候補はサーバーのロール一覧から @everyone と連携アプリのロール、bot
-				の持つ最高位のロール以上を除いたものです。変更は「全員を再同期」を押したときから反映されます。同じロールは1つの学年にだけ割り当てられ、重複したまま保存しようとするとエラーになります。
+				の持つ最高位のロール以上を除いたものです。保存すると、その学年の部員のロールをその場で再同期キューに積みます。同じロールは1つの学年にだけ割り当てられ、重複したまま保存しようとするとエラーになります。
 			</p>
+			{missingGradeRoles.length > 0 ? <MissingGradeRolesNotice missing={missingGradeRoles} /> : null}
 			{settings === undefined || roles === undefined ? null : (
 				<GradeRoleTable settings={settings} roles={roles} drafts={gradeDrafts} disabled={save.isPending} onChange={changeGradeRole} />
 			)}
@@ -147,6 +152,7 @@ export function SettingsSection() {
 }
 
 function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] | null, channels: readonly GuildChannel[]): string {
+	const resynced = changes.gradeRoles.length > 0 ? '対象の部員はロール同期キューで反映されます。' : '';
 	if (changes.approvalChannelId !== null && changes.gradeRoles.length === 0) {
 		if (changes.approvalChannelId === '') return '承認依頼を送信しないようにしました。';
 		const name = channels.find((channel) => channel.id === changes.approvalChannelId)?.name ?? changes.approvalChannelId;
@@ -155,12 +161,27 @@ function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] 
 	if (changes.approvalChannelId === null && changes.gradeRoles.length === 1) {
 		const change = changes.gradeRoles[0];
 		if (change !== undefined) {
-			return change.roleId === ''
-				? `${gradeText(change.grade)}のロールの対応を削除しました。`
-				: `${gradeText(change.grade)}に「${roleLabel(roles, change.roleId)}」を割り当てました。`;
+			return [
+				change.roleId === ''
+					? `${gradeText(change.grade)}のロールの対応を削除しました。`
+					: `${gradeText(change.grade)}に「${roleLabel(roles, change.roleId)}」を割り当てました。`,
+				resynced,
+			]
+				.filter(Boolean)
+				.join('');
 		}
 	}
-	return '設定を保存しました。';
+	return ['設定を保存しました。', resynced].filter(Boolean).join('');
+}
+
+function MissingGradeRolesNotice({ missing }: { missing: readonly MissingGradeRole[] }) {
+	const list = missing.map(({ grade, roleId }) => `${gradeText(grade)}（ロール ${roleId}）`).join('、');
+	return (
+		<p className="note error">
+			Discord に存在しないロールが対応に残っています: {list}
+			。「全員を再同期」を押すとこの対応は解除されます。別のロールに割り当て直すこともできます。
+		</p>
+	);
 }
 
 function ApprovalChannelTable({

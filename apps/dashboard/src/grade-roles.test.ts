@@ -8,6 +8,7 @@ import {
 	gradeRoleRowGrades,
 	gradeRolesSignature,
 	roleLabel,
+	roleLabelWithAvailability,
 } from './grade-roles';
 
 const roles = [
@@ -93,10 +94,10 @@ describe('gradeRoleOptions', () => {
 		expect(options.map((option) => option.value)).toEqual(['', 'r1', 'r2', 'r3']);
 	});
 
-	it('サーバーのロール一覧にない対応も、いまの値として出す', () => {
+	it('サーバーのロール一覧にない対応も、利用できないロールとして出す', () => {
 		const options = gradeRoleOptions({ grade: 2, currentRoleId: 'gone', roles });
 
-		expect(options).toContainEqual({ value: 'gone', label: 'gone' });
+		expect(options).toContainEqual({ value: 'gone', label: '利用できないロール（gone）' });
 	});
 
 	it('画面から割り当てられない学年は、未設定といまの値だけを出す', () => {
@@ -104,7 +105,16 @@ describe('gradeRoleOptions', () => {
 
 		expect(options).toEqual([
 			{ value: '', label: '（未設定）' },
-			{ value: 'r7', label: 'r7' },
+			{ value: 'r7', label: '利用できないロール（r7）' },
+		]);
+	});
+
+	it('割り当てられない学年でも、一覧にあるロールなら名前を出す', () => {
+		const options = gradeRoleOptions({ grade: 7, currentRoleId: 'r2', roles });
+
+		expect(options).toEqual([
+			{ value: '', label: '（未設定）' },
+			{ value: 'r2', label: '学部2年ロール' },
 		]);
 	});
 });
@@ -173,5 +183,13 @@ describe('roleLabel', () => {
 		expect(roleLabel(roles, 'r2')).toBe('学部2年ロール');
 		expect(roleLabel(roles, 'gone')).toBe('gone');
 		expect(roleLabel(null, 'gone')).toBe('gone');
+	});
+});
+
+describe('roleLabelWithAvailability', () => {
+	it('一覧にあるロールは名前、無いロールは利用できないと分かる形で出す', () => {
+		expect(roleLabelWithAvailability(roles, 'r2')).toBe('学部2年ロール');
+		expect(roleLabelWithAvailability(roles, 'gone')).toBe('利用できないロール（gone）');
+		expect(roleLabelWithAvailability(null, 'gone')).toBe('gone');
 	});
 });

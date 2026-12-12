@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { guildApi } from '../../api';
 import { errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, roleQueueQuery, rolesQuery } from '../../api/queries';
+import { guildQueryKeys, roleQueueQuery, rolesQuery, rolesQueryKey } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { EmptyRow } from '../../components/empty-row';
 import { compactTime, formatJst } from '../../format';
-import { roleLabel } from '../../grade-roles';
+import { roleLabelWithAvailability } from '../../grade-roles';
 import { useNow } from '../../use-now';
 
 const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '完了', failed: '失敗' };
@@ -20,7 +20,7 @@ export function QueueSection() {
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
 	const roleQueue = useQuery(roleQueueQuery(guildId)).data;
-	const roles = useQuery(rolesQuery(guildId)).data;
+	const roles = useQuery(rolesQuery(guildId)).data?.roles;
 
 	const resync = useMutation({
 		mutationFn: async () => {
@@ -31,12 +31,18 @@ export function QueueSection() {
 				showNotice(`再同期をキューに追加できませんでした（${response.status}）`, true);
 				return;
 			}
+			const cleared = typeof body.clearedRoles === 'number' ? body.clearedRoles : 0;
 			showNotice(
-				body.enqueued === 0
-					? '全員がすでに再同期待ちです。順に処理します。'
-					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
+				[
+					cleared > 0 ? `削除済みロールの対応を ${cleared} 件解除しました。` : '',
+					body.enqueued === 0
+						? '全員がすでに再同期待ちです。順に処理します。'
+						: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
+				].join(''),
 			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			// 削除済みロールの対応が解除されたかもしれないので、設定とロール一覧を取り直す。
+			await queryClient.invalidateQueries({ queryKey: rolesQueryKey(guildId) });
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});
@@ -63,7 +69,9 @@ export function QueueSection() {
 		<section>
 			<h2>ロール同期キュー</h2>
 			<p className="note">
-				全員分の登録情報の学年と Discord のロールを突き合わせ直します。1人ずつ順に処理し、差分は下の一覧に表示されます。
+				全員分の登録情報の学年と Discord
+				のロールを突き合わせ直します。1人ずつ順に処理し、差分は下の一覧に表示されます。学年とロールの対応を保存したときはその学年だけ自動で積まれるので、このボタンは
+				Discord 側でロールが外れたときの一括修復と、削除済みロールの対応の解除に使います。
 				<button id="resync" type="button" className="primary" disabled={resync.isPending} onClick={() => resync.mutate()}>
 					全員を再同期
 				</button>
@@ -89,7 +97,7 @@ export function QueueSection() {
 							<tr key={job.id}>
 								<td>{job.displayName ?? job.discordId}</td>
 								<td>{ROLE_OP_LABELS[job.op] ?? job.op}</td>
-								<td>{roleLabel(roles ?? null, job.roleId)}</td>
+								<td>{roleLabelWithAvailability(roles ?? null, job.roleId)}</td>
 								<td className={job.state === 'failed' ? 'error' : undefined}>{QUEUE_STATE_LABELS[job.state] ?? job.state}</td>
 								<td>{String(job.attempts)}</td>
 								<td>{job.lastError ?? '-'}</td>

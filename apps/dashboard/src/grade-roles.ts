@@ -26,6 +26,12 @@ export function roleLabel(roles: readonly RoleChoice[] | null, roleId: string): 
 	return roles?.find((role) => role.id === roleId)?.name ?? roleId;
 }
 
+/** 一覧に無いロールは、削除済みか設定できないロールとして ID を添えて出す。 */
+export function roleLabelWithAvailability(roles: readonly RoleChoice[] | null, roleId: string): string {
+	if (roles === null) return roleId;
+	return roles.find((role) => role.id === roleId)?.name ?? `利用できないロール（${roleId}）`;
+}
+
 export function gradeRolesSignature(gradeRoleIds: GradeRoleIds): string {
 	return Object.entries(gradeRoleIds)
 		.filter(([, roleId]) => roleId !== '')
@@ -54,7 +60,8 @@ export function gradeRoleOptions(params: { grade: number; currentRoleId: string;
 	}
 
 	if (params.currentRoleId !== '' && (!mappable || !params.roles.some((role) => role.id === params.currentRoleId))) {
-		options.push({ value: params.currentRoleId, label: roleLabel(params.roles, params.currentRoleId) });
+		const known = params.roles.find((role) => role.id === params.currentRoleId);
+		options.push({ value: params.currentRoleId, label: known?.name ?? `利用できないロール（${params.currentRoleId}）` });
 	}
 
 	return options;

@@ -707,11 +707,11 @@ describe('設定・ロール同期 API', () => {
 		const saved = { ...settings, gradeRoleIds: { ...settings.gradeRoleIds } as Record<number, string> };
 		const setGradeRole = vi.fn(async (grade: number, id: string) => {
 			saved.gradeRoleIds[grade] = id;
-			return { settings: saved, conflictGrade: null };
+			return { settings: saved, conflictGrade: null, enqueued: 1 };
 		});
-		const clearGradeRole = vi.fn(async () => saved);
+		const clearGradeRole = vi.fn(async () => ({ settings: saved, enqueued: 1 }));
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
-		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
+		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length, clearedRoles: 0 }));
 		const roleQueueStatus = vi.fn(async () => queue);
 		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
@@ -971,6 +971,8 @@ describe('設定・ロール同期 API', () => {
 				{ id: 'r3', name: '運営', color: 5_797_746, position: 5 },
 				{ id: 'r1', name: '学部1年', color: 0, position: 1 },
 			],
+			// 設定に対応が残っているが、ギルドのロール一覧には無い（削除済み）。
+			missingGradeRoles: [{ grade: 2, roleId }],
 		});
 		expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([
 			`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`,
@@ -1007,7 +1009,7 @@ describe('設定・ロール同期 API', () => {
 			executionCtx,
 		);
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ enqueued: 2, status: queue });
+		await expect(response.json()).resolves.toEqual({ enqueued: 2, clearedRoles: 0, status: queue });
 		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
 		expect(syncMemberRoles).not.toHaveBeenCalled();
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);

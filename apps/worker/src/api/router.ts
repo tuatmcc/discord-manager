@@ -84,8 +84,16 @@ export const api = new Hono<GuildApiEnv>()
 	.get('/roles', async (c) => {
 		try {
 			const guildId = c.get('guildId');
-			const [roles, bot] = await Promise.all([c.get('rest').getGuildRoles(guildId), c.get('rest').getCurrentUserGuildMember(guildId)]);
-			return c.json({ roles: assignableRoles(roles, guildId, bot.roles) });
+			const [roles, bot, settings] = await Promise.all([
+				c.get('rest').getGuildRoles(guildId),
+				c.get('rest').getCurrentUserGuildMember(guildId),
+				c.get('guildStore').getSettings(),
+			]);
+			const existingRoleIds = new Set(roles.map((role) => role.id));
+			const missingGradeRoles = Object.entries(settings.gradeRoleIds)
+				.map(([grade, roleId]) => ({ grade: Number(grade), roleId }))
+				.filter(({ roleId }) => !existingRoleIds.has(roleId));
+			return c.json({ roles: assignableRoles(roles, guildId, bot.roles), missingGradeRoles });
 		} catch (error) {
 			logError('api: failed to fetch guild roles', error, { guildId: c.get('guildId') });
 			return c.json({ error: 'failed to fetch guild roles' }, 502);
@@ -258,8 +266,8 @@ export const api = new Hono<GuildApiEnv>()
 	})
 	.post('/sync-roles', async (c) => {
 		const guildStore = c.get('guildStore');
-		const { enqueued } = await guildStore.enqueueRoleResync();
-		return c.json({ enqueued, status: await guildStore.roleQueueStatus() });
+		const { enqueued, clearedRoles } = await guildStore.enqueueRoleResync();
+		return c.json({ enqueued, clearedRoles, status: await guildStore.roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('guildStore').getMemberDetail(c.req.param('discordId'));

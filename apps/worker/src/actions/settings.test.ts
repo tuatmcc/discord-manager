@@ -32,10 +32,11 @@ function context(
 	db: TestDatabase,
 	options: { guildId?: string; roles?: APIRole[]; channels?: RESTGetAPIGuildChannelsResult; restError?: Error } = {},
 ): ActionContext {
-	const setGradeRole = async (grade: number, roleId: string) => queries.setGradeRole(db, grade, roleId);
+	// 再同期の積み込みは GuildAgent の責務なので、ここでは件数だけ返す。
+	const setGradeRole = async (grade: number, roleId: string) => ({ ...queries.setGradeRole(db, grade, roleId), enqueued: 2 });
 	const clearGradeRole = async (grade: number) => {
 		queries.clearGradeRole(db, grade);
-		return queries.readSettings(db);
+		return { settings: queries.readSettings(db), enqueued: 2 };
 	};
 	const setApprovalChannel = async (channelId: string | null) => {
 		if (channelId === null) queries.clearSetting(db, queries.SETTINGS_KEYS.approvalChannel);
@@ -165,6 +166,7 @@ describe('member.roles.set', () => {
 
 			expect(reply.kind).toBe('reply');
 			expect(replyText(reply)).toContain('学部3年');
+			expect(replyText(reply)).toContain('2 人を再同期キューに追加しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
 		}));
 
@@ -254,6 +256,7 @@ describe('member.roles.clear', () => {
 			const reply = await gradeRoleClear.run(context(db), { grade: 7 });
 
 			expect(replyText(reply)).toContain('7年');
+			expect(replyText(reply)).toContain('2 人を再同期キューに追加しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 		}));
 });

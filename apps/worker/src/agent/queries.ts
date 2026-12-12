@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { alias, type SQLiteTable } from 'drizzle-orm/sqlite-core';
-import type { GradeRoleSetResult, ResetCounts } from '../guild-store/contract';
+import type { GradeRoleUpdate, ResetCounts } from '../guild-store/contract';
 import type {
 	MemberStatus,
 	NewMember,
@@ -216,7 +216,7 @@ export function clearSetting(db: Database, key: string): void {
 	db.delete(tables.guildSettings).where(eq(tables.guildSettings.key, key)).run();
 }
 
-export function setGradeRole(db: Database, grade: number, roleId: string, now: number = Date.now()): GradeRoleSetResult {
+export function setGradeRole(db: Database, grade: number, roleId: string, now: number = Date.now()): GradeRoleUpdate {
 	const settings = readSettings(db);
 	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
 		const otherGrade = Number(key);
