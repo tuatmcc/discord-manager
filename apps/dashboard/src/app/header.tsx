@@ -5,15 +5,11 @@ export function Header({
 	guilds,
 	guildId,
 	selectGuild,
-	refreshing,
-	onRefresh,
 	sessionName,
 }: {
 	guilds: GuildSummary[] | null;
 	guildId: string | null;
 	selectGuild: (guildId: string) => void;
-	refreshing: boolean;
-	onRefresh: () => void;
 	sessionName: string | null;
 }) {
 	const current = guilds?.find((guild) => guild.id === guildId);
@@ -47,30 +43,27 @@ export function Header({
 				</label>
 			) : null}
 			<h1>discord-manager</h1>
-			<Popover.Root>
-				<Popover.Trigger className="menu-trigger" aria-label="その他の操作">
-					<svg width="24" height="24" fill="currentColor" aria-hidden="true">
-						<circle cx="5" cy="12" r="2" />
-						<circle cx="12" cy="12" r="2" />
-						<circle cx="19" cy="12" r="2" />
-					</svg>
-				</Popover.Trigger>
-				<Popover.Portal>
-					<Popover.Positioner align="end" sideOffset={6} className="menu-positioner">
-						<Popover.Popup className="session-menu" aria-label="その他の操作">
-							{sessionName ? <div>{sessionName}</div> : null}
-							<button type="button" disabled={refreshing} onClick={onRefresh}>
-								{refreshing ? '更新中…' : '全体を更新'}
-							</button>
-							{sessionName !== null ? (
+			{sessionName !== null ? (
+				<Popover.Root>
+					<Popover.Trigger className="menu-trigger" aria-label="その他の操作">
+						<svg width="24" height="24" fill="currentColor" aria-hidden="true">
+							<circle cx="5" cy="12" r="2" />
+							<circle cx="12" cy="12" r="2" />
+							<circle cx="19" cy="12" r="2" />
+						</svg>
+					</Popover.Trigger>
+					<Popover.Portal>
+						<Popover.Positioner align="end" sideOffset={6} className="menu-positioner">
+							<Popover.Popup className="session-menu" aria-label="その他の操作">
+								{sessionName !== '' ? <div>{sessionName}</div> : null}
 								<button type="button" onClick={() => void logout()}>
 									ログアウト
 								</button>
-							) : null}
-						</Popover.Popup>
-					</Popover.Positioner>
-				</Popover.Portal>
-			</Popover.Root>
+							</Popover.Popup>
+						</Popover.Positioner>
+					</Popover.Portal>
+				</Popover.Root>
+			) : null}
 		</header>
 	);
 }

@@ -14,7 +14,7 @@ import type {
 	YearRecord,
 } from './types';
 
-export const REFRESH_INTERVAL_MS = 30_000;
+export const REFRESH_INTERVAL_MS = 60_000;
 
 export const authQuery = queryOptions({
 	queryKey: ['auth'],
