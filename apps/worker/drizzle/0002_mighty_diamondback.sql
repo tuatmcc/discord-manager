@@ -1,1 +1,0 @@
-ALTER TABLE `pending_actions` ADD `input_signature` text;

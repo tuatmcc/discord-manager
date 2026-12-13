@@ -30,74 +30,12 @@ import {
 	upsertYearRecord,
 	setApprovalChannel,
 } from './queries';
-import { MIGRATIONS, currentSchemaVersion, migrate } from './legacy-migrations';
-import { migrate as migrateDrizzle } from 'drizzle-orm/durable-sqlite/migrator';
-import migrations from '../../drizzle/migrations';
 import type { TestDatabase } from '../testing/test-database';
-import { withEmptyDatabase, withTestDatabase } from '../testing/test-database';
+import { withTestDatabase } from '../testing/test-database';
 
-describe('migrate', () => {
-	it('旧スキーマを最新バージョンまで適用する', () =>
+describe('スキーマ', () => {
+	it('新しい Durable Object の初期化で現在のテーブル一式を作る', () =>
 		withTestDatabase((db) => {
-			expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
-		}));
-
-	it('二度流しても壊れない', () =>
-		withTestDatabase((db) => {
-			expect(() => migrate(db)).not.toThrow();
-			expect(currentSchemaVersion(db)).toBe(MIGRATIONS.at(-1)?.version);
-		}));
-
-	it('マイグレーションが失敗したらデータとスキーマを復元し、再試行できる', () =>
-		withEmptyDatabase((fresh) => {
-			fresh.exec('CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-			for (const migration of MIGRATIONS.filter((item) => item.version <= 5)) {
-				for (const statement of migration.statements) fresh.exec(statement);
-			}
-			fresh.exec("INSERT INTO schema_meta (key, value) VALUES ('schema_version', '5')");
-			fresh.exec("INSERT INTO members (discord_id, display_name, grade_override, updated_at) VALUES ('u1', '部員', 3, 1)");
-			fresh.exec('CREATE TABLE promotion_targets (placeholder TEXT)');
-
-			expect(() => migrate(fresh)).toThrow(/no such column/);
-			expect(currentSchemaVersion(fresh)).toBe(5);
-			expect(fresh.exec('SELECT grade_override FROM members WHERE discord_id = ?', 'u1').toArray()).toEqual([{ grade_override: 3 }]);
-
-			fresh.exec('DROP TABLE promotion_targets');
-			expect(migrate(fresh)).toBe(MIGRATIONS.at(-1)?.version);
-			expect(getMember(fresh, 'u1')?.grade).toBe(3);
-		}));
-
-	it('v5 のデータを v6 に上げると、入学年度から学年を計算して列を削除する', () =>
-		withEmptyDatabase((fresh) => {
-			fresh.exec('CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-			for (const migration of MIGRATIONS.filter((item) => item.version <= 5)) {
-				for (const statement of migration.statements) fresh.exec(statement);
-			}
-			fresh.exec("INSERT INTO schema_meta (key, value) VALUES ('schema_version', '5')");
-			fresh.exec(
-				`INSERT INTO members (discord_id, display_name, status, enrolled_year, grade_override, updated_at)
-				 VALUES ('u1', 'OKAZU', 'active', 2024, NULL, 0)`,
-			);
-			fresh.exec(
-				`INSERT INTO members (discord_id, display_name, status, enrolled_year, grade_override, updated_at)
-				 VALUES ('u2', 'OKAZU2', 'active', 2020, 4, 0)`,
-			);
-
-			migrate(fresh);
-			expect(currentSchemaVersion(fresh)).toBe(MIGRATIONS.at(-1)?.version);
-			const backfilled = getMember(fresh, 'u1');
-			expect(backfilled?.grade).toBeGreaterThanOrEqual(1);
-			expect(backfilled?.grade).toBeLessThanOrEqual(10);
-			expect(getMember(fresh, 'u2')?.grade).toBe(4);
-			expect(() => fresh.exec('SELECT enrolled_year FROM members').toArray()).toThrow();
-			expect(() => fresh.exec('SELECT grade FROM members').toArray()).not.toThrow();
-		}));
-});
-
-describe('Drizzle マイグレーション', () => {
-	it('baseline だけで現在のテーブル一式を作れる', () =>
-		withEmptyDatabase(async (db) => {
-			await migrateDrizzle(db, migrations);
 			const names = db
 				.exec<{ name: string }>(
 					"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
@@ -118,61 +56,7 @@ describe('Drizzle マイグレーション', () => {
 				'promotion_targets',
 				'role_jobs',
 				'role_resync_jobs',
-				'schema_meta',
 			]);
-		}));
-
-	it('既存スキーマは baseline を適用済みとして記録し、それ以降だけを流す', () =>
-		withTestDatabase((db) => {
-			const hashes = db
-				.exec<{ hash: string }>('SELECT hash FROM __drizzle_migrations ORDER BY created_at')
-				.toArray()
-				.map((row) => row.hash);
-			expect(hashes[0]).toBe('legacy');
-			expect(hashes).toHaveLength(4);
-		}));
-
-	it('旧 guild_settings の値を型付きの表へ移す', () =>
-		withEmptyDatabase((db) => {
-			db.exec('CREATE TABLE guild_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
-			for (const [key, value] of [
-				['fiscal.start_month', '5'],
-				['grade.role.02', 'r2'],
-				['grade.role.3', 'r3'],
-				['apply.approval_channel', '111111111111111111'],
-				['pending.approval_channel', '222222222222222222'],
-			] as const) {
-				db.exec('INSERT INTO guild_settings (key, value, updated_at) VALUES (?, ?, 0)', key, value);
-			}
-
-			for (const sql of [migrations.migrations.m0001!, migrations.migrations.m0003!]) {
-				for (const statement of sql.split('--> statement-breakpoint')) {
-					if (statement.trim() !== '') db.exec(statement);
-				}
-			}
-
-			expect(readSettings(db)).toEqual({
-				fiscalStartMonth: 5,
-				gradeRoleIds: { 2: 'r2', 3: 'r3' },
-				approvalChannelId: '222222222222222222',
-			});
-			expect(() => db.exec('SELECT * FROM guild_settings')).toThrow();
-		}));
-
-	it('旧キーの通知先しか無ければ引き継ぎ、不正な値は既定値に落とす', () =>
-		withEmptyDatabase((db) => {
-			db.exec('CREATE TABLE guild_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
-			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('fiscal.start_month', '0', 0)");
-			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('apply.approval_channel', 'not-a-channel', 0)");
-			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.x', 'r1', 0)");
-
-			for (const sql of [migrations.migrations.m0001!, migrations.migrations.m0003!]) {
-				for (const statement of sql.split('--> statement-breakpoint')) {
-					if (statement.trim() !== '') db.exec(statement);
-				}
-			}
-
-			expect(readSettings(db)).toEqual(defaultSettings());
 		}));
 });
 
@@ -336,7 +220,7 @@ describe('サーバー設定', () => {
 
 	it('型付きの表から読み出せる', () =>
 		withTestDatabase((db) => {
-			db.exec('UPDATE config SET fiscal_start_month = 5 WHERE id = 1');
+			db.exec('INSERT INTO config (id, fiscal_start_month) VALUES (1, 5)');
 			setGradeRole(db, 1, 'r1');
 			setGradeRole(db, 2, 'r2');
 
