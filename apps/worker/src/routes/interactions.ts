@@ -40,9 +40,8 @@ export function componentsFor(reply: Reply): Component[] {
 	return reply.components;
 }
 
-async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
+async function processInteraction(env: Env, interaction: SupportedInteraction, guildId: string, origin: string): Promise<void> {
 	const rest = discordRestFor(env);
-	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const guildStore = getGuildStore(env, guildId);
 	const stage = (name: string, extra: Record<string, unknown> = {}) =>
 		console.log('stage', name, { interactionId: interaction.id, ...extra });
@@ -93,6 +92,7 @@ function peekModalAction(interaction: SupportedInteraction): string | null {
 async function answerWithModal(
 	env: Env,
 	interaction: SupportedInteraction,
+	guildId: string,
 	actionId: string,
 	origin: string,
 ): Promise<
@@ -101,7 +101,6 @@ async function answerWithModal(
 	| null
 > {
 	const rest = discordRestFor(env);
-	const guildId = interaction.guild_id ?? env.DISCORD_GUILD_ID;
 	const guildStore = getGuildStore(env, guildId);
 	const resolved = resolveInteraction(interaction);
 	try {
@@ -160,18 +159,19 @@ interactions.post('/', async (c) => {
 			data: v2Message([container([text('この操作は MCC サーバー内で実行してください（DM では使えません）。')])]),
 		});
 	}
+	const guildId = interaction.guild_id;
 
 	// モーダルを開く action は defer できない（defer 後はモーダルを返せない）ので、
 	// ACK の前に実行して、そのまま type 9 を返す。この action は I/O を持たない前提。
 	const peeked = peekModalAction(interaction);
 	if (peeked) {
-		const answer = await answerWithModal(c.env, interaction, peeked, new URL(c.req.url).origin);
+		const answer = await answerWithModal(c.env, interaction, guildId, peeked, new URL(c.req.url).origin);
 		if (answer) return c.json(answer);
 	}
 
 	// Discord は3秒以内の初回応答を要求する。DO も REST も待たずに先に ACK を返す。
 	c.executionCtx.waitUntil(
-		processInteraction(c.env, interaction, new URL(c.req.url).origin).catch((error: unknown) => {
+		processInteraction(c.env, interaction, guildId, new URL(c.req.url).origin).catch((error: unknown) => {
 			console.error('processInteraction failed', { interactionId: interaction.id, error: String(error) });
 		}),
 	);
