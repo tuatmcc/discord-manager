@@ -1,6 +1,6 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, errorText, isAuthError } from '../api/error';
 import { membersQuery, pendingQuery, roleQueueQuery, rolesQuery, settingsQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
@@ -51,9 +51,14 @@ export function DashboardPage() {
 	}, [failureText, notice, showNotice]);
 
 	const pendingCount = pending.data?.length ?? 0;
+	const [tab, setTab] = useState('overview');
+	const openPending = useCallback(() => {
+		setTab('overview');
+		requestAnimationFrame(() => document.getElementById('pending-section')?.scrollIntoView({ block: 'start' }));
+	}, []);
 
 	return (
-		<Tabs.Root className="dashboard-tabs" defaultValue="overview">
+		<Tabs.Root className="dashboard-tabs" value={tab} onValueChange={(value) => setTab(value)}>
 			<Tabs.List className="tabs-list" aria-label="ダッシュボードメニュー">
 				<Tabs.Tab className="tabs-tab" value="overview">
 					概要
@@ -82,7 +87,7 @@ export function DashboardPage() {
 				<MembersSection />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="year">
-				<YearSection />
+				<YearSection onPendingCreated={openPending} />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="assistant">
 				<AssistantSection />

@@ -38,7 +38,7 @@ export function PendingSection() {
 	const now = useNow();
 
 	return (
-		<section>
+		<section id="pending-section">
 			<h2>承認待ち</h2>
 			<p className="note">承認すると実行します。通知先を設定している場合、Discord の指定チャンネルにも承認依頼を送信しています。</p>
 			<table id="pending">
