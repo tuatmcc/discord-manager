@@ -10,7 +10,7 @@ import { app } from '../app';
 import { plainText } from '../discord/components';
 import { MANAGE_GUILD } from '../discord/permissions';
 import { bytesToHex } from '../lib/hex';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import { fakeDiscordReply } from './fake-discord';
 
 export const DEFAULT_GUILD_ID = '967510601578446941';
@@ -52,14 +52,13 @@ export type InteractionSimulation = {
 	ack: { status: number; body: unknown };
 	replies: string[];
 	requests: RecordedDiscordRequest[];
-	store: GuildStoreApi;
+	store: StoreApi;
 };
 
 export type SimulateOptions = {
 	/** 実 DO の stub を渡す。保存則・並行性を検証したいときは cloudflare:test で用意する。 */
-	store: GuildStoreApi;
+	store: StoreApi;
 	discord?: DiscordFixture;
-	guildId?: string;
 };
 
 function manifestOptions(options: ManifestOption[] | undefined, provided: Record<string, unknown>): Record<string, unknown>[] {
@@ -122,13 +121,13 @@ function commandPayload(path: string[], options: Record<string, unknown>) {
 	return { name: root.name, type: 1, options: nested };
 }
 
-function baseInteraction(input: { user: SimulationUser; guildId: string; id: string }) {
+function baseInteraction(input: { user: SimulationUser; id: string }) {
 	return {
 		id: input.id,
 		application_id: '1579856792328999015',
 		token: `sim-token-${input.id}`,
 		version: 1,
-		guild_id: input.guildId,
+		guild_id: DEFAULT_GUILD_ID,
 		app_permissions: '0',
 		member: {
 			user: { id: input.user.id, username: input.user.name, global_name: input.user.name },
@@ -142,21 +141,18 @@ export function commandInteraction(input: {
 	path: string;
 	options?: Record<string, unknown>;
 	user: SimulationUser;
-	guildId?: string;
 }): APIApplicationCommandInteraction {
-	const guildId = input.guildId ?? DEFAULT_GUILD_ID;
 	const data = commandPayload(input.path.trim().split(/\s+/), input.options ?? {});
 	return {
-		...baseInteraction({ user: input.user, guildId, id: 'sim-command' }),
+		...baseInteraction({ user: input.user, id: 'sim-command' }),
 		type: InteractionType.ApplicationCommand,
 		data: { id: 'sim-command-data', ...data },
 	} as unknown as APIApplicationCommandInteraction;
 }
 
-export function componentInteraction(input: { customId: string; user: SimulationUser; guildId?: string }): APIMessageComponentInteraction {
-	const guildId = input.guildId ?? DEFAULT_GUILD_ID;
+export function componentInteraction(input: { customId: string; user: SimulationUser }): APIMessageComponentInteraction {
 	return {
-		...baseInteraction({ user: input.user, guildId, id: 'sim-component' }),
+		...baseInteraction({ user: input.user, id: 'sim-component' }),
 		type: InteractionType.MessageComponent,
 		data: { custom_id: input.customId, component_type: 2 },
 	} as unknown as APIMessageComponentInteraction;
@@ -166,11 +162,9 @@ export function modalSubmitInteraction(input: {
 	customId: string;
 	values: Record<string, string>;
 	user: SimulationUser;
-	guildId?: string;
 }): APIModalSubmitInteraction {
-	const guildId = input.guildId ?? DEFAULT_GUILD_ID;
 	return {
-		...baseInteraction({ user: input.user, guildId, id: 'sim-modal' }),
+		...baseInteraction({ user: input.user, id: 'sim-modal' }),
 		type: InteractionType.ModalSubmit,
 		data: {
 			custom_id: input.customId,
@@ -245,7 +239,6 @@ export async function simulateInteraction(
 	options: SimulateOptions,
 ): Promise<InteractionSimulation> {
 	const store = options.store;
-	const guildId = options.guildId ?? DEFAULT_GUILD_ID;
 	const fixture: DiscordFixture = options.discord ?? {};
 
 	const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
@@ -282,9 +275,9 @@ export async function simulateInteraction(
 			undefined,
 			{
 				DISCORD_PUBLIC_KEY: publicKeyHex,
-				DISCORD_GUILD_ID: guildId,
+				DISCORD_GUILD_ID: DEFAULT_GUILD_ID,
 				DISCORD_BOT_TOKEN: 'sim-token',
-				GUILD_AGENT: { idFromName: (name: string) => name, get: () => store },
+				STORE: { idFromName: (name: string) => name, get: () => store },
 			} as unknown as Env,
 			executionCtx,
 		);

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import type { DiscordRest } from '../discord/rest';
 import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant, type AssistantReply } from '../assistant/protocol';
 import { api, type RunAction } from './router';
@@ -13,27 +13,25 @@ const reply: AssistantReply = {
 function testApp(askAssistant: AskAssistant) {
 	const app = new Hono<{
 		Variables: {
-			guildStore: GuildStoreApi;
+			store: StoreApi;
 			rest: DiscordRest;
-			guildId: string;
 			runAction: RunAction;
 			askAssistant: AskAssistant;
 		};
 	}>();
-	app.use('/g/:guildId/*', async (c, next) => {
-		c.set('guildStore', {} as GuildStoreApi);
+	app.use('/*', async (c, next) => {
+		c.set('store', {} as StoreApi);
 		c.set('rest', {} as DiscordRest);
-		c.set('guildId', '967510601578446941');
 		c.set('runAction', vi.fn<RunAction>() as RunAction);
 		c.set('askAssistant', askAssistant);
 		await next();
 	});
-	app.route('/g/:guildId', api);
+	app.route('/', api);
 	return app;
 }
 
 function post(app: ReturnType<typeof testApp>, body: unknown) {
-	return app.request('/g/967510601578446941/assistant', {
+	return app.request('/assistant', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body),

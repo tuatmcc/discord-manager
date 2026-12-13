@@ -5,7 +5,6 @@ import { ADMINISTRATOR, MANAGE_GUILD } from './discord/permissions';
 import { bytesToHex } from './lib/hex';
 
 const GUILD_ID = '967510601578446941';
-const OTHER_GUILD_ID = '967510601578446942';
 
 const encoder = new TextEncoder();
 const executionCtx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
@@ -42,6 +41,26 @@ describe('app', () => {
 		expect(response.status).toBe(401);
 	});
 
+	it('設定したサーバー以外の interaction は受け付けない', async () => {
+		const payload = JSON.stringify({
+			id: '1',
+			application_id: '2',
+			token: 't',
+			version: 1,
+			type: 2,
+			guild_id: '999999999999999999',
+			data: { id: '3', name: 'member', type: 1 },
+			member: { user: { id: 'u1', username: 'okazu' }, roles: [], permissions: '0' },
+			app_permissions: '0',
+		});
+		const { request, env } = await signedRequest(payload);
+		const response = await app.request(request, undefined, env, executionCtx);
+		expect(response.status).toBe(200);
+		const body = await response.json();
+		expect(body).toMatchObject({ type: 4 });
+		expect(JSON.stringify(body)).toContain('別のサーバー専用');
+	});
+
 	it('app を読み込むだけで action が registry に載る（本番バンドルの登録漏れ防止）', () => {
 		expect(getAction('member.whoami')).toBeDefined();
 		expect(getAction('year.snapshot')).toBeDefined();
@@ -67,7 +86,7 @@ describe('app', () => {
 			const env = {
 				DASHBOARD_TOKEN: 'secret',
 				DISCORD_GUILD_ID: GUILD_ID,
-				GUILD_AGENT: {
+				STORE: {
 					idFromName: (name: string) => name,
 					get: () => ({
 						listDashboardMembers: async () => {
@@ -77,7 +96,7 @@ describe('app', () => {
 				},
 			} as unknown as Env;
 
-			const response = await app.request(`/api/g/${GUILD_ID}/members`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+			const response = await app.request(`/api/members`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 
 			expect(response.status).toBe(500);
 			expect(response.headers.get('content-type')).toContain('application/json');
@@ -127,152 +146,84 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
-			managedGuildIds: [GUILD_ID],
+			canManage: true,
 			exp: Date.now() + 60_000,
 		});
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: {
+			STORE: {
 				idFromName: (name: string) => name,
 				get: () => ({ listDashboardMembers: async () => [], listPending: async () => [] }),
 			},
 		} as unknown as Env;
 
-		const response = await app.request(`/api/g/${GUILD_ID}/members`, { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
+		const response = await app.request('/api/members', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ members: [] });
 	});
 
-	it('管理できないギルドの /api は 403（登録情報を漏らさない）', async () => {
+	it('管理権限が無ければ /api は 403（登録情報を漏らさない）', async () => {
 		const { signSession } = await import('./auth/session');
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
+			STORE: { idFromName: (name: string) => name, get: () => ({}) },
 		} as unknown as Env;
 
 		const member = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
 			inGuild: true,
-			managedGuildIds: [OTHER_GUILD_ID],
+			canManage: false,
 			exp: Date.now() + 60_000,
 		});
-		const forbidden = await app.request(`/api/g/${GUILD_ID}/members`, { headers: { cookie: `dm_session=${member}` } }, env, executionCtx);
+		const forbidden = await app.request('/api/members', { headers: { cookie: `dm_session=${member}` } }, env, executionCtx);
 		expect(forbidden.status).toBe(403);
-		await expect(forbidden.json()).resolves.toEqual({ error: 'guild not managed' });
+		await expect(forbidden.json()).resolves.toEqual({ error: 'forbidden', login: '/auth/login' });
 
-		const legacy = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 });
-		const legacyResponse = await app.request(
-			`/api/g/${GUILD_ID}/members`,
-			{ headers: { cookie: `dm_session=${legacy}` } },
-			env,
-			executionCtx,
-		);
-		expect(legacyResponse.status).toBe(403);
-		await expect(legacyResponse.json()).resolves.toEqual({ error: 'guild not managed' });
+		const legacy = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 } as never);
+		const legacyResponse = await app.request('/api/members', { headers: { cookie: `dm_session=${legacy}` } }, env, executionCtx);
+		expect(legacyResponse.status).toBe(401);
 
 		const applyEnv = {
 			...env,
-			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({ getMember: async () => null, listApplyPending: async () => [] }) },
+			STORE: { idFromName: (name: string) => name, get: () => ({ getMember: async () => null, listApplyPending: async () => [] }) },
 		} as unknown as Env;
 		const apply = await app.request('/api/apply', { headers: { cookie: `dm_session=${member}` } }, applyEnv, executionCtx);
 		expect(apply.status).not.toBe(403);
 	});
 
-	it('Bearer トークンはどのギルドの登録情報にも届く', async () => {
+	it('Bearer トークンは /api を通る', async () => {
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({ listDashboardMembers: async () => [] }) },
+			STORE: { idFromName: (name: string) => name, get: () => ({ listDashboardMembers: async () => [] }) },
 		} as unknown as Env;
-		const response = await app.request(
-			'/api/g/999999999999999999/members',
-			{ headers: { authorization: 'Bearer secret' } },
-			env,
-			executionCtx,
-		);
+		const response = await app.request('/api/members', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ members: [] });
 	});
 
-	it('Bearer トークンでも不正なギルド ID は DO を触る前に 400', async () => {
-		const get = vi.fn();
-		const env = {
-			DASHBOARD_TOKEN: 'secret',
-			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: { idFromName: (name: string) => name, get },
-		} as unknown as Env;
-
-		for (const path of ['/api/g/abc/members', '/api/g/1/settings', '/api/g/not-a-guild/settings']) {
-			const response = await app.request(path, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
-			expect(response.status, path).toBe(400);
-			await expect(response.json()).resolves.toEqual({ error: 'invalid guild id' });
-		}
-		expect(get).not.toHaveBeenCalled();
-	});
-
-	it('/api/guilds は bot のギルド一覧をセッションの管理ギルドに絞る', async () => {
-		const { signSession } = await import('./auth/session');
-		const token = await signSession('test-secret', {
-			userId: 'u1',
-			name: 'okazu',
-			managedGuildIds: ['2', '3'],
-			exp: Date.now() + 60_000,
-		});
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(
-				async () =>
-					new Response(
-						JSON.stringify([
-							{ id: '1', name: 'Zeta', icon: null, owner: false, permissions: '0' },
-							{ id: '2', name: 'Beta', icon: 'hash', owner: false, permissions: '8' },
-							{ id: '3', name: 'Alpha', icon: null, owner: true, permissions: '0' },
-						]),
-						{ status: 200, headers: { 'content-type': 'application/json' } },
-					),
-			),
-		);
-		const env = {
-			SESSION_SECRET: 'test-secret',
-			DISCORD_BOT_TOKEN: 'bot',
-			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
-		} as unknown as Env;
-
-		const response = await app.request('/api/guilds', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
-		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({
-			guilds: [
-				{ id: '3', name: 'Alpha', icon: null },
-				{ id: '2', name: 'Beta', icon: 'hash' },
-			],
-		});
-		vi.unstubAllGlobals();
-	});
-
-	it('/auth/me は管理できるギルドを返す', async () => {
+	it('/auth/me は管理権限を返す', async () => {
 		const { signSession } = await import('./auth/session');
 		const env = { SESSION_SECRET: 'test-secret' } as unknown as Env;
 		const token = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
 			inGuild: true,
-			managedGuildIds: ['1', '2'],
+			canManage: true,
 			exp: Date.now() + 60_000,
 		});
 
 		const response = await app.request('/auth/me', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { user: Record<string, unknown> };
-		expect(body.user).toMatchObject({ id: 'u1', name: 'okazu', inGuild: true, managedGuildIds: ['1', '2'] });
-		expect(body.user).not.toHaveProperty('canManage');
+		expect(body.user).toMatchObject({ id: 'u1', name: 'okazu', inGuild: true, canManage: true });
 	});
 
 	it('承認 API はセッションが無ければ 401', async () => {
-		const response = await app.request(`/api/g/${GUILD_ID}/pending/pa_1/approve`, { method: 'POST' }, {} as Env, executionCtx);
+		const response = await app.request('/api/pending/pa_1/approve', { method: 'POST' }, {} as Env, executionCtx);
 		expect(response.status).toBe(401);
 	});
 
@@ -281,14 +232,14 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
-			managedGuildIds: [GUILD_ID],
+			canManage: true,
 			exp: Date.now() + 60_000,
 		});
 		const env = {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'dummy',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: {
+			STORE: {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => null,
@@ -298,7 +249,7 @@ describe('app', () => {
 		} as unknown as Env;
 
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/pending/pa_missing/approve`,
+			`/api/pending/pa_missing/approve`,
 			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
 			env,
 			executionCtx,
@@ -314,7 +265,7 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
-			managedGuildIds: [GUILD_ID],
+			canManage: true,
 			exp: Date.now() + 60_000,
 		});
 		const discordId = '111111111111111111';
@@ -336,7 +287,7 @@ describe('app', () => {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'dummy',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: {
+			STORE: {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => pending,
@@ -348,7 +299,7 @@ describe('app', () => {
 		} as unknown as Env;
 
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/pending/${pending.id}/approve`,
+			`/api/pending/${pending.id}/approve`,
 			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
 			env,
 			executionCtx,
@@ -377,7 +328,7 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
-			managedGuildIds: [GUILD_ID],
+			canManage: true,
 			exp: Date.now() + 60_000,
 		});
 		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null, origin: 'http://localhost' };
@@ -400,7 +351,7 @@ describe('app', () => {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'dummy',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: {
+			STORE: {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => pending,
@@ -415,7 +366,7 @@ describe('app', () => {
 		const tasks: Promise<unknown>[] = [];
 
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/pending/${pending.id}/approve`,
+			`/api/pending/${pending.id}/approve`,
 			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
 			env,
 			{ waitUntil: (task: Promise<unknown>) => tasks.push(task) } as unknown as ExecutionContext,
@@ -436,7 +387,7 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
-			managedGuildIds: [GUILD_ID],
+			canManage: true,
 			exp: Date.now() + 60_000,
 		});
 		const campaign = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2_000, closedAt: null, origin: 'http://localhost' };
@@ -458,7 +409,7 @@ describe('app', () => {
 			SESSION_SECRET: 'test-secret',
 			DISCORD_BOT_TOKEN: 'dummy',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: {
+			STORE: {
 				idFromName: (name: string) => name,
 				get: () => ({
 					getPending: async () => pending,
@@ -472,7 +423,7 @@ describe('app', () => {
 		} as unknown as Env;
 
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/pending/${pending.id}/approve`,
+			`/api/pending/${pending.id}/approve`,
 			{ method: 'POST', headers: { cookie: `dm_session=${token}` } },
 			env,
 		);
@@ -494,14 +445,14 @@ describe('app', () => {
 		const response = await app.request(
 			'https://example.com/auth/login',
 			undefined,
-			{ DISCORD_APPLICATION_ID: 'app', DISCORD_CLIENT_SECRET: 'sec', SESSION_SECRET: 'sess' } as unknown as Env,
+			{ DISCORD_APPLICATION_ID: 'app', DISCORD_CLIENT_SECRET: 'sec', SESSION_SECRET: 'sess', DISCORD_BOT_TOKEN: 'bot' } as unknown as Env,
 			executionCtx,
 		);
 		expect(response.status).toBe(302);
 		const location = response.headers.get('location') ?? '';
 		expect(location.startsWith('https://discord.com/oauth2/authorize?')).toBe(true);
 		expect(location).toContain('client_id=app');
-		expect(location).toContain('scope=identify+guilds');
+		expect(location).toContain('scope=identify');
 		expect(location).toContain('redirect_uri=https%3A%2F%2Fexample.com%2Fauth%2Fcallback');
 		expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=');
 	});
@@ -555,51 +506,93 @@ describe('app', () => {
 			expect(response.headers.get('location')).toBe('/?login=error&reason=code');
 		});
 
-		const guildsStub = (guilds: unknown[], scope = 'identify guilds') =>
+		const discordStub = (
+			options: {
+				ownerId?: string;
+				memberRoles?: string[];
+				roles?: { id: string; permissions: string }[];
+				memberStatus?: number;
+			} = {},
+		) =>
 			vi.fn(async (input: RequestInfo | URL) => {
 				const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-				if (url.endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'at', scope }), { status: 200 });
+				if (url.endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
 				if (url.endsWith('/users/@me'))
 					return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
-				if (url.includes('/users/@me/guilds')) return new Response(JSON.stringify(guilds), { status: 200 });
-				if (url.includes('/guilds/1/members/u1')) return new Response(JSON.stringify({ roles: [] }), { status: 200 });
+				if (url.endsWith('/guilds/1/members/u1')) {
+					if (options.memberStatus === 404) return new Response('Unknown Member', { status: 404 });
+					return new Response(JSON.stringify({ roles: options.memberRoles ?? [] }), { status: 200 });
+				}
+				if (url.endsWith('/guilds/1'))
+					return new Response(JSON.stringify({ id: '1', owner_id: options.ownerId ?? 'other' }), { status: 200 });
+				if (url.endsWith('/guilds/1/roles')) {
+					return new Response(JSON.stringify(options.roles ?? [{ id: '1', permissions: '0' }]), { status: 200 });
+				}
 				return new Response('nope', { status: 500 });
 			});
 
 		it('管理者なら session cookie を発行して / に戻す', async () => {
-			vi.stubGlobal('fetch', guildsStub([{ id: '1', name: 'MCC', owner: true, permissions: '0' }]));
+			vi.stubGlobal('fetch', discordStub({ ownerId: 'u1' }));
 			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/');
 			expect(response.headers.get('set-cookie')).toContain('dm_session=');
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
 		});
 
-		it('オーナー / ADMINISTRATOR / MANAGE_GUILD のギルドを managedGuildIds に載せる', async () => {
+		it('オーナー / ADMINISTRATOR / MANAGE_GUILD を管理者として扱う', async () => {
 			const cases = [
-				{ label: 'オーナー', owner: true, permissions: '0' },
-				{ label: 'ADMINISTRATOR', owner: false, permissions: String(ADMINISTRATOR) },
-				{ label: 'MANAGE_GUILD', owner: false, permissions: String(MANAGE_GUILD) },
+				{ label: 'オーナー', options: { ownerId: 'u1' } },
+				{
+					label: 'ADMINISTRATOR',
+					options: {
+						memberRoles: ['r1'],
+						roles: [
+							{ id: '1', permissions: '0' },
+							{ id: 'r1', permissions: String(ADMINISTRATOR) },
+						],
+					},
+				},
+				{
+					label: 'MANAGE_GUILD',
+					options: {
+						memberRoles: ['r1'],
+						roles: [
+							{ id: '1', permissions: '0' },
+							{ id: 'r1', permissions: String(MANAGE_GUILD) },
+						],
+					},
+				},
 			];
-			for (const { label, owner, permissions } of cases) {
-				vi.stubGlobal('fetch', guildsStub([{ id: '1', name: 'MCC', owner, permissions }]));
+			for (const { label, options } of cases) {
+				vi.stubGlobal('fetch', discordStub(options));
 				const response = await callback(nonceA, stateCookie(nonceA));
 				expect(response.headers.get('location'), label).toBe('/');
-				expect((await sessionFrom(response))?.managedGuildIds, label).toEqual(['1']);
+				expect((await sessionFrom(response))?.canManage, label).toBe(true);
 				vi.unstubAllGlobals();
 			}
 		});
 
 		it('管理権限が無ければ dashboard に入れず login=forbidden に戻す', async () => {
-			vi.stubGlobal('fetch', guildsStub([{ id: '1', name: 'MCC', owner: false, permissions: '1024' }]));
+			vi.stubGlobal('fetch', discordStub({ roles: [{ id: '1', permissions: '1024' }] }));
 			const response = await callback(nonceA, stateCookie(nonceA));
 			expect(response.headers.get('location')).toBe('/?login=forbidden');
 			expect(response.headers.get('set-cookie') ?? '').not.toContain('dm_session=');
 		});
 
-		it('guilds スコープが無ければ dashboard のセッションを発行せず login=scope に戻す', async () => {
-			vi.stubGlobal('fetch', guildsStub([], 'identify'));
+		it('権限を確認できないときは「権限なし」にせず error に戻す', async () => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (input: RequestInfo | URL) => {
+					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+					if (url.endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
+					if (url.endsWith('/users/@me'))
+						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
+					if (url.endsWith('/guilds/1/members/u1')) return new Response(JSON.stringify({ roles: [] }), { status: 200 });
+					return new Response('discord is down', { status: 503 });
+				}),
+			);
 			const response = await callback(nonceA, stateCookie(nonceA));
-			expect(response.headers.get('location')).toBe('/?login=scope');
+			expect(response.headers.get('location')).toBe('/?login=error&reason=guilds');
 			expect(response.headers.get('set-cookie') ?? '').not.toContain('dm_session=');
 		});
 
@@ -610,8 +603,8 @@ describe('app', () => {
 			return match?.[1] ? verifySession('sess', match[1]) : null;
 		}
 
-		it('guilds スコープで参加を確認し、入部フォームへ戻す', async () => {
-			vi.stubGlobal('fetch', guildsStub([{ id: '1', name: 'MCC', owner: false, permissions: '0' }]));
+		it('参加を確認して入部フォームへ戻す', async () => {
+			vi.stubGlobal('fetch', discordStub());
 			const response = await app.request(
 				`https://example.com/auth/callback?code=code&state=${nonceA}`,
 				{ headers: { cookie: stateCookie(nonceA, '/apply') } },
@@ -621,43 +614,19 @@ describe('app', () => {
 			expect(response.headers.get('location')).toBe('/apply');
 			const session = await sessionFrom(response);
 			expect(session?.inGuild).toBe(true);
-			expect(session?.managedGuildIds).toEqual([]);
+			expect(session?.canManage).toBe(false);
 		});
 
-		it('guilds の一覧に無くても bot が「居る」と言えば参加扱い', async () => {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn(async (input: RequestInfo | URL) => {
-					const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-					if (url.endsWith('/oauth2/token'))
-						return new Response(JSON.stringify({ access_token: 'at', scope: 'identify guilds' }), { status: 200 });
-					if (url.endsWith('/users/@me'))
-						return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: null }), { status: 200 });
-					if (url.includes('/users/@me/guilds')) return new Response(JSON.stringify([]), { status: 200 });
-					if (url.endsWith('/guilds/1/members/u1')) return new Response(JSON.stringify({ roles: [] }), { status: 200 });
-					return new Response('nope', { status: 500 });
-				}),
-			);
+		it('bot が 404 を返したら未参加として入部フォームへ戻す', async () => {
+			vi.stubGlobal('fetch', discordStub({ memberStatus: 404 }));
 			const response = await app.request(
 				`https://example.com/auth/callback?code=code&state=${nonceA}`,
 				{ headers: { cookie: stateCookie(nonceA, '/apply') } },
 				env,
 				executionCtx,
 			);
-			expect(response.headers.get('location')).toBe('/apply');
-			expect((await sessionFrom(response))?.inGuild).toBe(true);
-		});
-
-		it('guilds スコープが付いていなければ未参加にせず、入部フォームは連携し直しへ回す', async () => {
-			vi.stubGlobal('fetch', guildsStub([], 'identify'));
-			const response = await app.request(
-				`https://example.com/auth/callback?code=code&state=${nonceA}`,
-				{ headers: { cookie: stateCookie(nonceA, '/apply') } },
-				env,
-				executionCtx,
-			);
-			expect(response.headers.get('location')).toBe('/apply?join=unknown');
-			expect((await sessionFrom(response))?.inGuild).toBeNull();
+			expect(response.headers.get('location')).toBe('/apply?join=required');
+			expect((await sessionFrom(response))?.inGuild).toBe(false);
 		});
 
 		it('ユーザー取得で落ちたら reason=user で返す', async () => {
@@ -723,7 +692,7 @@ describe('設定・ロール同期 API', () => {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_BOT_TOKEN: 'bot',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: {
+			STORE: {
 				idFromName: (name: string) => name,
 				get: () => ({
 					setGradeRole,
@@ -755,7 +724,7 @@ describe('設定・ロール同期 API', () => {
 	function tokenRequest(path: string, init: RequestInit = {}) {
 		const headers = new Headers(init.headers);
 		headers.set('authorization', 'Bearer secret');
-		return app.request(path.replace('/api', `/api/g/${GUILD_ID}`), { ...init, headers }, tokenEnv().env, executionCtx);
+		return app.request(path.replace('/api', `/api`), { ...init, headers }, tokenEnv().env, executionCtx);
 	}
 
 	function stubGuildRoles(roles: { id: string; managed?: boolean }[]) {
@@ -774,10 +743,10 @@ describe('設定・ロール同期 API', () => {
 
 	it('未認証は新しい書き込みエンドポイントでも 401', async () => {
 		const requests = [
-			{ path: `/api/g/${GUILD_ID}/settings/grade-roles/2`, method: 'PUT', body: JSON.stringify({ roleId }) },
-			{ path: `/api/g/${GUILD_ID}/settings/grade-roles/2`, method: 'DELETE' },
-			{ path: `/api/g/${GUILD_ID}/members/${roleId}/sync-roles`, method: 'POST' },
-			{ path: `/api/g/${GUILD_ID}/sync-roles`, method: 'POST' },
+			{ path: `/api/settings/grade-roles/2`, method: 'PUT', body: JSON.stringify({ roleId }) },
+			{ path: `/api/settings/grade-roles/2`, method: 'DELETE' },
+			{ path: `/api/members/${roleId}/sync-roles`, method: 'POST' },
+			{ path: `/api/sync-roles`, method: 'POST' },
 		];
 		for (const request of requests) {
 			const response = await app.request(
@@ -831,7 +800,7 @@ describe('設定・ロール同期 API', () => {
 		stubGuildRoles([{ id: roleId }]);
 		const { env, setGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
+			`/api/settings/grade-roles/2`,
 			{
 				method: 'PUT',
 				headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
@@ -856,7 +825,7 @@ describe('設定・ロール同期 API', () => {
 		stubGuildRoles([]);
 		const { env, setGradeRole, recordAudit } = tokenEnv();
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
+			`/api/settings/grade-roles/2`,
 			{
 				method: 'PUT',
 				headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
@@ -879,7 +848,7 @@ describe('設定・ロール同期 API', () => {
 	it('DELETE /api/settings/grade-roles/:grade は action 経由で対応を削除する', async () => {
 		const { env, clearGradeRole, getSettings, recordAudit } = tokenEnv();
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/settings/grade-roles/2`,
+			`/api/settings/grade-roles/2`,
 			{ method: 'DELETE', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
@@ -898,7 +867,7 @@ describe('設定・ロール同期 API', () => {
 
 	it('GET /api/role-queue は件数と jobs を返す', async () => {
 		const { env, roleQueueStatus, listRoleJobs } = tokenEnv();
-		const response = await app.request(`/api/g/${GUILD_ID}/role-queue`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/role-queue`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ queue, jobs });
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
@@ -923,7 +892,7 @@ describe('設定・ロール同期 API', () => {
 			input.states?.includes('failed') ? failedJobs.slice(0, input.limit ?? 20) : recentJobs.slice(0, input.limit ?? 20),
 		);
 
-		const response = await app.request(`/api/g/${GUILD_ID}/role-queue`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/role-queue`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { jobs: { id: string }[] };
 		expect(body.jobs.map((job) => job.id)).toEqual([
@@ -935,7 +904,7 @@ describe('設定・ロール同期 API', () => {
 	it('POST /api/members/:discordId/sync-roles は1人分をキューに追加して状態を返す', async () => {
 		const { env, syncMemberRoles, roleQueueStatus } = tokenEnv();
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/members/${roleId}/sync-roles`,
+			`/api/members/${roleId}/sync-roles`,
 			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
@@ -969,14 +938,14 @@ describe('設定・ロール同期 API', () => {
 		});
 		vi.stubGlobal('fetch', fetchMock);
 
-		const response = await app.request(`/api/g/${GUILD_ID}/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({
 			roles: [
 				{ id: 'r3', name: '運営', color: 5_797_746, position: 5 },
 				{ id: 'r1', name: '学部1年', color: 0, position: 1 },
 			],
-			// 設定に対応が残っているが、ギルドのロール一覧には無い（削除済み）。
+			// 設定に対応が残っているが、サーバーのロール一覧には無い（削除済み）。
 			missingGradeRoles: [{ grade: 2, roleId }],
 		});
 		expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([
@@ -993,13 +962,13 @@ describe('設定・ロール同期 API', () => {
 			vi.fn(async () => new Response('boom', { status: 500 })),
 		);
 
-		const response = await app.request(`/api/g/${GUILD_ID}/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		const response = await app.request(`/api/roles`, { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(502);
 		await expect(response.json()).resolves.toEqual({ error: 'failed to fetch guild roles' });
 	});
 
 	it('GET /api/roles は未認証なら 401', async () => {
-		const response = await app.request(`/api/g/${GUILD_ID}/roles`, undefined, {} as Env, executionCtx);
+		const response = await app.request(`/api/roles`, undefined, {} as Env, executionCtx);
 		expect(response.status).toBe(401);
 	});
 
@@ -1009,7 +978,7 @@ describe('設定・ロール同期 API', () => {
 			{ discordId: '222222222222222222' },
 		]);
 		const response = await app.request(
-			`/api/g/${GUILD_ID}/sync-roles`,
+			`/api/sync-roles`,
 			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
@@ -1029,8 +998,8 @@ describe('アシスタント API', () => {
 		const env = {
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_GUILD_ID: GUILD_ID,
-			GUILD_AGENT: { idFromName: (name: string) => name, get: () => ({}) },
-			GUILD_ASSISTANT: {
+			STORE: { idFromName: (name: string) => name, get: () => ({}) },
+			ASSISTANT: {
 				idFromName: (name: string) => {
 					names.push(name);
 					return name;
@@ -1043,7 +1012,7 @@ describe('アシスタント API', () => {
 
 	function postAssistant(env: Env, body: unknown, headers: Record<string, string> = {}) {
 		return app.request(
-			`/api/g/${GUILD_ID}/assistant`,
+			`/api/assistant`,
 			{
 				method: 'POST',
 				headers: { 'content-type': 'application/json', ...headers },
@@ -1067,7 +1036,7 @@ describe('アシスタント API', () => {
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ reply: 'OK', actions: [{ id: 'member.list', ok: true, pendingId: null }] });
-		expect(names).toEqual([`assistant:${GUILD_ID}:token`]);
+		expect(names).toEqual(['assistant:token']);
 		expect(call).toHaveBeenCalledWith('一覧して');
 	});
 

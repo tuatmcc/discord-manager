@@ -99,10 +99,9 @@ async function runActionById(
 
 	const result = await action.run(
 		{
-			guildId: args.guildId,
 			origin: args.origin,
 			actor: args.actor,
-			guildStore: args.guildStore,
+			store: args.store,
 			rest: args.rest,
 			approval,
 		},
@@ -123,7 +122,7 @@ async function runActionById(
 			};
 		}
 
-		const pending = await args.guildStore.createPending({
+		const pending = await args.store.createPending({
 			actionId: pendingActionId,
 			input: freezeInput(parsedPending.data),
 			inputSignature: actionInputSignature(pendingAction),
@@ -133,7 +132,7 @@ async function runActionById(
 			ttlMs: PENDING_TTL_MS,
 		});
 		try {
-			const channelId = (await args.guildStore.getSettings()).approvalChannelId;
+			const channelId = (await args.store.getSettings()).approvalChannelId;
 			if (channelId !== null) await notifyPendingApproval({ channelId, rest: args.rest, pending });
 		} catch (error) {
 			logError('pending notification failed', error, { pendingId: pending.id });
@@ -167,7 +166,7 @@ function pendingUnusableReason(pending: PendingAction, action: ReturnType<typeof
 export async function resolvePendingAction(args: ActionExecutionContext, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
 	if (!args.actor.isAdmin) return errorNotice('forbidden', 'この操作には管理者権限が必要です。');
 
-	const pending = await args.guildStore.getPending(pendingId);
+	const pending = await args.store.getPending(pendingId);
 	if (!pending) return errorNotice('invalid', '対象の申請が見つかりません。');
 	if (pending.state !== 'open') {
 		const label = PENDING_STATE_LABELS[pending.state] ?? pending.state;
@@ -178,13 +177,13 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 	// 期限切れを先に扱い、却下は実行を伴わないので入力形式が変わっていてもそのまま通す。
 	const unusable = expired || verb === 'deny' ? null : pendingUnusableReason(pending, action);
 	const state = expired || unusable !== null ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
-	if (!(await args.guildStore.resolvePending(pendingId, state, args.actor.id))) {
+	if (!(await args.store.resolvePending(pendingId, state, args.actor.id))) {
 		return errorNotice('conflict', 'この申請はすでに処理されています。');
 	}
 
 	if (state === 'expired') {
 		if (unusable !== null) {
-			await args.guildStore.recordAudit({
+			await args.store.recordAudit({
 				actorId: args.actor.id,
 				action: 'pending.expire',
 				target: pending.actionId,
@@ -202,11 +201,11 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 	}
 
 	if (state === 'denied') {
-		await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
+		await args.store.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
 		return pendingView({ pending, canApprove: false, title: '却下しました', footer: `却下した人: <@${args.actor.id}>` });
 	}
 
-	await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
+	await args.store.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
 
 	if (action?.background === true && args.defer) {
 		const task = runActionWithAudit(args, pending.actionId, pending.input, { approvedBy: args.actor.id }).catch((error: unknown) =>
@@ -236,7 +235,7 @@ export async function runActionWithAudit(
 	approval: { approvedBy: string } | null = null,
 ): Promise<{ reply: Reply; pending: PendingAction | null }> {
 	const result = await runActionById(args, actionId, input, approval);
-	await args.guildStore.recordAudit({
+	await args.store.recordAudit({
 		actorId: args.actor.id,
 		action: actionId,
 		target: auditTarget(input),

@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { AssignableRole, GuildChannel, GuildSettings, MissingGradeRole } from '../../api';
-import { guildApi } from '../../api';
+import type { AssignableRole, Channel, Settings, MissingGradeRole } from '../../api';
+import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { channelsQuery, guildQueryKeys, rolesQuery, rolesQueryKey, settingsQuery } from '../../api/queries';
+import { channelsQuery, queryKeys, rolesQuery, rolesQueryKey, settingsQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { DescriptionList } from '../../components/description-list';
 import { gradeText } from '../../format';
@@ -21,12 +20,11 @@ type SettingsChanges = {
 };
 
 export function SettingsSection() {
-	const { guildId } = useGuild();
-	const settings = useQuery(settingsQuery(guildId)).data;
-	const rolesData = useQuery(rolesQuery(guildId)).data;
+	const settings = useQuery(settingsQuery).data;
+	const rolesData = useQuery(rolesQuery).data;
 	const roles = rolesData?.roles;
 	const missingGradeRoles = rolesData?.missingGradeRoles ?? [];
-	const channels = useQuery(channelsQuery(guildId)).data;
+	const channels = useQuery(channelsQuery).data;
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
@@ -61,9 +59,9 @@ export function SettingsSection() {
 				return;
 			}
 
-			const client = guildApi(guildId);
+			const client = api;
 			const path = client.settings['grade-roles'][':grade'];
-			const applySettings = (next: unknown) => queryClient.setQueryData(guildQueryKeys.settings(guildId), next as GuildSettings);
+			const applySettings = (next: unknown) => queryClient.setQueryData(queryKeys.settings(), next as Settings);
 			if (changes.approvalChannelId !== null) {
 				const approvalPath = client.settings['approval-channel'];
 				const response =
@@ -101,9 +99,9 @@ export function SettingsSection() {
 				applySettings(body.settings);
 			}
 			discardDrafts();
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 			// 対応先が削除済みかどうかも変わるので、ロール一覧ごと取り直す。
-			await queryClient.invalidateQueries({ queryKey: rolesQueryKey(guildId) });
+			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
 			showNotice(savedNotice(changes, roles ?? null, channels ?? []));
 		},
 		onError: (error) => showNotice(errorText(error), true),
@@ -151,7 +149,7 @@ export function SettingsSection() {
 	);
 }
 
-function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] | null, channels: readonly GuildChannel[]): string {
+function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] | null, channels: readonly Channel[]): string {
 	const resynced = changes.gradeRoles.length > 0 ? '対象の部員はロール同期キューで反映されます。' : '';
 	if (changes.approvalChannelId !== null && changes.gradeRoles.length === 0) {
 		if (changes.approvalChannelId === '') return '承認依頼を送信しないようにしました。';
@@ -191,7 +189,7 @@ function ApprovalChannelTable({
 	onChange,
 }: {
 	channelId: string;
-	channels: GuildChannel[] | undefined;
+	channels: Channel[] | undefined;
 	disabled: boolean;
 	onChange: (channelId: string) => void;
 }) {
@@ -230,7 +228,7 @@ function GradeRoleTable({
 	disabled,
 	onChange,
 }: {
-	settings: GuildSettings;
+	settings: Settings;
 	roles: AssignableRole[];
 	drafts: Record<number, string>;
 	disabled: boolean;

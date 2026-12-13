@@ -1,15 +1,8 @@
 import { Hono } from 'hono';
-import {
-	authorizeUrl,
-	exchangeCode,
-	fetchUser,
-	fetchUserGuilds,
-	isGuildMember,
-	managedGuildIdsOf,
-	OAuthError,
-	type UserGuild,
-} from '../auth/discord-oauth';
+import { authorizeUrl, exchangeCode, fetchUser, OAuthError } from '../auth/discord-oauth';
 import { logError } from '../discord/errors';
+import { DiscordApiError, discordRestFor } from '../discord/rest';
+import { canManageGuild, memberPermissionBits } from '../discord/permissions';
 import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
 
 export const SESSION_COOKIE = 'dm_session';
@@ -51,10 +44,6 @@ function redirectUriFor(request: Request): string {
 	return `${new URL(request.url).origin}/auth/callback`;
 }
 
-function hasGuildsScope(scopes: string[]): boolean {
-	return scopes.includes('guilds');
-}
-
 /** ログイン後に戻すパス。同一オリジンの絶対パスだけ許可する（オープンリダイレクト防止）。 */
 export function safeNext(value: string | null): string {
 	if (value === null) return '/';
@@ -91,11 +80,15 @@ function randomNonce(): string {
 auth.get('/login', (c) => {
 	const oauthEnv = c.env as unknown as OAuthEnv;
 	const secret = clientSecret(c.env);
-	if (!secret || !oauthEnv.SESSION_SECRET) {
+	if (!secret || !oauthEnv.SESSION_SECRET || !oauthEnv.DISCORD_BOT_TOKEN) {
 		return c.json(
 			{
 				error: 'discord oauth is not configured',
-				missing: [...(!secret ? ['DISCORD_CLIENT_SECRET'] : []), ...(!oauthEnv.SESSION_SECRET ? ['SESSION_SECRET'] : [])],
+				missing: [
+					...(!secret ? ['DISCORD_CLIENT_SECRET'] : []),
+					...(!oauthEnv.SESSION_SECRET ? ['SESSION_SECRET'] : []),
+					...(!oauthEnv.DISCORD_BOT_TOKEN ? ['DISCORD_BOT_TOKEN'] : []),
+				],
 				hint: 'Discord Developer Portal の OAuth2 にリダイレクト URL を登録し、cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text で値を設定する',
 				redirectUri: redirectUriFor(c.req.raw),
 			},
@@ -142,11 +135,9 @@ auth.get('/callback', async (c) => {
 	};
 
 	let accessToken: string;
-	let scopes: string[];
 	try {
 		const token = await exchangeCode({ ...oauth, redirectUri: redirectUriFor(c.req.raw) }, code);
 		accessToken = token.accessToken;
-		scopes = token.scopes;
 	} catch (error) {
 		// Discord は secret 不一致を 401 invalid_client、code 失効を 400 invalid_grant で返す。
 		const status = error instanceof OAuthError ? error.status : 0;
@@ -161,47 +152,39 @@ auth.get('/callback', async (c) => {
 	}
 
 	const isApply = next.startsWith('/apply');
-	let guilds: UserGuild[] = [];
 	let inGuild: boolean | null = null;
-	// guilds スコープが付いていなければ一覧を取得できない（未参加とは異なる）。
-	if (!hasGuildsScope(scopes)) {
-		logError('oauth: guilds scope was not granted', new Error('scope に guilds が無い'), {
-			userId: user.id,
-			scopes: scopes.join(' '),
-		});
+	let canManage = false;
+
+	const rest = discordRestFor(oauthEnv);
+	try {
+		const member = await rest.getMember(user.id);
+		inGuild = true;
 		if (!isApply) {
-			c.header('Set-Cookie', clearState);
-			return c.redirect('/?login=scope');
-		}
-	} else {
-		try {
-			guilds = await fetchUserGuilds(accessToken);
-		} catch (error) {
-			return fail('guilds', 'guilds', error);
-		}
-		inGuild = guilds.some((guild) => guild.id === oauthEnv.DISCORD_GUILD_ID);
-		if (!inGuild) {
 			try {
-				inGuild = await isGuildMember({
-					botToken: oauthEnv.DISCORD_BOT_TOKEN,
-					guildId: oauthEnv.DISCORD_GUILD_ID,
-					userId: user.id,
-				});
+				const [guild, roles] = await Promise.all([rest.getGuild(), rest.getGuildRoles()]);
+				canManage = guild.owner_id === user.id || canManageGuild(memberPermissionBits(roles, member.roles, guild.id));
 			} catch (error) {
-				logError('oauth: membership check failed', error, { userId: user.id });
-				inGuild = null;
+				// 権限を確認できないだけなら「権限なし」にせず、Discord 側の障害として扱う。
+				return fail('permission', 'guilds', error);
 			}
 		}
-		console.log('oauth: membership', { userId: user.id, guilds: guilds.length, inGuild });
+	} catch (error) {
+		if (error instanceof DiscordApiError && error.status === 404) {
+			inGuild = false;
+		} else if (isApply) {
+			// 入部フォームは参加を確認できなくても、連携し直しの導線へ回せるようにする。
+			logError('oauth: membership check failed', error, { userId: user.id });
+		} else {
+			return fail('member', 'member', error);
+		}
 	}
-
-	const managedGuildIds = managedGuildIdsOf(guilds);
+	console.log('oauth: membership', { userId: user.id, inGuild, canManage });
 
 	const token = await signSession(oauthEnv.SESSION_SECRET, {
 		userId: user.id,
 		name: user.globalName ?? user.username,
 		inGuild,
-		managedGuildIds,
+		canManage,
 		exp: Date.now() + SESSION_TTL_MS,
 	});
 
@@ -213,7 +196,7 @@ auth.get('/callback', async (c) => {
 		return c.redirect('/apply?join=unknown');
 	}
 
-	if (managedGuildIds.length === 0) {
+	if (!canManage) {
 		c.header('Set-Cookie', clearState);
 		return c.redirect('/?login=forbidden');
 	}
@@ -234,7 +217,7 @@ auth.get('/me', async (c) => {
 					id: session.userId,
 					name: session.name,
 					inGuild: session.inGuild === true,
-					managedGuildIds: session.managedGuildIds ?? [],
+					canManage: session.canManage,
 				}
 			: null,
 	});

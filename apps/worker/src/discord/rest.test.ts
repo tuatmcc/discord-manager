@@ -8,8 +8,8 @@ function strictFetch(this: unknown, _input: RequestInfo | URL, _init?: RequestIn
 
 describe('DiscordRest', () => {
 	it('fetcher を this 付きで呼ばない（Illegal invocation の回帰テスト）', async () => {
-		const rest = new DiscordRest({ token: 't', fetcher: strictFetch as unknown as typeof fetch });
-		await expect(rest.getMember('1', '2')).resolves.toEqual({ ok: true });
+		const rest = new DiscordRest({ token: 't', guildId: '1', fetcher: strictFetch as unknown as typeof fetch });
+		await expect(rest.getMember('2')).resolves.toEqual({ ok: true });
 	});
 
 	it('429 は retry_after を待って再試行する', async () => {
@@ -21,8 +21,8 @@ describe('DiscordRest', () => {
 		const fetcher = (() => responses[Math.min(call++, responses.length - 1)]!()) as unknown as typeof fetch;
 		const sleep = vi.fn(async () => {});
 
-		const rest = new DiscordRest({ token: 't', fetcher, sleep });
-		await expect(rest.getMember('1', '2')).resolves.toEqual({ members: [] });
+		const rest = new DiscordRest({ token: 't', guildId: '1', fetcher, sleep });
+		await expect(rest.getMember('2')).resolves.toEqual({ members: [] });
 		expect(sleep).toHaveBeenCalledWith(10);
 		expect(call).toBe(2);
 	});
@@ -30,8 +30,8 @@ describe('DiscordRest', () => {
 	it('429 の retry_after が読めないときは既定値で続けない', async () => {
 		const fetcher = (() => Promise.resolve(new Response('not json', { status: 429 }))) as unknown as typeof fetch;
 		const sleep = vi.fn(async () => {});
-		const rest = new DiscordRest({ token: 't', fetcher, sleep });
-		await expect(rest.getMember('1', '2')).rejects.toThrow(/retry_after/);
+		const rest = new DiscordRest({ token: 't', guildId: '1', fetcher, sleep });
+		await expect(rest.getMember('2')).rejects.toThrow(/retry_after/);
 		expect(sleep).not.toHaveBeenCalled();
 	});
 
@@ -41,8 +41,8 @@ describe('DiscordRest', () => {
 			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 			return new Response('{"roles":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } });
 		}) as typeof fetch;
-		const rest = new DiscordRest({ token: 't', apiBase: 'http://127.0.0.1:8788', fetcher });
-		await rest.getMember('1', '2');
+		const rest = new DiscordRest({ token: 't', guildId: '1', apiBase: 'http://127.0.0.1:8788', fetcher });
+		await rest.getMember('2');
 		expect(requested).toBe('http://127.0.0.1:8788/guilds/1/members/2');
 	});
 
@@ -54,14 +54,14 @@ describe('DiscordRest', () => {
 			const body = url.endsWith('/users/@me') ? { id: 'bot-id' } : { roles: [] };
 			return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 		}) as typeof fetch;
-		const rest = new DiscordRest({ token: 't', apiBase: 'http://127.0.0.1:8788', fetcher });
-		await rest.getCurrentUserGuildMember('1');
+		const rest = new DiscordRest({ token: 't', guildId: '1', apiBase: 'http://127.0.0.1:8788', fetcher });
+		await rest.getCurrentUserGuildMember();
 		expect(requested).toEqual(['http://127.0.0.1:8788/users/@me', 'http://127.0.0.1:8788/guilds/1/members/bot-id']);
 	});
 
 	it('エラー応答は DiscordApiError にする', async () => {
 		const fetcher = (() => Promise.resolve(new Response('missing access', { status: 403 }))) as unknown as typeof fetch;
-		const rest = new DiscordRest({ token: 't', fetcher });
-		await expect(rest.getMember('1', '2')).rejects.toThrow(/403/);
+		const rest = new DiscordRest({ token: 't', guildId: '1', fetcher });
+		await expect(rest.getMember('2')).rejects.toThrow(/403/);
 	});
 });

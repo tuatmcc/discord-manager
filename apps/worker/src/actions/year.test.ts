@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import type { Member, PromotionCampaign, PromotionTarget } from '../domain/types';
 import * as queries from '../agent/queries';
 import { withTestDatabase } from '../testing/test-database';
@@ -79,7 +79,7 @@ function context(
 	}));
 	const enqueueRoleResync = vi.fn(async () => ({ enqueued: 1 }));
 	const recordAudit = vi.fn(async () => {});
-	const guildStore = {
+	const store = {
 		getSettings,
 		closeExpiredPromotionCampaign,
 		getOpenPromotionCampaign,
@@ -88,12 +88,11 @@ function context(
 		startPromotionCampaign,
 		enqueueRoleResync,
 		recordAudit,
-	} as unknown as GuildStoreApi;
+	} as unknown as StoreApi;
 	const ctx: ActionContext = {
-		guildId: 'g',
 		origin: 'origin' in options ? options.origin : ORIGIN,
 		actor: { id: ACTOR, name: 'admin', isAdmin: true },
-		guildStore,
+		store,
 		rest: {} as DiscordRest,
 		approval: null,
 	};
@@ -207,7 +206,7 @@ describe('year.rollover（実際の登録情報）', () => {
 		withTestDatabase(async (db) => {
 			queries.upsertMember(db, { discordId: TARGET, displayName: 'OKAZU', status: 'active', grade: 2 });
 
-			const guildStore = {
+			const store = {
 				getSettings: async () => queries.readSettings(db),
 				closeExpiredPromotionCampaign: async (now?: number) => {
 					const open = queries.getOpenPromotionCampaign(db);
@@ -222,12 +221,11 @@ describe('year.rollover（実際の登録情報）', () => {
 					queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
 				enqueueRoleResync: async () => ({ enqueued: 1 }),
 				recordAudit: async () => {},
-			} as unknown as GuildStoreApi;
+			} as unknown as StoreApi;
 			const ctx: ActionContext = {
-				guildId: 'g',
 				origin: ORIGIN,
 				actor: { id: ACTOR, name: 'admin', isAdmin: true },
-				guildStore,
+				store,
 				rest: {} as DiscordRest,
 				approval: null,
 			};

@@ -140,7 +140,6 @@ td {
 	cursor: default;
 }
 
-.guild-switcher,
 .menu-trigger {
 	display: flex;
 	align-items: center;
@@ -154,48 +153,6 @@ td {
 	cursor: pointer;
 }
 
-.guild-switcher {
-	position: relative;
-	gap: 0.25rem;
-	padding-inline: 0.25rem;
-}
-
-.guild-icon {
-	position: relative;
-	display: grid;
-	place-items: center;
-	width: 2.25rem;
-	aspect-ratio: 1;
-	overflow: hidden;
-	border-radius: 35%;
-	background: var(--color-accent);
-	color: var(--color-on-accent);
-	font-weight: 600;
-}
-
-.guild-icon img,
-.guild-switcher select {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-}
-
-.guild-icon img {
-	background: var(--color-bg);
-}
-
-.guild-switcher select {
-	opacity: 0;
-	font-size: 1rem;
-	cursor: pointer;
-}
-
-.guild-switcher:focus-within {
-	outline: 2px solid var(--color-accent);
-}
-
-.guild-switcher:hover,
 .menu-trigger:hover,
 .menu-trigger[data-popup-open],
 .session-menu button:hover {

@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import type { PendingField } from '../domain/types';
 import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
@@ -14,10 +14,9 @@ export type Actor = {
 };
 
 export type ActionContext = {
-	guildId: string;
 	origin?: string;
 	actor: Actor;
-	guildStore: GuildStoreApi;
+	store: StoreApi;
 	rest: DiscordRest;
 	/** 承認フローを経て再実行されたときだけ入る。 */
 	approval: { approvedBy: string } | null;

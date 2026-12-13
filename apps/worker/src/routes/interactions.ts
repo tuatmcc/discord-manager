@@ -3,7 +3,7 @@ import type { APIInteractionGuildMember, APIUser } from 'discord-api-types/v10';
 import { discordRestFor } from '../discord/rest';
 import { PONG, deferredResponseFor, isPing, isSupportedInteraction, readInteraction, type SupportedInteraction } from '../discord/protocol';
 import { container, text, v2Message, type Component } from '../discord/components';
-import { getGuildStore } from '../guild-store/client';
+import { getStore } from '../store/client';
 import { describeError, logError } from '../discord/errors';
 import { verifyDiscordSignature } from '../discord/verify';
 import { dispatch } from '../interactions/dispatch';
@@ -40,13 +40,13 @@ export function componentsFor(reply: Reply): Component[] {
 	return reply.components;
 }
 
-async function processInteraction(env: Env, interaction: SupportedInteraction, guildId: string, origin: string): Promise<void> {
+async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
 	const rest = discordRestFor(env);
-	const guildStore = getGuildStore(env, guildId);
+	const store = getStore(env);
 	const stage = (name: string, extra: Record<string, unknown> = {}) =>
 		console.log('stage', name, { interactionId: interaction.id, ...extra });
 
-	stage('start', { type: interaction.type, guildId });
+	stage('start', { type: interaction.type });
 
 	let components: Component[];
 	let actionId = 'unknown';
@@ -58,7 +58,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, g
 		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
 		stage('resolved', { actionId });
 
-		const reply = await dispatch({ guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
+		const reply = await dispatch({ origin, actor: toActor(interaction), resolved, store, rest });
 		components = componentsFor(reply);
 		stage('action-ok', { actionId });
 	} catch (error) {
@@ -92,7 +92,6 @@ function peekModalAction(interaction: SupportedInteraction): string | null {
 async function answerWithModal(
 	env: Env,
 	interaction: SupportedInteraction,
-	guildId: string,
 	actionId: string,
 	origin: string,
 ): Promise<
@@ -101,10 +100,10 @@ async function answerWithModal(
 	| null
 > {
 	const rest = discordRestFor(env);
-	const guildStore = getGuildStore(env, guildId);
+	const store = getStore(env);
 	const resolved = resolveInteraction(interaction);
 	try {
-		const reply = await dispatch({ guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
+		const reply = await dispatch({ origin, actor: toActor(interaction), resolved, store, rest });
 		console.log('stage', 'modal-answer', { interactionId: interaction.id, actionId, kind: reply.kind });
 		if (reply.kind === 'modal') {
 			return { type: InteractionResponseType.Modal, data: reply.modal };
@@ -159,19 +158,25 @@ interactions.post('/', async (c) => {
 			data: v2Message([container([text('この操作は MCC サーバー内で実行してください（DM では使えません）。')])]),
 		});
 	}
-	const guildId = interaction.guild_id;
+
+	if (interaction.guild_id !== c.env.DISCORD_GUILD_ID) {
+		return c.json({
+			type: InteractionResponseType.ChannelMessageWithSource,
+			data: v2Message([container([text('この bot は別のサーバー専用です。')])]),
+		});
+	}
 
 	// モーダルを開く action は defer できない（defer 後はモーダルを返せない）ので、
 	// ACK の前に実行して、そのまま type 9 を返す。この action は I/O を持たない前提。
 	const peeked = peekModalAction(interaction);
 	if (peeked) {
-		const answer = await answerWithModal(c.env, interaction, guildId, peeked, new URL(c.req.url).origin);
+		const answer = await answerWithModal(c.env, interaction, peeked, new URL(c.req.url).origin);
 		if (answer) return c.json(answer);
 	}
 
 	// Discord は3秒以内の初回応答を要求する。DO も REST も待たずに先に ACK を返す。
 	c.executionCtx.waitUntil(
-		processInteraction(c.env, interaction, guildId, new URL(c.req.url).origin).catch((error: unknown) => {
+		processInteraction(c.env, interaction, new URL(c.req.url).origin).catch((error: unknown) => {
 			console.error('processInteraction failed', { interactionId: interaction.id, error: String(error) });
 		}),
 	);

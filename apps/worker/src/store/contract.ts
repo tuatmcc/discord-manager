@@ -4,7 +4,7 @@ import type {
 	PromotionCampaign,
 	PromotionTarget,
 	AuditEntry,
-	GuildSettings,
+	Settings,
 	Member,
 	MemberDetail,
 	NewMember,
@@ -14,10 +14,10 @@ import type {
 	YearRecord,
 } from '../domain/types';
 
-export type GradeRoleUpdate = { settings: GuildSettings; conflictGrade: number | null };
+export type GradeRoleUpdate = { settings: Settings; conflictGrade: number | null };
 /** `enqueued` は、対応を変えたことで再同期の対象になった部員数。 */
 export type GradeRoleSetResult = GradeRoleUpdate & { enqueued: number };
-export type GradeRoleClearResult = { settings: GuildSettings; enqueued: number };
+export type GradeRoleClearResult = { settings: Settings; enqueued: number };
 
 export type ResetCounts = {
 	profileFields: number;
@@ -49,12 +49,12 @@ export type MemberStore = {
 	reconcileMembership(): Promise<MembershipReconcileResult>;
 };
 
-/** ギルド設定。owned。 */
+/** サーバー設定。owned。 */
 export type SettingsStore = {
-	getSettings(): Promise<GuildSettings>;
+	getSettings(): Promise<Settings>;
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
 	clearGradeRole(grade: number): Promise<GradeRoleClearResult>;
-	setApprovalChannel(channelId: string | null): Promise<GuildSettings>;
+	setApprovalChannel(channelId: string | null): Promise<Settings>;
 };
 
 /**
@@ -138,9 +138,9 @@ export type AuditStore = {
  * 呼び出し側は必要な型だけを受け取れる。
  *
  * 実装は同期でも Promise でもよい（DO の RPC は呼び出し側で await される）。
- * この型を `GuildAgent` に `implements` させることで、契約と実装の乖離をコンパイル時に検出する。
+ * この型を `Store` に `implements` させることで、契約と実装の乖離をコンパイル時に検出する。
  */
-export type GuildStoreApi = Awaitable<
+export type StoreApi = Awaitable<
 	MemberStore & SettingsStore & RoleSyncStore & MemberResetStore & PromotionStore & YearStore & ApprovalStore & AuditStore
 >;
 

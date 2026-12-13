@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, errorText, isAuthError } from '../api/error';
 import { membersQuery, pendingQuery, roleQueueQuery, rolesQuery, settingsQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
-import { useGuild } from './guild';
 import { useNotice } from './notice';
 import { AssistantSection } from '../features/assistant/assistant-section';
 import { MembersSection } from '../features/members/members-section';
@@ -15,13 +14,12 @@ import { SummarySection } from '../features/summary/summary-section';
 import { YearSection } from '../features/year/year-section';
 
 export function DashboardPage() {
-	const { guildId } = useGuild();
 	const { notice, showNotice } = useNotice();
-	const roles = useQuery(rolesQuery(guildId));
-	const members = useQuery(membersQuery(guildId));
-	const settings = useQuery(settingsQuery(guildId));
-	const pending = useQuery(pendingQuery(guildId));
-	const queue = useQuery(roleQueueQuery(guildId));
+	const roles = useQuery(rolesQuery);
+	const members = useQuery(membersQuery);
+	const settings = useQuery(settingsQuery);
+	const pending = useQuery(pendingQuery);
+	const queue = useQuery(roleQueueQuery);
 
 	const authError = [roles.error, members.error, settings.error, pending.error, queue.error].find(isAuthError);
 	useAuthGuard(authError);

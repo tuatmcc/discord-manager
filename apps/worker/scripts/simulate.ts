@@ -11,7 +11,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import {
-	DEFAULT_GUILD_ID,
 	ackText,
 	commandInteraction,
 	componentInteraction,
@@ -28,7 +27,6 @@ type CliValues = {
 	user?: string;
 	name?: string;
 	admin?: boolean;
-	guild?: string;
 	option?: string[];
 	component?: string;
 	modal?: string;
@@ -45,7 +43,6 @@ const { values, positionals } = parseArgs({
 		user: { type: 'string' },
 		name: { type: 'string' },
 		admin: { type: 'boolean', default: false },
-		guild: { type: 'string' },
 		option: { type: 'string', multiple: true },
 		component: { type: 'string' },
 		modal: { type: 'string' },
@@ -58,7 +55,6 @@ const { values, positionals } = parseArgs({
 });
 
 const cli = values as CliValues;
-const guildId = cli.guild ?? DEFAULT_GUILD_ID;
 const userId = cli.user ?? '111111111111111111';
 const userName = cli.name ?? 'sim-user';
 const user: SimulationUser = { id: userId, name: userName, admin: cli.admin === true };
@@ -77,15 +73,15 @@ function keyValue(values: string[] | undefined, label: string): Record<string, s
 
 function buildPayload() {
 	if (cli.ping) return pingInteraction();
-	if (cli.component) return componentInteraction({ customId: cli.component, user, guildId });
+	if (cli.component) return componentInteraction({ customId: cli.component, user });
 	if (cli.modal) {
-		return modalSubmitInteraction({ customId: cli.modal, values: keyValue(cli.value, '--value'), user, guildId });
+		return modalSubmitInteraction({ customId: cli.modal, values: keyValue(cli.value, '--value'), user });
 	}
 	const path = positionals.join(' ').trim();
 	if (!path) {
 		throw new Error('コマンドを指定してください（例: simulate --url http://127.0.0.1:8787 member whoami --user 123...）');
 	}
-	return commandInteraction({ path, options: keyValue(cli.option, '--option'), user, guildId });
+	return commandInteraction({ path, options: keyValue(cli.option, '--option'), user });
 }
 
 type DevKeys = { publicKey: string; privateKey: string };

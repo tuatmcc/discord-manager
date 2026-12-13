@@ -6,7 +6,7 @@ import type { RoleOp, RoleQueueState } from '../domain/role-job';
  * 永続化するデータの出どころ。テーブルを足すときは、どれに当たるかを決めてから
  * 置き場所を選ぶ。
  *
- * - owned: このシステムが正。`guild_config`, `grade_roles`, `members.grade`,
+ * - owned: このシステムが正。`config`, `grade_roles`, `members.grade`,
  *   `member_profile_fields`, `member_year_records`, `pending_actions`, `audit_log`,
  *   `promotion_*`。
  * - mirrored: 外部が正で、写しを持つ。`members.status` と `members.username` は
@@ -66,8 +66,8 @@ export const memberYearRecords = sqliteTable(
 	(table) => [primaryKey({ columns: [table.discordId, table.fiscalYear] }), index('idx_year_records_year').on(table.fiscalYear)],
 );
 
-/** システムが正を持つギルド設定。行は常に1つ（id = 1）。 */
-export const guildConfig = sqliteTable('guild_config', {
+/** システムが正を持つサーバー設定。行は常に1つ（id = 1）。 */
+export const config = sqliteTable('config', {
 	id: integer('id').primaryKey(),
 	fiscalStartMonth: integer('fiscal_start_month').notNull(),
 	approvalChannelId: text('approval_channel_id'),

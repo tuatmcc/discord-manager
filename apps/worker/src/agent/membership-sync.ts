@@ -1,6 +1,6 @@
 import type { DiscordRest } from '../discord/rest';
 import { DiscordApiError } from '../discord/rest';
-import type { MembershipReconcileResult } from '../guild-store/contract';
+import type { MembershipReconcileResult } from '../store/contract';
 import type { Database } from './database';
 import * as queries from './queries';
 import { syncMemberRoles } from './role-sync-service';
@@ -11,11 +11,7 @@ const MEMBERSHIP_CHECK_CONCURRENCY = 8;
  * Discord の在籍（外部が正）を、登録情報の写しへ反映する。
  * サーバーにいない在籍者を脱退にし、戻ってきた脱退者を在籍に戻す。
  */
-export async function reconcileMembership(params: {
-	db: Database;
-	guildId: string;
-	rest: DiscordRest;
-}): Promise<MembershipReconcileResult> {
+export async function reconcileMembership(params: { db: Database; rest: DiscordRest }): Promise<MembershipReconcileResult> {
 	const members = queries.listMembers(params.db).filter((member) => member.status === 'active' || member.status === 'left');
 	if (members.length === 0) return { checked: 0, left: 0, reactivated: 0 };
 
@@ -57,19 +53,19 @@ export async function reconcileMembership(params: {
 }
 
 /** ロール一覧が引けなくても、存在確認なしで同期を続ける。 */
-async function guildRoleIds(params: { guildId: string; rest: DiscordRest }): Promise<ReadonlySet<string> | undefined> {
+async function guildRoleIds(params: { rest: DiscordRest }): Promise<ReadonlySet<string> | undefined> {
 	try {
-		const roles = await params.rest.getGuildRoles(params.guildId);
+		const roles = await params.rest.getGuildRoles();
 		return new Set(roles.map((role) => role.id));
 	} catch (error) {
-		console.error('membership sync: failed to fetch guild roles', { guildId: params.guildId, error: String(error) });
+		console.error('membership sync: failed to fetch guild roles', { error: String(error) });
 		return undefined;
 	}
 }
 
-async function isGuildMember(params: { db: Database; guildId: string; rest: DiscordRest }, discordId: string): Promise<boolean> {
+async function isGuildMember(params: { db: Database; rest: DiscordRest }, discordId: string): Promise<boolean> {
 	try {
-		const member = await params.rest.getMember(params.guildId, discordId);
+		const member = await params.rest.getMember(discordId);
 		queries.setMemberUsername(params.db, discordId, member.user.username);
 		return true;
 	} catch (error) {

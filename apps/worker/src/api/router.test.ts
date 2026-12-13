@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { ChannelType } from 'discord-api-types/v10';
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
@@ -26,29 +26,27 @@ const member: Member = {
 	updatedAt: 3,
 };
 
-function testApp(runAction: RunAction, agent: Partial<GuildStoreApi> = {}, rest: Record<string, unknown> = {}) {
+function testApp(runAction: RunAction, agent: Partial<StoreApi> = {}, rest: Record<string, unknown> = {}) {
 	const app = new Hono<{
 		Variables: {
-			guildStore: GuildStoreApi;
+			store: StoreApi;
 			rest: DiscordRest;
-			guildId: string;
 			runAction: RunAction;
 			askAssistant: AskAssistant;
 		};
 	}>();
-	app.use('/g/:guildId/*', async (c, next) => {
-		c.set('guildStore', {
+	app.use('/*', async (c, next) => {
+		c.set('store', {
 			getSettings: async () => settings,
 			getMember: async () => member,
 			...agent,
-		} as unknown as GuildStoreApi);
+		} as unknown as StoreApi);
 		c.set('rest', rest as unknown as DiscordRest);
-		c.set('guildId', GUILD_ID);
 		c.set('runAction', runAction);
 		c.set('askAssistant', async () => ({ reply: '', actions: [] }));
 		await next();
 	});
-	app.route('/g/:guildId', api);
+	app.route('/', api);
 	return app;
 }
 
@@ -71,7 +69,7 @@ function gradeRoleApp() {
 }
 
 function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
-	return app.request(`/g/${GUILD_ID}/members/${DISCORD_ID}/grade`, {
+	return app.request(`/members/${DISCORD_ID}/grade`, {
 		method: 'PUT',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ grade }),
@@ -97,10 +95,10 @@ describe('GET /pending', () => {
 			input: { profile: { fullName: 'サンプル太郎', studentId: '12345678' } },
 			fields: [{ ...field, rawValue: 'サンプル太郎' }],
 		};
-		const listPending = vi.fn<GuildStoreApi['listPending']>(async () => [legacyRow]);
+		const listPending = vi.fn<StoreApi['listPending']>(async () => [legacyRow]);
 		const app = testApp(mockRunAction(), { listPending });
 
-		const response = await app.request(`/g/${GUILD_ID}/pending`);
+		const response = await app.request(`/pending`);
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ pending: [{ ...row, fields: [field] }] });
@@ -133,7 +131,7 @@ describe('POST /pending/:id/notify', () => {
 				getSettings: async () => ({ ...settings, approvalChannelId: '999999999999999999' }),
 			},
 			{ sendMessage },
-		).request(`/g/${GUILD_ID}/pending/${pending.id}/notify`, { method: 'POST' });
+		).request(`/pending/${pending.id}/notify`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ ok: true, message: '承認依頼を送り直しました。' });
@@ -143,7 +141,7 @@ describe('POST /pending/:id/notify', () => {
 	it('通知先が未設定なら 400 で送らない', async () => {
 		const sendMessage = vi.fn(async () => ({}));
 		const response = await testApp(mockRunAction(), { getPending: async () => pending }, { sendMessage }).request(
-			`/g/${GUILD_ID}/pending/${pending.id}/notify`,
+			`/pending/${pending.id}/notify`,
 			{ method: 'POST' },
 		);
 
@@ -154,7 +152,7 @@ describe('POST /pending/:id/notify', () => {
 	it('承認待ちでない申請は 409', async () => {
 		const response = await testApp(mockRunAction(), {
 			getPending: async () => ({ ...pending, state: 'approved' as const }),
-		}).request(`/g/${GUILD_ID}/pending/${pending.id}/notify`, { method: 'POST' });
+		}).request(`/pending/${pending.id}/notify`, { method: 'POST' });
 
 		expect(response.status).toBe(409);
 	});
@@ -190,7 +188,7 @@ describe('PUT /members/:discordId/grade', () => {
 
 	it('JSON null は 400', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/grade`, {
+		const response = await testApp(runAction).request(`/members/${DISCORD_ID}/grade`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: 'null',
@@ -205,7 +203,7 @@ describe('PUT /members/:discordId/grade', () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
 		for (const discordId of ['abc', '1', '123456789012345678901']) {
-			const response = await app.request(`/g/${GUILD_ID}/members/${discordId}/grade`, {
+			const response = await app.request(`/members/${discordId}/grade`, {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ grade: 3 }),
@@ -225,12 +223,12 @@ describe('PUT /members/:discordId/grade', () => {
 
 describe('POST /members/sync', () => {
 	it('Discord の在籍状況を反映した件数を返す', async () => {
-		const reconcileMembership = vi.fn<GuildStoreApi['reconcileMembership']>(async () => ({
+		const reconcileMembership = vi.fn<StoreApi['reconcileMembership']>(async () => ({
 			checked: 3,
 			left: 1,
 			reactivated: 2,
 		}));
-		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/g/${GUILD_ID}/members/sync`, { method: 'POST' });
+		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/members/sync`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ checked: 3, left: 1, reactivated: 2 });
@@ -238,10 +236,10 @@ describe('POST /members/sync', () => {
 	});
 
 	it('同期に失敗したら 502 で error を返す', async () => {
-		const reconcileMembership = vi.fn<GuildStoreApi['reconcileMembership']>(async () => {
+		const reconcileMembership = vi.fn<StoreApi['reconcileMembership']>(async () => {
 			throw new Error('全員がサーバーにいないと判定されたため、同期を中断しました。');
 		});
-		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/g/${GUILD_ID}/members/sync`, { method: 'POST' });
+		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/members/sync`, { method: 'POST' });
 
 		expect(response.status).toBe(502);
 		await expect(response.json()).resolves.toEqual({ error: 'Discord との同期に失敗しました。時間をおいてもう一度試してください。' });
@@ -251,7 +249,7 @@ describe('POST /members/sync', () => {
 describe('学年ロールの設定 API', () => {
 	it('PUT は member.roles.set を action 経由で呼ぶ', async () => {
 		const { app, runAction, saved } = gradeRoleApp();
-		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+		const response = await app.request(`/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
@@ -263,14 +261,11 @@ describe('学年ロールの設定 API', () => {
 	});
 
 	it('action が forbidden を返したら 403 で error を返す', async () => {
-		const response = await testApp(failedRunAction('forbidden', '管理者権限が必要です。')).request(
-			`/g/${GUILD_ID}/settings/grade-roles/2`,
-			{
-				method: 'PUT',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ roleId: ROLE_ID }),
-			},
-		);
+		const response = await testApp(failedRunAction('forbidden', '管理者権限が必要です。')).request(`/settings/grade-roles/2`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ roleId: ROLE_ID }),
+		});
 
 		expect(response.status).toBe(403);
 		await expect(response.json()).resolves.toEqual({ error: '管理者権限が必要です。' });
@@ -279,7 +274,7 @@ describe('学年ロールの設定 API', () => {
 	it('action が conflict を返したら 409 で error を返す', async () => {
 		const message = '学部2年はすでにこのロールを使っています。先にそちらを外してください。';
 		const app = testApp(failedRunAction('conflict', message));
-		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
+		const response = await app.request(`/settings/grade-roles/3`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
@@ -292,7 +287,7 @@ describe('学年ロールの設定 API', () => {
 	it('action が invalid を返したら 400 で error を返す', async () => {
 		const message = 'ロール `123456789012345678` はこのサーバーに無い。';
 		const app = testApp(failedRunAction('invalid', message));
-		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/3`, {
+		const response = await app.request(`/settings/grade-roles/3`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
@@ -304,7 +299,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('action が unavailable を返したら 502 で error を返す', async () => {
 		const app = testApp(failedRunAction('unavailable'));
-		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' });
+		const response = await app.request(`/settings/grade-roles/2`, { method: 'DELETE' });
 
 		expect(response.status).toBe(502);
 		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
@@ -321,7 +316,7 @@ describe('学年ロールの設定 API', () => {
 			data: { settings: current },
 		}));
 		const app = testApp(runAction, { getSettings: async () => current });
-		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+		const response = await app.request(`/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
@@ -333,7 +328,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('@everyone も router では弾かず、action の invalid を 400 にする', async () => {
 		const runAction = failedRunAction('invalid', '@everyone は学年ロールに割り当てられない。');
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+		const response = await testApp(runAction).request(`/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: GUILD_ID }),
@@ -345,7 +340,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('PUT の JSON null は 400', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+		const response = await testApp(runAction).request(`/settings/grade-roles/2`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: 'null',
@@ -358,7 +353,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('DELETE は member.roles.clear を action 経由で呼ぶ', async () => {
 		const runAction = mockRunAction('ok', null, { settings });
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' });
+		const response = await testApp(runAction).request(`/settings/grade-roles/2`, { method: 'DELETE' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
@@ -371,12 +366,12 @@ describe('学年ロールの設定 API', () => {
 		const requests = [
 			() => putGrade(app, 3),
 			() =>
-				app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
+				app.request(`/settings/grade-roles/2`, {
 					method: 'PUT',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({ roleId: ROLE_ID }),
 				}),
-			() => app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, { method: 'DELETE' }),
+			() => app.request(`/settings/grade-roles/2`, { method: 'DELETE' }),
 		];
 
 		for (const request of requests) {
@@ -388,7 +383,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('DELETE は登録情報に残った使わない学年も受け付ける', async () => {
 		const runAction = mockRunAction('ok', null, { settings });
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/grade-roles/7`, { method: 'DELETE' });
+		const response = await testApp(runAction).request(`/settings/grade-roles/7`, { method: 'DELETE' });
 
 		expect(response.status).toBe(200);
 		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 7 });
@@ -398,10 +393,10 @@ describe('学年ロールの設定 API', () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
 		for (const grade of ['0', '100', '2.5', 'abc']) {
-			const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/${grade}`, { method: 'DELETE' });
+			const response = await app.request(`/settings/grade-roles/${grade}`, { method: 'DELETE' });
 			expect(response.status, grade).toBe(400);
 		}
-		const put = await app.request(`/g/${GUILD_ID}/settings/grade-roles/7`, {
+		const put = await app.request(`/settings/grade-roles/7`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ roleId: ROLE_ID }),
@@ -421,7 +416,7 @@ describe('承認依頼チャンネル API', () => {
 		];
 		const app = testApp(mockRunAction(), {}, { getGuildChannels: async () => channels });
 
-		const response = await app.request(`/g/${GUILD_ID}/channels`);
+		const response = await app.request(`/channels`);
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({
@@ -434,7 +429,7 @@ describe('承認依頼チャンネル API', () => {
 
 	it('PUT は pending.channel.set を呼び、保存後の settings を返す', async () => {
 		const runAction = mockRunAction('ok', null, { settings });
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/approval-channel`, {
+		const response = await testApp(runAction).request(`/settings/approval-channel`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ channelId: ROLE_ID }),
@@ -447,7 +442,7 @@ describe('承認依頼チャンネル API', () => {
 
 	it('PUT の channelId が不正なら 400', async () => {
 		const runAction = mockRunAction();
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/approval-channel`, {
+		const response = await testApp(runAction).request(`/settings/approval-channel`, {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ channelId: 'abc' }),
@@ -459,7 +454,7 @@ describe('承認依頼チャンネル API', () => {
 
 	it('DELETE は pending.channel.clear を呼ぶ', async () => {
 		const runAction = mockRunAction('ok', null, { settings });
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/settings/approval-channel`, { method: 'DELETE' });
+		const response = await testApp(runAction).request(`/settings/approval-channel`, { method: 'DELETE' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
@@ -470,7 +465,7 @@ describe('承認依頼チャンネル API', () => {
 describe('POST /members/:discordId/reset', () => {
 	it('member.reset を呼び、承認待ちの id を返す', async () => {
 		const runAction = mockRunAction('承認待ちに追加しました。', 'pa_reset');
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/reset`, { method: 'POST' });
+		const response = await testApp(runAction).request(`/members/${DISCORD_ID}/reset`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ message: '承認待ちに追加しました。', pendingId: 'pa_reset' });
@@ -481,7 +476,7 @@ describe('POST /members/:discordId/reset', () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
 		for (const discordId of ['abc', '1', '123456789012345678901']) {
-			const response = await app.request(`/g/${GUILD_ID}/members/${discordId}/reset`, { method: 'POST' });
+			const response = await app.request(`/members/${discordId}/reset`, { method: 'POST' });
 			expect(response.status, discordId).toBe(400);
 		}
 		expect(runAction).not.toHaveBeenCalled();
@@ -489,7 +484,7 @@ describe('POST /members/:discordId/reset', () => {
 
 	it('action が失敗したら 500 で error を返す', async () => {
 		const runAction = failedRunAction(null);
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/members/${DISCORD_ID}/reset`, { method: 'POST' });
+		const response = await testApp(runAction).request(`/members/${DISCORD_ID}/reset`, { method: 'POST' });
 
 		expect(response.status).toBe(500);
 		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
@@ -499,7 +494,7 @@ describe('POST /members/:discordId/reset', () => {
 describe('POST /years/:fiscalYear/snapshot', () => {
 	it('year.snapshot を年度つきで呼ぶ', async () => {
 		const runAction = mockRunAction('2026年度のスナップショットを記録した。');
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2026/snapshot`, { method: 'POST' });
+		const response = await testApp(runAction).request(`/years/2026/snapshot`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ message: '2026年度のスナップショットを記録した。' });
@@ -510,7 +505,7 @@ describe('POST /years/:fiscalYear/snapshot', () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
 		for (const fiscalYear of ['1999', '2101', '2026.5', 'abc']) {
-			const response = await app.request(`/g/${GUILD_ID}/years/${fiscalYear}/snapshot`, { method: 'POST' });
+			const response = await app.request(`/years/${fiscalYear}/snapshot`, { method: 'POST' });
 			expect(response.status, fiscalYear).toBe(400);
 		}
 		expect(runAction).not.toHaveBeenCalled();
@@ -518,7 +513,7 @@ describe('POST /years/:fiscalYear/snapshot', () => {
 
 	it('action が失敗したら 500 で error を返す', async () => {
 		const runAction = failedRunAction(null);
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2026/snapshot`, { method: 'POST' });
+		const response = await testApp(runAction).request(`/years/2026/snapshot`, { method: 'POST' });
 
 		expect(response.status).toBe(500);
 		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
@@ -528,7 +523,7 @@ describe('POST /years/:fiscalYear/snapshot', () => {
 describe('POST /years/:fiscalYear/rollover', () => {
 	it('year.rollover を年度つきで呼び、承認待ちの id を返す', async () => {
 		const runAction = mockRunAction('承認待ちに追加しました。', 'pa_rollover');
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2027/rollover`, { method: 'POST' });
+		const response = await testApp(runAction).request(`/years/2027/rollover`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ message: '承認待ちに追加しました。', pendingId: 'pa_rollover' });
@@ -539,14 +534,14 @@ describe('POST /years/:fiscalYear/rollover', () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
 		for (const fiscalYear of ['1999', '2101', '2026.5', 'abc']) {
-			const response = await app.request(`/g/${GUILD_ID}/years/${fiscalYear}/rollover`, { method: 'POST' });
+			const response = await app.request(`/years/${fiscalYear}/rollover`, { method: 'POST' });
 			expect(response.status, fiscalYear).toBe(400);
 		}
 		expect(runAction).not.toHaveBeenCalled();
 	});
 
 	it('action が invalid を返したら 400 で error を返す', async () => {
-		const response = await testApp(failedRunAction('invalid', '対象者がいません。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+		const response = await testApp(failedRunAction('invalid', '対象者がいません。')).request(`/years/2027/rollover`, {
 			method: 'POST',
 		});
 
@@ -555,7 +550,7 @@ describe('POST /years/:fiscalYear/rollover', () => {
 	});
 
 	it('action が conflict を返したら 409 で error を返す', async () => {
-		const response = await testApp(failedRunAction('conflict', '実行中。')).request(`/g/${GUILD_ID}/years/2027/rollover`, {
+		const response = await testApp(failedRunAction('conflict', '実行中。')).request(`/years/2027/rollover`, {
 			method: 'POST',
 		});
 
@@ -565,7 +560,7 @@ describe('POST /years/:fiscalYear/rollover', () => {
 
 	it('action が失敗したら 500 で error を返す', async () => {
 		const runAction = failedRunAction(null);
-		const response = await testApp(runAction).request(`/g/${GUILD_ID}/years/2027/rollover`, { method: 'POST' });
+		const response = await testApp(runAction).request(`/years/2027/rollover`, { method: 'POST' });
 
 		expect(response.status).toBe(500);
 		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
@@ -579,7 +574,7 @@ describe('GET /years/:fiscalYear/rollover', () => {
 		const response = await testApp(mockRunAction(), {
 			getOpenPromotionCampaign: async () => open,
 			getPromotionCampaign: async () => campaign,
-		}).request(`/g/${GUILD_ID}/years/2027/rollover`);
+		}).request(`/years/2027/rollover`);
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({
@@ -589,7 +584,7 @@ describe('GET /years/:fiscalYear/rollover', () => {
 	});
 
 	it('2000〜2100 の整数でなければ 400', async () => {
-		const response = await testApp(mockRunAction()).request(`/g/${GUILD_ID}/years/1999/rollover`);
+		const response = await testApp(mockRunAction()).request(`/years/1999/rollover`);
 		expect(response.status).toBe(400);
 	});
 });

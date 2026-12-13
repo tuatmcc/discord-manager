@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ComponentType } from 'discord-api-types/v10';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionContext } from './types';
@@ -19,10 +19,9 @@ function flatten(nodes: unknown[]): AnyButton[] {
 
 function context(origin?: string): ActionContext {
 	return {
-		guildId: 'g',
 		origin,
 		actor: { id: '111111111111111111', name: 'okazu', isAdmin: false },
-		guildStore: {} as GuildStoreApi,
+		store: {} as StoreApi,
 		rest: {} as DiscordRest,
 		approval: null,
 	};
@@ -69,7 +68,7 @@ describe('member.apply', () => {
 
 describe('member.pending', () => {
 	it('承認待ちが無ければその旨を返す', async () => {
-		const ctx = { ...context(), guildStore: { listPending: async () => [] } as unknown as GuildStoreApi };
+		const ctx = { ...context(), store: { listPending: async () => [] } as unknown as StoreApi };
 		const result = await memberPending.run(ctx, {});
 		if (result.kind !== 'reply') throw new Error('reply を期待した');
 		expect(plainText(result.components)).toContain('承認待ちの申請はありません');
@@ -78,7 +77,7 @@ describe('member.pending', () => {
 	it('承認ボタンつきで一覧する', async () => {
 		const ctx = {
 			...context(),
-			guildStore: {
+			store: {
 				listPending: async () => [
 					{
 						id: 'pa_12345678',
@@ -94,7 +93,7 @@ describe('member.pending', () => {
 						resolvedAt: null,
 					},
 				],
-			} as unknown as GuildStoreApi,
+			} as unknown as StoreApi,
 		};
 		const result = await memberPending.run(ctx, {});
 		if (result.kind !== 'reply') throw new Error('reply を期待した');

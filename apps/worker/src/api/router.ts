@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
-import type { GuildStoreApi } from '../guild-store/contract';
-import type { GuildSettings, Member, PromotionCampaign } from '../domain/types';
+import type { StoreApi } from '../store/contract';
+import type { Settings, Member, PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
 import { isAssignableGrade, isStoredGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
@@ -23,11 +23,10 @@ export type RunAction = (actionId: string, input: Record<string, unknown>) => Pr
 
 export type ResolvePending = (verb: 'approve' | 'deny', id: string) => Promise<ActionOutcome>;
 
-type GuildApiEnv = {
+type ApiEnv = {
 	Variables: {
-		guildStore: GuildStoreApi;
+		store: StoreApi;
 		rest: DiscordRest;
-		guildId: string;
 		runAction: RunAction;
 		askAssistant: AskAssistant;
 		resolvePending: ResolvePending;
@@ -77,7 +76,7 @@ function promotionCampaignView(campaign: PromotionCampaign) {
 }
 
 function pendingDecision(verb: 'approve' | 'deny') {
-	return async (c: Context<GuildApiEnv, `/pending/:id/${typeof verb}`>) => {
+	return async (c: Context<ApiEnv, `/pending/:id/${typeof verb}`>) => {
 		const outcome = await c.get('resolvePending')(verb, c.req.param('id'));
 		if (outcome.status === 'error') {
 			return c.json({ ok: false, message: outcome.message }, actionErrorStatus(outcome.code));
@@ -86,32 +85,32 @@ function pendingDecision(verb: 'approve' | 'deny') {
 	};
 }
 
-export const api = new Hono<GuildApiEnv>()
+export const api = new Hono<ApiEnv>()
 	.get('/settings', async (c) => {
-		return c.json({ settings: await c.get('guildStore').getSettings() });
+		return c.json({ settings: await c.get('store').getSettings() });
 	})
 	.get('/roles', async (c) => {
 		try {
-			const guildId = c.get('guildId');
+			const rest = c.get('rest');
 			const [roles, bot, settings] = await Promise.all([
-				c.get('rest').getGuildRoles(guildId),
-				c.get('rest').getCurrentUserGuildMember(guildId),
-				c.get('guildStore').getSettings(),
+				rest.getGuildRoles(),
+				rest.getCurrentUserGuildMember(),
+				c.get('store').getSettings(),
 			]);
 			const existingRoleIds = new Set(roles.map((role) => role.id));
 			const missingGradeRoles = staleGradeRoles(settings.gradeRoleIds, existingRoleIds);
-			return c.json({ roles: assignableRoles(roles, guildId, bot.roles), missingGradeRoles });
+			return c.json({ roles: assignableRoles(roles, rest.guildId, bot.roles), missingGradeRoles });
 		} catch (error) {
-			logError('api: failed to fetch guild roles', error, { guildId: c.get('guildId') });
+			logError('api: failed to fetch guild roles', error);
 			return c.json({ error: 'failed to fetch guild roles' }, 502);
 		}
 	})
 	.get('/channels', async (c) => {
 		try {
-			const channels = await c.get('rest').getGuildChannels(c.get('guildId'));
+			const channels = await c.get('rest').getGuildChannels();
 			return c.json({ channels: approvalChannels(channels) });
 		} catch (error) {
-			logError('api: failed to fetch guild channels', error, { guildId: c.get('guildId') });
+			logError('api: failed to fetch guild channels', error);
 			return c.json({ error: 'failed to fetch guild channels' }, 502);
 		}
 	})
@@ -132,7 +131,7 @@ export const api = new Hono<GuildApiEnv>()
 			const outcome = await c.get('runAction')('member.roles.set', { grade, roleId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-			const { settings } = outcome.data as { settings: GuildSettings };
+			const { settings } = outcome.data as { settings: Settings };
 			return c.json({ settings });
 		},
 	)
@@ -143,7 +142,7 @@ export const api = new Hono<GuildApiEnv>()
 		const outcome = await c.get('runAction')('member.roles.clear', { grade });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-		const { settings } = outcome.data as { settings: GuildSettings };
+		const { settings } = outcome.data as { settings: Settings };
 		return c.json({ settings });
 	})
 	.put(
@@ -160,7 +159,7 @@ export const api = new Hono<GuildApiEnv>()
 			const outcome = await c.get('runAction')('pending.channel.set', { channelId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-			const { settings } = outcome.data as { settings: GuildSettings };
+			const { settings } = outcome.data as { settings: Settings };
 			return c.json({ settings });
 		},
 	)
@@ -168,11 +167,11 @@ export const api = new Hono<GuildApiEnv>()
 		const outcome = await c.get('runAction')('pending.channel.clear', {});
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-		const { settings } = outcome.data as { settings: GuildSettings };
+		const { settings } = outcome.data as { settings: Settings };
 		return c.json({ settings });
 	})
 	.get('/pending', async (c) => {
-		const rows = await c.get('guildStore').listPending('open');
+		const rows = await c.get('store').listPending('open');
 		const pending = rows.map((row) => ({
 			id: row.id,
 			actionId: row.actionId,
@@ -190,7 +189,7 @@ export const api = new Hono<GuildApiEnv>()
 	.post('/pending/:id/approve', pendingDecision('approve'))
 	.post('/pending/:id/deny', pendingDecision('deny'))
 	.post('/pending/:id/notify', async (c) => {
-		const store = c.get('guildStore');
+		const store = c.get('store');
 		const pending = await store.getPending(c.req.param('id'));
 		if (!pending) return c.json({ error: '対象の申請が見つかりません。' }, 404);
 		if (pending.state !== 'open') return c.json({ error: '承認待ちの申請ではありません。' }, 409);
@@ -225,11 +224,11 @@ export const api = new Hono<GuildApiEnv>()
 		},
 	)
 	.get('/role-queue', async (c) => {
-		const guildStore = c.get('guildStore');
+		const store = c.get('store');
 		const [queue, failed, recent] = await Promise.all([
-			guildStore.roleQueueStatus(),
-			guildStore.listRoleJobs({ states: ['failed'], limit: 10 }),
-			guildStore.listRoleJobs({ limit: 20 }),
+			store.roleQueueStatus(),
+			store.listRoleJobs({ states: ['failed'], limit: 10 }),
+			store.listRoleJobs({ limit: 20 }),
 		]);
 		const jobs: RoleJobView[] = [];
 		const seen = new Set<string>();
@@ -248,22 +247,22 @@ export const api = new Hono<GuildApiEnv>()
 		if (grade !== undefined && Number.isNaN(grade)) {
 			return c.json({ error: 'grade must be a number' }, 400);
 		}
-		const members = await c.get('guildStore').listDashboardMembers({ status, grade });
+		const members = await c.get('store').listDashboardMembers({ status, grade });
 		c.header('Cache-Control', 'private, no-store');
 		return c.json({ members });
 	})
 	.post('/members/sync', async (c) => {
 		try {
-			return c.json(await c.get('guildStore').reconcileMembership());
+			return c.json(await c.get('store').reconcileMembership());
 		} catch (error) {
-			logError('api: failed to reconcile membership', error, { guildId: c.get('guildId') });
+			logError('api: failed to reconcile membership', error);
 			return c.json({ error: 'Discord との同期に失敗しました。時間をおいてもう一度試してください。' }, 502);
 		}
 	})
 	.post('/members/:discordId/sync-roles', async (c) => {
-		const guildStore = c.get('guildStore');
-		const result = await guildStore.syncMemberRoles(c.req.param('discordId'));
-		return c.json({ queued: result.queued, status: await guildStore.roleQueueStatus() });
+		const store = c.get('store');
+		const result = await store.syncMemberRoles(c.req.param('discordId'));
+		return c.json({ queued: result.queued, status: await store.roleQueueStatus() });
 	})
 	.put(
 		'/members/:discordId/grade',
@@ -299,12 +298,12 @@ export const api = new Hono<GuildApiEnv>()
 		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
 	})
 	.post('/sync-roles', async (c) => {
-		const guildStore = c.get('guildStore');
-		const { enqueued } = await guildStore.enqueueRoleResync();
-		return c.json({ enqueued, status: await guildStore.roleQueueStatus() });
+		const store = c.get('store');
+		const { enqueued } = await store.enqueueRoleResync();
+		return c.json({ enqueued, status: await store.roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
-		const detail = await c.get('guildStore').getMemberDetail(c.req.param('discordId'));
+		const detail = await c.get('store').getMemberDetail(c.req.param('discordId'));
 		if (!detail) return c.json({ error: 'not found' }, 404);
 		return c.json({
 			member: detail.member,
@@ -315,13 +314,13 @@ export const api = new Hono<GuildApiEnv>()
 	.get('/years/:fiscalYear', async (c) => {
 		const fiscalYear = Number(c.req.param('fiscalYear'));
 		if (!Number.isInteger(fiscalYear)) return c.json({ error: 'fiscalYear must be an integer' }, 400);
-		const records = await c.get('guildStore').listYearRecords(fiscalYear);
+		const records = await c.get('store').listYearRecords(fiscalYear);
 		return c.json({ fiscalYear, records });
 	})
 	.get('/years/:fiscalYear/rollover', async (c) => {
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
-		const store = c.get('guildStore');
+		const store = c.get('store');
 		const [open, campaign] = await Promise.all([store.getOpenPromotionCampaign(), store.getPromotionCampaign(fiscalYear)]);
 		return c.json({
 			open: open === null ? null : promotionCampaignView(open),
@@ -346,28 +345,3 @@ export const api = new Hono<GuildApiEnv>()
 	});
 
 export type ApiType = typeof api;
-
-/**
- * ギルドをまだ選んでいない画面向けの API。
- *
- * bot が見えているギルドを、セッションが管理できるギルドだけに絞って返す。
- * 共有トークン（session が null）は全部見える。
- */
-export const apiGuilds = new Hono<{
-	Variables: { session: { managedGuildIds?: string[] } | null; rest: DiscordRest };
-}>().get('/guilds', async (c) => {
-	let guilds: { id: string; name: string; icon: string | null }[];
-	try {
-		guilds = await c.get('rest').getCurrentUserGuilds();
-	} catch (error) {
-		logError('api: failed to fetch guilds', error);
-		return c.json({ error: 'failed to fetch guilds' }, 502);
-	}
-
-	const session = c.get('session');
-	const managed = session === null ? null : new Set(session.managedGuildIds ?? []);
-	const visible = guilds.filter((guild) => managed === null || managed.has(guild.id)).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-	return c.json({ guilds: visible });
-});
-
-export type GuildsApiType = typeof apiGuilds;

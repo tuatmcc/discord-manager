@@ -3,7 +3,7 @@ import type { APIRole } from 'discord-api-types/v10';
 /**
  * ダッシュボードで学年に割り当てられるロール。
  *
- * @everyone（id がギルド ID）と、連携アプリが管理するロール（`managed`）は
+ * @everyone（id がサーバー ID）と、連携アプリが管理するロール（`managed`）は
  * 付け替えられないので候補から外す。bot は自分の最高位のロール以上のロールを
  * 付与できないため、`botRoleIds` から求めた最高位以上のロールも外す。
  * 並びは Discord と同じ「強い順」（position の降順）。

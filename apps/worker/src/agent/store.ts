@@ -1,7 +1,6 @@
-import type { GradeRoleClearResult, GradeRoleSetResult, GuildStoreApi, MembershipReconcileResult } from '../guild-store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult, StoreApi, MembershipReconcileResult } from '../store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
-import { parseGuildAgentName } from '../guild-store/client';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import { fiscalYearOf } from '../domain/fiscal-year';
 import * as queries from './queries';
@@ -38,7 +37,7 @@ import type {
 	PromotionCampaign,
 	PromotionTarget,
 	AuditEntry,
-	GuildSettings,
+	Settings,
 	Member,
 	MemberDetail,
 	NewMember,
@@ -110,18 +109,12 @@ function parsePendingFields(json: string | null): PendingField[] {
 	}
 }
 
-export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
-	private readonly guildId: string;
+export class Store extends DurableObject<Env> implements StoreApi {
 	private readonly db: Database;
 	private roleIdsCache: { fetchedAt: number; roleIds: Set<string> } | null = null;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
-		const guildId = parseGuildAgentName(ctx.id.name);
-		if (guildId === null) {
-			throw new Error(`GuildAgent は guild:<guildId> という名前でしか作れない: ${ctx.id.name ?? '(名前なし)'}`);
-		}
-		this.guildId = guildId;
 		this.db = createDatabase(ctx.storage);
 		void ctx.blockConcurrencyWhile(async () => {
 			await migrateDatabase(ctx.storage);
@@ -162,7 +155,7 @@ export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 		return queries.setMemberGrade(this.db, discordId, grade);
 	}
 
-	getSettings(): GuildSettings {
+	getSettings(): Settings {
 		return queries.readSettings(this.db);
 	}
 
@@ -195,7 +188,7 @@ export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 		return JSON.stringify(queries.readSettings(this.db).gradeRoleIds);
 	}
 
-	setApprovalChannel(channelId: string | null): GuildSettings {
+	setApprovalChannel(channelId: string | null): Settings {
 		return queries.setApprovalChannel(this.db, channelId);
 	}
 
@@ -211,14 +204,13 @@ export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 
 	/** Discord サーバーへの在籍状況を登録情報に反映する。 */
 	reconcileMembership(): Promise<MembershipReconcileResult> {
-		return reconcileMembershipWithDiscord({ db: this.db, guildId: this.guildId, rest: discordRestFor(this.env) });
+		return reconcileMembershipWithDiscord({ db: this.db, rest: discordRestFor(this.env) });
 	}
 
 	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {
 		const rest = discordRestFor(this.env);
 		const queued = await syncMemberRolesFor({
 			db: this.db,
-			guildId: this.guildId,
 			rest,
 			discordId,
 			existingRoleIds: await this.guildRoleIds(rest),
@@ -247,13 +239,13 @@ export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 		if (cached !== null && Date.now() - cached.fetchedAt < ROLE_IDS_CACHE_MS) return cached.roleIds;
 
 		try {
-			const roles = await rest.getGuildRoles(this.guildId);
+			const roles = await rest.getGuildRoles();
 			const roleIds = new Set(roles.map((role) => role.id));
 			this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
 			return roleIds;
 		} catch (error) {
 			// ロール一覧が引けないだけなら、存在確認なしで同期を続ける。
-			console.error('role sync: failed to fetch guild roles', { guildId: this.guildId, error: String(error) });
+			console.error('role sync: failed to fetch guild roles', { error: String(error) });
 			return undefined;
 		}
 	}
@@ -307,7 +299,6 @@ export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 		const rest = discordRestFor(this.env);
 		const result = await runRoleQueueOnce({
 			db: this.db,
-			guildId: this.guildId,
 			rest,
 		});
 		for (const job of result.processed) {

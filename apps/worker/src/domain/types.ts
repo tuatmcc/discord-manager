@@ -7,7 +7,7 @@ export const MemberStatus = {
 export type MemberStatus = (typeof MemberStatus)[keyof typeof MemberStatus];
 
 /**
- * ギルドの登録情報の本体。Discord に紐づく最小限の情報だけを持つ。
+ * サーバーの登録情報の本体。Discord に紐づく最小限の情報だけを持つ。
  *
  * 本名や学籍番号などの個人情報はここに入れない（`member_profile_fields` に項目名 + 値で置く）。
  */
@@ -43,10 +43,10 @@ export type MemberDetail = {
 };
 
 /**
- * ギルドの設定。すべて owned（このシステムが正）で、Discord から観測した値では更新しない。
+ * サーバーの設定。すべて owned（このシステムが正）で、Discord から観測した値では更新しない。
  * Discord 側のロールが消えても対応表は残し、ずれとして報告する（`staleGradeRoles`）。
  */
-export type GuildSettings = {
+export type Settings = {
 	fiscalStartMonth: number;
 	/** 学年→ロールの対応。1つのロールは1つの学年にだけ割り当てる。 */
 	gradeRoleIds: Record<number, string>;

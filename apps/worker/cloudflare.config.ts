@@ -2,8 +2,8 @@ import { bindings, defineConfig, defineWorker, exports, triggers } from 'cf/conf
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
 /**
- * ギルドの登録情報を持つ Durable Object を自分自身にバインドするので、いったん worker 定義を作ってから env で参照する。
- * こうすると `bindings.durableObject({ worker })` が GuildAgent の型まで推論される。
+ * サーバーの登録情報を持つ Durable Object を自分自身にバインドするので、いったん worker 定義を作ってから env で参照する。
+ * こうすると `bindings.durableObject({ worker })` が Store の型まで推論される。
  */
 const worker = defineWorker({
 	name: 'discord-manager',
@@ -18,10 +18,10 @@ const worker = defineWorker({
 		notFoundHandling: 'single-page-application',
 	},
 	exports: {
-		GuildAgent: exports.durableObject({
+		Store: exports.durableObject({
 			storage: 'sqlite',
 		}),
-		GuildAssistant: exports.durableObject({
+		Assistant: exports.durableObject({
 			storage: 'sqlite',
 		}),
 	},
@@ -39,19 +39,19 @@ export default defineConfig({
 			DISCORD_BOT_TOKEN: bindings.secret(),
 			// ローカルで偽の Discord API に向けるための差し替え口。本番は既定のまま。
 			DISCORD_API_BASE: bindings.text('https://discord.com/api/v10'),
-			// dashboard の Discord OAuth（identify + guilds）。未設定なら /auth/login が 503 を返す。
+			// dashboard の Discord OAuth（identify）。未設定なら /auth/login が 503 を返す。
 			DISCORD_CLIENT_SECRET: bindings.secret(),
 			// セッション Cookie の HMAC 鍵。未設定なら OAuth ログインは無効。
 			SESSION_SECRET: bindings.secret(),
 			// スクリプト用の共有トークン（人が使う経路は OAuth セッション）
 			DASHBOARD_TOKEN: bindings.secret(),
-			GUILD_AGENT: bindings.durableObject({
+			STORE: bindings.durableObject({
 				worker,
-				exportName: 'GuildAgent',
+				exportName: 'Store',
 			}),
-			GUILD_ASSISTANT: bindings.durableObject({
+			ASSISTANT: bindings.durableObject({
 				worker,
-				exportName: 'GuildAssistant',
+				exportName: 'Assistant',
 			}),
 			AI: bindings.ai(),
 			// 既定は Free プランでも使えるモデル。Paid 専用のモデルを既定にしない。

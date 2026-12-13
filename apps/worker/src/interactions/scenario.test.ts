@@ -1,21 +1,21 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { getGuildStore } from '../guild-store/client';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import { commandInteraction, componentInteraction, simulateInteraction } from '../testing/interaction-harness';
 
 const MEMBER_ID = '111111111111111111';
 
 let sequence = 0;
 
-/** テストごとに別のギルド ID を使い、Durable Object の保存内容を共有しない。 */
-function nextGuildId(): string {
+/** テストごとに別の Durable Object を使い、保存内容を共有しない。 */
+function uniqueStore(): StoreApi {
 	sequence += 1;
-	return `${Date.now()}${String(sequence).padStart(4, '0')}`;
+	const namespace = env.STORE as unknown as DurableObjectNamespace;
+	return namespace.get(namespace.idFromName(`store:${Date.now()}${String(sequence).padStart(4, '0')}`)) as unknown as StoreApi;
 }
 
-async function memberStore(guildId: string): Promise<GuildStoreApi> {
-	const store = getGuildStore(env, guildId);
+async function memberStore(): Promise<StoreApi> {
+	const store = uniqueStore();
 	await store.upsertMember({
 		discordId: MEMBER_ID,
 		displayName: 'okazu',
@@ -31,11 +31,9 @@ async function memberStore(guildId: string): Promise<GuildStoreApi> {
 
 describe('interaction の通し確認', () => {
 	it('コマンドを受けて、登録情報を最終メッセージとして編集する', async () => {
-		const guildId = nextGuildId();
-		const result = await simulateInteraction(
-			commandInteraction({ path: 'member whoami', user: { id: MEMBER_ID, name: 'okazu' }, guildId }),
-			{ store: await memberStore(guildId), guildId },
-		);
+		const result = await simulateInteraction(commandInteraction({ path: 'member whoami', user: { id: MEMBER_ID, name: 'okazu' } }), {
+			store: await memberStore(),
+		});
 
 		expect(result.ack).toMatchObject({ status: 200, body: { type: 5, data: { flags: 64 } } });
 		expect(result.replies).toHaveLength(1);
@@ -46,13 +44,12 @@ describe('interaction の通し確認', () => {
 	});
 
 	it('管理者コマンドは部員一覧を返す', async () => {
-		const guildId = nextGuildId();
-		const store = await memberStore(guildId);
+		const store = await memberStore();
 		await store.upsertMember({ discordId: '222222222222222222', displayName: 'mochi', status: 'pending', grade: 2 });
 
 		const result = await simulateInteraction(
-			commandInteraction({ path: 'member list', user: { id: MEMBER_ID, name: 'okazu', admin: true }, guildId }),
-			{ store, guildId },
+			commandInteraction({ path: 'member list', user: { id: MEMBER_ID, name: 'okazu', admin: true } }),
+			{ store },
 		);
 
 		expect(result.replies[0]).toContain('部員 2 人');
@@ -61,15 +58,13 @@ describe('interaction の通し確認', () => {
 	});
 
 	it('権限が無いコマンドは案内を返し、部員を書き換えない', async () => {
-		const guildId = nextGuildId();
-		const store = await memberStore(guildId);
+		const store = await memberStore();
 		const result = await simulateInteraction(
 			commandInteraction({
 				path: 'member list',
 				user: { id: MEMBER_ID, name: 'okazu', admin: false },
-				guildId,
 			}),
-			{ store, guildId },
+			{ store },
 		);
 
 		expect(result.replies[0]).toContain('管理者権限');
@@ -78,8 +73,7 @@ describe('interaction の通し確認', () => {
 	});
 
 	it('承認ボタンを押すと、承認待ちの action が実行される', async () => {
-		const guildId = nextGuildId();
-		const store = await memberStore(guildId);
+		const store = await memberStore();
 		const pending = await store.createPending({
 			actionId: 'member.grade',
 			input: { user: MEMBER_ID, grade: 4 },
@@ -91,9 +85,8 @@ describe('interaction の通し確認', () => {
 			componentInteraction({
 				customId: `act:pending.approve:${pending.id}`,
 				user: { id: '999999999999999999', name: 'admin', admin: true },
-				guildId,
 			}),
-			{ store, guildId },
+			{ store },
 		);
 
 		expect(result.ack.body).toEqual({ type: 6 });

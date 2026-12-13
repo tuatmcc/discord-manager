@@ -28,15 +28,15 @@ export const gradeRoleSet = defineAction({
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID の形式が正しくありません'),
 	}),
 	async run(ctx, input) {
-		if (input.roleId === ctx.guildId) {
+		if (input.roleId === ctx.rest.guildId) {
 			return errorReply('invalid', '@everyone は学年ロールに割り当てられません。');
 		}
 
 		let roles: APIRole[];
 		try {
-			roles = await ctx.rest.getGuildRoles(ctx.guildId);
+			roles = await ctx.rest.getGuildRoles();
 		} catch (error) {
-			logError('grade role: failed to fetch guild roles', error, { guildId: ctx.guildId });
+			logError('grade role: failed to fetch guild roles', error);
 			return errorReply('unavailable', 'Discord からロール一覧を取得できませんでした。時間をおいてもう一度試してください。');
 		}
 
@@ -48,7 +48,7 @@ export const gradeRoleSet = defineAction({
 			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているため、学年ロールにはできません。`);
 		}
 
-		const result = await ctx.guildStore.setGradeRole(input.grade, input.roleId);
+		const result = await ctx.store.setGradeRole(input.grade, input.roleId);
 		if (result.conflictGrade !== null) {
 			return errorReply(
 				'conflict',
@@ -76,7 +76,7 @@ export const gradeRoleClear = defineAction({
 		grade: storedGradeInput,
 	}),
 	async run(ctx, input) {
-		const result = await ctx.guildStore.clearGradeRole(input.grade);
+		const result = await ctx.store.clearGradeRole(input.grade);
 		return reply(
 			[
 				`**${storedGradeLabel(input.grade)}** の対応を削除しました。`,
@@ -100,9 +100,9 @@ export const approvalChannelSet = defineAction({
 	async run(ctx, input) {
 		let channels;
 		try {
-			channels = approvalChannels(await ctx.rest.getGuildChannels(ctx.guildId));
+			channels = approvalChannels(await ctx.rest.getGuildChannels());
 		} catch (error) {
-			logError('approval channel: failed to fetch guild channels', error, { guildId: ctx.guildId });
+			logError('approval channel: failed to fetch guild channels', error);
 			return errorReply('unavailable', 'Discord からチャンネル一覧を取得できませんでした。時間をおいてもう一度試してください。');
 		}
 
@@ -111,7 +111,7 @@ export const approvalChannelSet = defineAction({
 			return errorReply('invalid', `チャンネル ${input.channelId} はこのサーバーのテキストチャンネルにありません。`);
 		}
 
-		const settings = await ctx.guildStore.setApprovalChannel(channel.id);
+		const settings = await ctx.store.setApprovalChannel(channel.id);
 		return reply(`承認待ちを <#${channel.id}> に送信するようにしました。`, { settings });
 	},
 });
@@ -123,7 +123,7 @@ export const approvalChannelClear = defineAction({
 	permission: 'admin',
 	input: z.object({}),
 	async run(ctx) {
-		const settings = await ctx.guildStore.setApprovalChannel(null);
+		const settings = await ctx.store.setApprovalChannel(null);
 		return reply('承認待ちをチャンネルに送信しないようにしました。', { settings });
 	},
 });
@@ -137,8 +137,8 @@ export const memberReset = defineAction({
 	permission: 'admin',
 	input: z.object({ user: snowflakeId }),
 	async run(ctx, input) {
-		const member = await ctx.guildStore.getMember(input.user);
-		const counts = await ctx.guildStore.resetStats(input.user);
+		const member = await ctx.store.getMember(input.user);
+		const counts = await ctx.store.resetStats(input.user);
 		if (!member && counts.pending === 0) {
 			return errorReply('invalid', `<@${input.user}> は登録情報にも承認待ちにもありません。`);
 		}
@@ -170,11 +170,11 @@ export const memberResetExecute = defineAction({
 	permission: 'admin',
 	input: z.object({ user: snowflakeId }),
 	async run(ctx, input) {
-		const settings = await ctx.guildStore.getSettings();
+		const settings = await ctx.store.getSettings();
 
 		let gradeRoleIds: string[] = [];
 		try {
-			const discordMember = await ctx.rest.getMember(ctx.guildId, input.user);
+			const discordMember = await ctx.rest.getMember(input.user);
 			const known = new Set(Object.values(settings.gradeRoleIds));
 			gradeRoleIds = discordMember.roles.filter((roleId) => known.has(roleId));
 		} catch (error) {
@@ -185,20 +185,20 @@ export const memberResetExecute = defineAction({
 			}
 		}
 
-		const counts = await ctx.guildStore.resetMember(input.user);
+		const counts = await ctx.store.resetMember(input.user);
 
 		let roleJobs = 0;
 		let roleFailure: string | null = null;
 		if (gradeRoleIds.length > 0) {
 			try {
-				roleJobs = (await ctx.guildStore.queueRoleRemovals(input.user, gradeRoleIds)).queued;
+				roleJobs = (await ctx.store.queueRoleRemovals(input.user, gradeRoleIds)).queued;
 			} catch (error) {
 				logError('reset: failed to queue grade role removals', error, { discordId: input.user });
 				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外すキューに追加できませんでした。ダッシュボードの「全員を再同期」で外してください。`;
 			}
 		}
 
-		await ctx.guildStore.recordAudit({ actorId: ctx.actor.id, action: 'member.reset', target: input.user, detail: counts });
+		await ctx.store.recordAudit({ actorId: ctx.actor.id, action: 'member.reset', target: input.user, detail: counts });
 
 		return reply(
 			[
@@ -227,13 +227,13 @@ export const memberGrade = defineAction({
 	}),
 	async run(ctx, input) {
 		const grade = input.grade;
-		const member = await ctx.guildStore.setMemberGrade(input.user, grade ?? null);
+		const member = await ctx.store.setMemberGrade(input.user, grade ?? null);
 		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていません。`);
 
 		let queued = 0;
 		let syncFailure = false;
 		try {
-			queued = (await ctx.guildStore.syncMemberRoles(input.user)).queued;
+			queued = (await ctx.store.syncMemberRoles(input.user)).queued;
 		} catch (error) {
 			logError('role sync failed after grade change', error, { discordId: input.user });
 			syncFailure = true;

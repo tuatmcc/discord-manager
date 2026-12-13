@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { api, apiGuilds, type ResolvePending } from './api/router';
+import { api, type ResolvePending } from './api/router';
 import { applyApi } from './api/apply';
-import { getGuildAssistant } from './assistant/client';
+import { getAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
-import { getGuildStore, isGuildId } from './guild-store/client';
+import { getStore } from './store/client';
 import { interactions } from './routes/interactions';
 import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
@@ -13,20 +13,19 @@ import { resolvePendingForApi, dispatchActionForApi } from './api/actions';
 import { logError } from './discord/errors';
 import type { RunAction } from './api/router';
 import type { AskAssistant } from './assistant/protocol';
-import type { GuildStoreApi } from './guild-store/contract';
+import type { StoreApi } from './store/contract';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
 
 export const app = new Hono<{
 	Bindings: Env;
 	Variables: {
-		guildStore: GuildStoreApi;
+		store: StoreApi;
 		actor: Actor;
 		session: SessionPayload | null;
 		sessionSecret: string | undefined;
 		origin: string;
 		rest: DiscordRest;
-		guildId: string;
 		runAction: RunAction;
 		askAssistant: AskAssistant;
 		resolvePending: ResolvePending;
@@ -46,7 +45,7 @@ app.route('/auth', auth);
 
 /**
  * 認証は Discord OAuth のセッション Cookie か、共有トークン Bearer（`DASHBOARD_TOKEN` が未設定なら不可）。
- * どちらも無ければ 401。ギルドを指定する API は `/api/g/:guildId` の下にある。
+ * どちらも無ければ 401。ダッシュボードの操作は、ログイン時に管理権限を確認した利用者だけ。
  */
 app.use('/api/*', async (c, next) => {
 	const secret = (c.env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET;
@@ -60,82 +59,62 @@ app.use('/api/*', async (c, next) => {
 	if (!session && !authorized && !isApply) {
 		return c.json({ error: 'unauthorized', login: '/auth/login' }, 401);
 	}
+
+	const canUseDashboard = authorized || session?.canManage === true;
+	if (!isApply && !canUseDashboard) {
+		return c.json({ error: 'forbidden', login: '/auth/login' }, 403);
+	}
+
 	c.set('session', session);
 	c.set('origin', new URL(c.req.url).origin);
 	c.set('rest', discordRestFor(c.env));
-	if (isApply) {
-		c.set('sessionSecret', secret);
-		c.set('guildId', c.env.DISCORD_GUILD_ID);
-		c.set('guildStore', getGuildStore(c.env, c.env.DISCORD_GUILD_ID));
-	}
-	await next();
-});
+	c.set('store', getStore(c.env));
+	if (isApply) c.set('sessionSecret', secret);
 
-/**
- * ギルドを指定する API。共有トークンはどのギルドにも届く。セッションはログイン時に管理権限を確認したギルドだけ。
- */
-app.use('/api/g/:guildId/*', async (c, next) => {
-	const guildId = c.req.param('guildId');
-	if (!isGuildId(guildId)) {
-		return c.json({ error: 'invalid guild id' }, 400);
-	}
-
-	const session = c.get('session');
-	const token = c.env.DASHBOARD_TOKEN;
-	const authorized = token !== undefined && c.req.header('authorization') === `Bearer ${token}`;
-	const managed = session !== null && (session.managedGuildIds ?? []).includes(guildId);
-	if (!authorized && !managed) {
-		return c.json({ error: 'guild not managed' }, 403);
-	}
-
-	c.set('guildId', guildId);
-	c.set('guildStore', getGuildStore(c.env, guildId));
-	const actor = session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true };
-	c.set('actor', actor);
-	c.set('runAction', (actionId, input) =>
-		dispatchActionForApi(
-			{
-				guildId,
-				origin: new URL(c.req.url).origin,
-				actor,
-				guildStore: c.get('guildStore'),
-				rest: c.get('rest'),
-			},
-			actionId,
-			input,
-		),
-	);
-	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId, actor.id).ask(message));
-	c.set('resolvePending', (verb, id) => {
-		const executionCtx = (() => {
-			try {
-				return c.executionCtx;
-			} catch {
-				return null;
-			}
-		})();
-		return resolvePendingForApi(
-			{
-				guildId,
-				origin: new URL(c.req.url).origin,
-				actor,
-				guildStore: c.get('guildStore'),
-				rest: c.get('rest'),
-				...(executionCtx === null ? {} : { defer: (task: Promise<unknown>) => executionCtx.waitUntil(task) }),
-			},
-			verb,
-			id,
+	if (canUseDashboard) {
+		const actor = session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true };
+		c.set('actor', actor);
+		c.set('runAction', (actionId, input) =>
+			dispatchActionForApi(
+				{
+					origin: new URL(c.req.url).origin,
+					actor,
+					store: c.get('store'),
+					rest: c.get('rest'),
+				},
+				actionId,
+				input,
+			),
 		);
-	});
+		c.set('askAssistant', (message) => getAssistant(c.env, actor.id).ask(message));
+		c.set('resolvePending', (verb, id) => {
+			const executionCtx = (() => {
+				try {
+					return c.executionCtx;
+				} catch {
+					return null;
+				}
+			})();
+			return resolvePendingForApi(
+				{
+					origin: new URL(c.req.url).origin,
+					actor,
+					store: c.get('store'),
+					rest: c.get('rest'),
+					...(executionCtx === null ? {} : { defer: (task: Promise<unknown>) => executionCtx.waitUntil(task) }),
+				},
+				verb,
+				id,
+			);
+		});
+	}
 	await next();
 });
 
 app.get('/apply', (c) => c.env.ASSETS.fetch(new Request(new URL('/apply.html', c.req.url), { method: 'GET', headers: c.req.raw.headers })));
 
 app.route('/api/apply', applyApi);
-
-app.route('/api/g/:guildId', api);
-app.route('/api', apiGuilds);
+app.route('/api', api);
 
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 

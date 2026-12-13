@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { guildApi } from '../../api';
+import { api } from '../../api';
 import { ApiError, errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, membersQuery, rolloverStatusQuery, settingsQuery, yearQuery } from '../../api/queries';
+import { queryKeys, membersQuery, rolloverStatusQuery, settingsQuery, yearQuery } from '../../api/queries';
 import { useAuthGuard, useRequireLogin } from '../../app/auth';
-import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 import { fiscalYearOf, formatJst, gradeText, promotionFiscalYearOf, statusText } from '../../format';
@@ -13,19 +12,18 @@ import { plainMessage } from '../../plain-message';
 type YearMutation = { kind: 'snapshot'; fiscalYear: number } | { kind: 'rollover'; fiscalYear: number };
 
 export function YearSection({ onPendingCreated }: { onPendingCreated: () => void }) {
-	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
-	const settings = useQuery(settingsQuery(guildId)).data;
-	const members = useQuery(membersQuery(guildId)).data ?? [];
+	const settings = useQuery(settingsQuery).data;
+	const members = useQuery(membersQuery).data ?? [];
 	const startMonth = settings?.fiscalStartMonth ?? 4;
 	const [fiscalYear, setFiscalYear] = useState<number | null>(null);
 	const currentFiscalYear = fiscalYearOf(Date.now(), startMonth);
 	const selectedFiscalYear = fiscalYear ?? currentFiscalYear;
 	const rolloverFiscalYear = promotionFiscalYearOf(Date.now(), startMonth);
-	const yearResult = useQuery(yearQuery(guildId, selectedFiscalYear));
-	const rolloverStatusResult = useQuery(rolloverStatusQuery(guildId, rolloverFiscalYear));
+	const yearResult = useQuery(yearQuery(selectedFiscalYear));
+	const rolloverStatusResult = useQuery(rolloverStatusQuery(rolloverFiscalYear));
 	const rolloverStatus = rolloverStatusResult.data;
 	useAuthGuard(yearResult.error ?? rolloverStatusResult.error);
 
@@ -37,7 +35,7 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 
 	const mutation = useMutation({
 		mutationFn: async (input: YearMutation) => {
-			const client = guildApi(guildId);
+			const client = api;
 			if (input.kind === 'snapshot') {
 				const response = await client.years[':fiscalYear'].snapshot.$post({ param: { fiscalYear: String(input.fiscalYear) } });
 				if (isAuthStatus(response.status)) return requireLogin();
@@ -47,7 +45,7 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 					return;
 				}
 				showNotice(`${input.fiscalYear}年度の履歴に記録しました。`);
-				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
 			const response = await client.years[':fiscalYear'].rollover.$post({ param: { fiscalYear: String(input.fiscalYear) } });
@@ -68,7 +66,7 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 				);
 				onPendingCreated();
 			}
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});

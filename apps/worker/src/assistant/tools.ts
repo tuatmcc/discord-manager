@@ -16,7 +16,6 @@ export type AssistantActionOutcome = {
 };
 
 export type AssistantToolIdentity = {
-	guildId: string;
 	actor: Actor;
 };
 
@@ -111,10 +110,10 @@ export function createAssistantExtension(options: {
 	execute: AssistantActionExecutor;
 }) {
 	return {
-		name: 'guild-assistant',
+		name: 'assistant',
 		sections: [
 			section(
-				'guild-assistant',
+				'assistant',
 				() =>
 					[
 						'あなたは部員管理 Discord bot の管理画面アシスタントです。日本語で簡潔に答えてください。',

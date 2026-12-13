@@ -1,5 +1,5 @@
 import type { DiscordRest } from '../discord/rest';
-import type { GradeRoleClearResult, GradeRoleSetResult } from '../guild-store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult } from '../store/contract';
 import { diffGradeRoles, type RoleObservation } from '../domain/role-sync';
 import type { Database } from './database';
 import * as queries from './queries';
@@ -15,7 +15,6 @@ import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff } from './role-queue';
 /** 1人分の実ロールを読み、期待との差分をキューに積む。積んだ件数を返す。 */
 export async function syncMemberRoles(params: {
 	db: Database;
-	guildId: string;
 	rest: DiscordRest;
 	discordId: string;
 	/** 呼び出し側が持っているロール一覧。省くと削除済みロールを判定できない。 */
@@ -26,7 +25,7 @@ export async function syncMemberRoles(params: {
 
 	let actualRoleIds: string[] = [];
 	try {
-		const discordMember = await params.rest.getMember(params.guildId, params.discordId);
+		const discordMember = await params.rest.getMember(params.discordId);
 		actualRoleIds = discordMember.roles;
 		queries.setMemberUsername(params.db, params.discordId, discordMember.user.username);
 	} catch (error) {

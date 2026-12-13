@@ -5,7 +5,7 @@ import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS,
 import { GRADE_OPTIONS } from '../domain/grade';
 import type { DiscordRest } from '../discord/rest';
 import { logError } from '../discord/errors';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import type { PendingActionView } from '../domain/types';
 import { notifyPendingApproval } from '../discord/pending-notification';
 import { actionInputSignatureOf, isPendingExecutable } from '../actions/registry';
@@ -15,7 +15,7 @@ export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired'
 export type ApplyState = {
 	authenticated: boolean;
 	user: { id: string; name: string } | null;
-	/** ギルドに参加しているか（ログイン時の guilds スコープで確認した結果）。判定できなければ null。 */
+	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
 	inGuild: boolean | null;
 	needsReauth: boolean;
 	member: { displayName: string; grade: number | null; status: string; profile: Record<string, string | null> } | null;
@@ -32,12 +32,11 @@ export type ApplyState = {
 
 type ApplyApiEnv = {
 	Variables: {
-		guildStore: GuildStoreApi;
+		store: StoreApi;
 		origin: string;
 		session: SessionPayload | null;
 		sessionSecret: string | undefined;
 		rest: DiscordRest;
-		guildId: string;
 	};
 };
 
@@ -61,21 +60,21 @@ function stateOf(pending: PendingActionView[], now: number): { status: ApplyStat
  * 実行できない申請を開いたままにすると、本人が再申請しても already pending で弾かれる。
  */
 async function resolveApplyState(
-	guildStore: GuildStoreApi,
+	store: StoreApi,
 	pending: PendingActionView[],
 	now: number,
 ): Promise<{ status: ApplyStatus; latest: PendingActionView | null }> {
 	const state = stateOf(pending, now);
 	if (state.status !== 'pending' || state.latest === null) return state;
 
-	const full = await guildStore.getPending(state.latest.id);
+	const full = await store.getPending(state.latest.id);
 	if (full === null || isPendingExecutable(full)) return state;
 
-	if (!(await guildStore.resolvePending(full.id, 'expired', 'system'))) {
+	if (!(await store.resolvePending(full.id, 'expired', 'system'))) {
 		// 読み取り直後に承認・却下された場合は、最新の状態で判定し直す。
-		return stateOf(await guildStore.listApplyPending(full.requestedBy), now);
+		return stateOf(await store.listApplyPending(full.requestedBy), now);
 	}
-	await guildStore.recordAudit({
+	await store.recordAudit({
 		actorId: 'system',
 		action: 'pending.expire',
 		target: full.actionId,
@@ -119,9 +118,9 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 	};
 	if (!session) return c.json(base, 200);
 
-	const guildStore = c.get('guildStore');
-	const [detail, pending] = await Promise.all([guildStore.getMemberDetail(session.userId), guildStore.listApplyPending(session.userId)]);
-	const { status, latest } = await resolveApplyState(guildStore, pending, now);
+	const store = c.get('store');
+	const [detail, pending] = await Promise.all([store.getMemberDetail(session.userId), store.listApplyPending(session.userId)]);
+	const { status, latest } = await resolveApplyState(store, pending, now);
 	return c.json({
 		...base,
 		member: detail
@@ -167,19 +166,19 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		);
 	}
 
-	const guildStore = c.get('guildStore');
+	const store = c.get('store');
 	const rest = c.get('rest');
 	const now = Date.now();
-	const existingPending = await guildStore.listApplyPending(session.userId);
-	const { status, latest } = await resolveApplyState(guildStore, existingPending, now);
+	const existingPending = await store.listApplyPending(session.userId);
+	const { status, latest } = await resolveApplyState(store, existingPending, now);
 	if (status === 'pending') return c.json({ error: 'already pending', pending: summaryOf(latest) }, 409);
 
-	const member = await guildStore.getMember(session.userId);
+	const member = await store.getMember(session.userId);
 	const updating = member?.status === 'active';
 
 	let discordMember: { nick?: string | null; user: { global_name?: string | null; username: string } };
 	try {
-		discordMember = await rest.getMember(c.get('guildId'), session.userId);
+		discordMember = await rest.getMember(session.userId);
 	} catch (error) {
 		const status = (error as { status?: number }).status;
 
@@ -200,7 +199,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		updating,
 	});
 
-	const created = await guildStore.createApplyPending({
+	const created = await store.createApplyPending({
 		user: session.userId,
 		actionId: request.actionId,
 		input: request.input,
@@ -214,7 +213,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		return c.json({ error: 'already pending', pending: summaryOf(created.pending ?? null) }, 409);
 	}
 
-	await guildStore.recordAudit({
+	await store.recordAudit({
 		actorId: session.userId,
 		action: 'member.apply.submit',
 		target: session.userId,
@@ -222,7 +221,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	});
 
 	try {
-		const channelId = (await guildStore.getSettings()).approvalChannelId;
+		const channelId = (await store.getSettings()).approvalChannelId;
 		if (channelId !== null) {
 			await notifyPendingApproval({
 				channelId,
@@ -232,10 +231,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 			});
 		}
 	} catch (error) {
-		logError('apply: failed to notify approval channel', error, {
-			guildId: c.get('guildId'),
-			pendingId: created.pending.id,
-		});
+		logError('apply: failed to notify approval channel', error, { pendingId: created.pending.id });
 	}
 
 	return c.json({ ok: true, status: 'pending' as const, pending: summaryOf(created.pending) }, 200);

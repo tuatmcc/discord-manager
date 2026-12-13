@@ -1,16 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AssistantActionRecord } from '../../api';
-import { guildApi } from '../../api';
+import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys } from '../../api/queries';
+import { queryKeys } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 
 export function AssistantSection() {
-	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
@@ -20,7 +18,7 @@ export function AssistantSection() {
 
 	const mutation = useMutation({
 		mutationFn: async (text: string) => {
-			const response = await guildApi(guildId).assistant.$post({ json: { message: text } });
+			const response = await api.assistant.$post({ json: { message: text } });
 			if (isAuthStatus(response.status)) return requireLogin();
 			if (response.status === 409) {
 				showNotice('前のリクエストを処理中です。完了してから送り直してください。', true);
@@ -34,7 +32,7 @@ export function AssistantSection() {
 			const nextActions = body.actions as AssistantActionRecord[];
 			setReply(body.reply);
 			setActions(nextActions);
-			if (nextActions.length > 0) await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			if (nextActions.length > 0) await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});

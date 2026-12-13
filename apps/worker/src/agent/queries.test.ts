@@ -108,8 +108,8 @@ describe('Drizzle マイグレーション', () => {
 			expect(names).toEqual([
 				'__drizzle_migrations',
 				'audit_log',
+				'config',
 				'grade_roles',
-				'guild_config',
 				'member_profile_fields',
 				'member_year_records',
 				'members',
@@ -129,7 +129,7 @@ describe('Drizzle マイグレーション', () => {
 				.toArray()
 				.map((row) => row.hash);
 			expect(hashes[0]).toBe('legacy');
-			expect(hashes).toHaveLength(3);
+			expect(hashes).toHaveLength(4);
 		}));
 
 	it('旧 guild_settings の値を型付きの表へ移す', () =>
@@ -145,8 +145,10 @@ describe('Drizzle マイグレーション', () => {
 				db.exec('INSERT INTO guild_settings (key, value, updated_at) VALUES (?, ?, 0)', key, value);
 			}
 
-			for (const statement of migrations.migrations.m0001!.split('--> statement-breakpoint')) {
-				if (statement.trim() !== '') db.exec(statement);
+			for (const sql of [migrations.migrations.m0001!, migrations.migrations.m0003!]) {
+				for (const statement of sql.split('--> statement-breakpoint')) {
+					if (statement.trim() !== '') db.exec(statement);
+				}
 			}
 
 			expect(readSettings(db)).toEqual({
@@ -164,8 +166,10 @@ describe('Drizzle マイグレーション', () => {
 			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('apply.approval_channel', 'not-a-channel', 0)");
 			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.x', 'r1', 0)");
 
-			for (const statement of migrations.migrations.m0001!.split('--> statement-breakpoint')) {
-				if (statement.trim() !== '') db.exec(statement);
+			for (const sql of [migrations.migrations.m0001!, migrations.migrations.m0003!]) {
+				for (const statement of sql.split('--> statement-breakpoint')) {
+					if (statement.trim() !== '') db.exec(statement);
+				}
 			}
 
 			expect(readSettings(db)).toEqual(defaultSettings());
@@ -324,7 +328,7 @@ describe('upsertMember', () => {
 		}));
 });
 
-describe('ギルド設定', () => {
+describe('サーバー設定', () => {
 	it('未設定なら既定値', () =>
 		withTestDatabase((db) => {
 			expect(readSettings(db)).toEqual(defaultSettings());
@@ -332,7 +336,7 @@ describe('ギルド設定', () => {
 
 	it('型付きの表から読み出せる', () =>
 		withTestDatabase((db) => {
-			db.exec('UPDATE guild_config SET fiscal_start_month = 5 WHERE id = 1');
+			db.exec('UPDATE config SET fiscal_start_month = 5 WHERE id = 1');
 			setGradeRole(db, 1, 'r1');
 			setGradeRole(db, 2, 'r2');
 
@@ -353,14 +357,14 @@ describe('ギルド設定', () => {
 
 	it('不正な通知先は既定値に戻す', () =>
 		withTestDatabase((db) => {
-			db.exec("UPDATE guild_config SET approval_channel_id = 'not-a-channel' WHERE id = 1");
+			db.exec("UPDATE config SET approval_channel_id = 'not-a-channel' WHERE id = 1");
 
 			expect(readSettings(db).approvalChannelId).toBeNull();
 		}));
 
 	it('不正な年度開始月は既定値に戻す', () =>
 		withTestDatabase((db) => {
-			db.exec('UPDATE guild_config SET fiscal_start_month = 0 WHERE id = 1');
+			db.exec('UPDATE config SET fiscal_start_month = 0 WHERE id = 1');
 
 			expect(readSettings(db)).toEqual(defaultSettings());
 		}));

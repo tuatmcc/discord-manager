@@ -1,14 +1,14 @@
 import { app } from './app';
-import { getGuildStore } from './guild-store/client';
+import { getStore } from './store/client';
 
-export { GuildAgent } from './agent/guild-agent';
-export { GuildAssistant } from './assistant/guild-assistant';
+export { Store } from './agent/store';
+export { Assistant } from './assistant/assistant';
 
 export default {
 	fetch: app.fetch,
 	async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
 		try {
-			await getGuildStore(env, env.DISCORD_GUILD_ID).reconcileMembership();
+			await getStore(env).reconcileMembership();
 		} catch (error) {
 			console.error('scheduled membership reconcile failed', { error: String(error) });
 		}

@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { guildApi } from '../../api';
+import { api } from '../../api';
 import { ApiError, errorMessage, errorText, isAuthError, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, memberDetailQuery } from '../../api/queries';
+import { queryKeys, memberDetailQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, profileLabel, statusText } from '../../format';
@@ -27,11 +26,10 @@ export function MemberDetailPanel({
 	members: readonly { discordId: string; displayName: string }[];
 	onClose: () => void;
 }) {
-	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
-	const detailResult = useQuery(memberDetailQuery(guildId, discordId));
+	const detailResult = useQuery(memberDetailQuery(discordId));
 	const detail = detailResult.data;
 	const detailError = detailResult.error;
 	const [grade, setGrade] = useState('');
@@ -60,7 +58,7 @@ export function MemberDetailPanel({
 
 	const mutation = useMutation({
 		mutationFn: async (input: DetailMutation) => {
-			const client = guildApi(guildId);
+			const client = api;
 			if (input.kind === 'grade') {
 				const response = await client.members[':discordId'].grade.$put({ param: { discordId }, json: { grade: input.grade } });
 				if (isAuthStatus(response.status)) return requireLogin();
@@ -70,7 +68,7 @@ export function MemberDetailPanel({
 					return;
 				}
 				showNotice(missingMemberMessage(body) ?? `${memberName} を ${gradeText(input.grade)} にしました。`);
-				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
 			if (input.kind === 'sync') {
@@ -83,7 +81,7 @@ export function MemberDetailPanel({
 				}
 				const queued = typeof body.queued === 'number' ? body.queued : 0;
 				showNotice(queued === 0 ? 'ロールの差分はありません。' : `${queued} 件のロール変更をキューに追加しました。`);
-				await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
 			const response = await client.members[':discordId'].reset.$post({ param: { discordId } });
@@ -96,7 +94,7 @@ export function MemberDetailPanel({
 			showNotice(
 				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。概要の「承認待ち」で承認してください。',
 			);
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});

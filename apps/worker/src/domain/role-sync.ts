@@ -1,4 +1,4 @@
-import type { GuildSettings } from './types';
+import type { Settings } from './types';
 import { storedGradeLabel } from './grade';
 
 export type RoleDriftBlocker = 'unknown-grade' | 'no-mapping' | 'missing-role';
@@ -32,7 +32,7 @@ export type RoleObservation = {
 
 export function diffGradeRoles(params: {
 	grade: number | null;
-	settings: Pick<GuildSettings, 'gradeRoleIds'>;
+	settings: Pick<Settings, 'gradeRoleIds'>;
 	observation: RoleObservation;
 }): RoleDrift {
 	const { observation } = params;
@@ -64,7 +64,7 @@ export function diffGradeRoles(params: {
  * 設定（owned）は書き換えず、報告だけする。
  */
 export function staleGradeRoles(
-	mapping: GuildSettings['gradeRoleIds'],
+	mapping: Settings['gradeRoleIds'],
 	existingRoleIds: ReadonlySet<string>,
 ): { grade: number; roleId: string }[] {
 	return Object.entries(mapping)
