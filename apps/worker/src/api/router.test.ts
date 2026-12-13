@@ -108,6 +108,57 @@ describe('GET /pending', () => {
 	});
 });
 
+describe('POST /pending/:id/notify', () => {
+	const pending = {
+		id: 'pa_test',
+		actionId: 'year.rollover.start',
+		input: { fiscal_year: 2026 },
+		fields: [{ label: '年度', value: '2026年度' }],
+		summary: '2026年度の一括進級',
+		requestedBy: DISCORD_ID,
+		requestedAt: 1,
+		expiresAt: 2,
+		state: 'open' as const,
+		resolvedBy: null,
+		resolvedAt: null,
+	};
+
+	it('通知先チャンネルに承認依頼を送り直す', async () => {
+		const sendMessage = vi.fn(async () => ({}));
+		const response = await testApp(
+			mockRunAction(),
+			{
+				getPending: async () => pending,
+				getSettings: async () => ({ ...settings, approvalChannelId: '999999999999999999' }),
+			},
+			{ sendMessage },
+		).request(`/g/${GUILD_ID}/pending/${pending.id}/notify`, { method: 'POST' });
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ ok: true, message: '承認依頼を送り直しました。' });
+		expect(sendMessage).toHaveBeenCalledWith('999999999999999999', expect.anything());
+	});
+
+	it('通知先が未設定なら 400 で送らない', async () => {
+		const sendMessage = vi.fn(async () => ({}));
+		const response = await testApp(mockRunAction(), { getPending: async () => pending }, { sendMessage }).request(
+			`/g/${GUILD_ID}/pending/${pending.id}/notify`,
+			{ method: 'POST' },
+		);
+
+		expect(response.status).toBe(400);
+		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it('承認待ちでない申請は 409', async () => {
+		const response = await testApp(mockRunAction(), {
+			getPending: async () => ({ ...pending, state: 'approved' as const }),
+		}).request(`/g/${GUILD_ID}/pending/${pending.id}/notify`, { method: 'POST' });
+
+		expect(response.status).toBe(409);
+	});
+});
+
 describe('PUT /members/:discordId/grade', () => {
 	it('grade=null は grade キーを渡さずに member.grade を呼ぶ', async () => {
 		const runAction = mockRunAction('学年を不明に戻した。');

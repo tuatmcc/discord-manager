@@ -9,7 +9,7 @@ import { EmptyRow } from '../../components/empty-row';
 import { compactTime, formatJst } from '../../format';
 import { useNow } from '../../use-now';
 
-type PendingVerb = 'approve' | 'deny';
+type PendingVerb = 'approve' | 'deny' | 'notify';
 
 export function PendingSection() {
 	const { guildId } = useGuild();
@@ -27,7 +27,8 @@ export function PendingSection() {
 			}
 			const body = await readBody(response);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
-			if (typeof body.message === 'string' && body.message !== '') showNotice(body.message);
+			if (typeof body.error === 'string') showNotice(body.error, true);
+			else if (typeof body.message === 'string' && body.message !== '') showNotice(body.message, !response.ok);
 			else if (!response.ok) showNotice(`失敗しました（${response.status}）`, true);
 			else showNotice('処理しました。');
 		},
@@ -40,7 +41,10 @@ export function PendingSection() {
 	return (
 		<section id="pending-section">
 			<h2>承認待ち</h2>
-			<p className="note">承認すると実行します。通知先を設定している場合、Discord の指定チャンネルにも承認依頼を送信しています。</p>
+			<p className="note">
+				承認すると実行します。通知先を設定している場合、Discord
+				の指定チャンネルにも承認依頼を送信しています。届かなかったときは「通知を再送」で送り直せます。却下すると申請を取り消せます。
+			</p>
 			<table id="pending">
 				<thead>
 					<tr>
@@ -73,6 +77,9 @@ export function PendingSection() {
 										onClick={() => mutation.mutate({ id: item.id, verb: 'deny' })}
 									>
 										却下
+									</button>
+									<button type="button" disabled={busyId === item.id} onClick={() => mutation.mutate({ id: item.id, verb: 'notify' })}>
+										通知を再送
 									</button>
 								</td>
 							</tr>

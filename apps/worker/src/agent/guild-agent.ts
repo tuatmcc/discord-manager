@@ -27,6 +27,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, migrateDatabase, type Database } from './database';
 import { auditLog, pendingActions } from './schema';
 import { DiscordApiError, discordRestFor, type DiscordRest } from '../discord/rest';
+import { notifyPendingApproval } from '../discord/pending-notification';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -494,7 +495,7 @@ export class GuildAgent extends DurableObject<Env> {
 		if (delivery.unreachable !== null) {
 			const targets = queries.listPromotionTargets(db, campaign.fiscalYear);
 			const sent = targets.filter((target) => target.dmState === 'sent').length;
-			this.createPending({
+			const pending = this.createPending({
 				actionId: 'member.promotion.unreachable',
 				input: {
 					fiscal_year: campaign.fiscalYear,
@@ -513,6 +514,12 @@ export class GuildAgent extends DurableObject<Env> {
 				],
 				requestedBy: 'system',
 			});
+			try {
+				const channelId = queries.readSettings(db).approvalChannelId;
+				if (channelId !== null) await notifyPendingApproval({ channelId, rest, pending });
+			} catch (error) {
+				console.error('pending notification failed', { pendingId: pending.id, error: String(error) });
+			}
 		}
 		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
 		return campaign.deadlineAt - now;

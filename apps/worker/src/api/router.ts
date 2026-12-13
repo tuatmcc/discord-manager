@@ -8,6 +8,7 @@ import { maskProfile } from '../domain/privacy';
 import { assignableRoles } from '../discord/roles';
 import { approvalChannels } from '../discord/channels';
 import { logError } from '../discord/errors';
+import { notifyPendingApproval } from '../discord/pending-notification';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
 import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/protocol';
@@ -185,6 +186,24 @@ export const api = new Hono<GuildApiEnv>()
 	})
 	.post('/pending/:id/approve', pendingDecision('approve'))
 	.post('/pending/:id/deny', pendingDecision('deny'))
+	.post('/pending/:id/notify', async (c) => {
+		const store = c.get('guildStore');
+		const pending = await store.getPending(c.req.param('id'));
+		if (!pending) return c.json({ error: '対象の申請が見つかりません。' }, 404);
+		if (pending.state !== 'open') return c.json({ error: '承認待ちの申請ではありません。' }, 409);
+
+		const channelId = (await store.getSettings()).approvalChannelId;
+		if (channelId === null) {
+			return c.json({ error: '承認依頼の通知先が設定されていません。設定タブでチャンネルを選んでください。' }, 400);
+		}
+		try {
+			await notifyPendingApproval({ channelId, rest: c.get('rest'), pending });
+		} catch (error) {
+			logError('api: failed to notify pending approval', error, { pendingId: pending.id });
+			return c.json({ error: 'Discord に送信できませんでした。bot がそのチャンネルに送信できるか確認してください。' }, 502);
+		}
+		return c.json({ ok: true, message: '承認依頼を送り直しました。' });
+	})
 	.post(
 		'/assistant',
 		validator('json', (value, c) => {
