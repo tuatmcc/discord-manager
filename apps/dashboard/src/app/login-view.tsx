@@ -1,7 +1,10 @@
+import type { DashboardViewer } from '../audience';
 import { logout } from './auth';
 
-export function LoginView({ signedIn, sessionName }: { signedIn: boolean; sessionName: string | null }) {
-	if (signedIn) return <NoPermissionView sessionName={sessionName} />;
+type LoginViewer = Extract<DashboardViewer, { kind: 'guest' | 'nonAdmin' }>;
+
+export function LoginView({ viewer }: { viewer: LoginViewer }) {
+	if (viewer.kind === 'nonAdmin') return <NoPermissionView name={viewer.name} />;
 
 	return (
 		<div className="landing">
@@ -32,8 +35,8 @@ export function LoginView({ signedIn, sessionName }: { signedIn: boolean; sessio
 	);
 }
 
-function NoPermissionView({ sessionName }: { sessionName: string | null }) {
-	const who = sessionName === null || sessionName === '' ? '' : `${sessionName} でログインしていますが、`;
+function NoPermissionView({ name }: { name: string }) {
+	const who = name === '' ? '' : `${name} でログインしていますが、`;
 	return (
 		<section id="auth-section" className="entry-card auth-message">
 			<h2>権限がありません</h2>
