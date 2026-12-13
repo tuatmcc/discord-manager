@@ -6,7 +6,7 @@ import { useRequireLogin } from '../../app/auth';
 import { useNotice } from '../../app/notice';
 import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { EmptyRow } from '../../components/empty-row';
-import { compactTime, formatJst } from '../../format';
+import { compactTimeAgo, formatJst } from '../../format';
 import { roleLabelWithAvailability } from '../../grade-roles';
 import { useNow } from '../../use-now';
 
@@ -94,7 +94,7 @@ export function QueueSection() {
 								<td className={job.state === 'failed' ? 'error' : undefined}>{QUEUE_STATE_LABELS[job.state] ?? job.state}</td>
 								<td>{String(job.attempts)}</td>
 								<td>{job.lastError ?? '-'}</td>
-								<td>{`${formatJst(job.updatedAt)}（${compactTime(job.updatedAt - now)}）`}</td>
+								<td>{`${formatJst(job.updatedAt)}（${compactTimeAgo(now - job.updatedAt)}）`}</td>
 							</tr>
 						))
 					)}

@@ -83,3 +83,8 @@ export function compactTime(deltaMs: number): string {
 				: [Math.floor(abs / DAY_MS), '日'];
 	return future ? `あと${size}${unit}` : `${size}${unit}前`;
 }
+
+/** 過去の出来事からの経過時間を短い相対表記にする。未来に見える場合は「たった今」に丸める。 */
+export function compactTimeAgo(elapsedMs: number): string {
+	return compactTime(-Math.max(0, elapsedMs));
+}

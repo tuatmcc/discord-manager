@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
-import { compactTime } from '../format';
+import { compactTimeAgo } from '../format';
 import { useNow } from '../use-now';
 
 export function LastUpdated() {
@@ -11,7 +11,7 @@ export function LastUpdated() {
 	const now = useNow();
 
 	if (updatedAt === null) return null;
-	return <p className="last-updated">最終更新: {compactTime(updatedAt - now)}</p>;
+	return <p className="last-updated">最終更新: {compactTimeAgo(now - updatedAt)}</p>;
 }
 
 function latestDataUpdatedAt(queryClient: QueryClient): number | null {
