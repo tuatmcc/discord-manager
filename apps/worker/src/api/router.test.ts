@@ -513,3 +513,25 @@ describe('POST /years/:fiscalYear/rollover', () => {
 		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
 	});
 });
+
+describe('GET /years/:fiscalYear/rollover', () => {
+	it('実行中のキャンペーンと、その年度のキャンペーンを返す', async () => {
+		const open = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2, closedAt: null, origin: 'https://example.com' };
+		const campaign = { fiscalYear: 2027, startedAt: 3, deadlineAt: 4, closedAt: null, origin: 'https://example.com' };
+		const response = await testApp(mockRunAction(), {
+			getOpenPromotionCampaign: async () => open,
+			getPromotionCampaign: async () => campaign,
+		}).request(`/g/${GUILD_ID}/years/2027/rollover`);
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({
+			open: { fiscalYear: 2026, startedAt: 1, deadlineAt: 2, closedAt: null },
+			campaign: { fiscalYear: 2027, startedAt: 3, deadlineAt: 4, closedAt: null },
+		});
+	});
+
+	it('2000〜2100 の整数でなければ 400', async () => {
+		const response = await testApp(mockRunAction()).request(`/g/${GUILD_ID}/years/1999/rollover`);
+		expect(response.status).toBe(400);
+	});
+});

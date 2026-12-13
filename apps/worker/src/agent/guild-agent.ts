@@ -458,6 +458,14 @@ export class GuildAgent extends DurableObject<Env> {
 		return queries.getOpenPromotionCampaign(this.db);
 	}
 
+	closeExpiredPromotionCampaign(now: number = Date.now()): { fiscalYear: number; unanswered: number } | null {
+		const open = queries.getOpenPromotionCampaign(this.db);
+		if (!open || open.deadlineAt > now) return null;
+		const unanswered = queries.closePromotionCampaign(this.db, open.fiscalYear, now);
+		console.log('promotion campaign closed lazily', { fiscalYear: open.fiscalYear, unanswered });
+		return { fiscalYear: open.fiscalYear, unanswered };
+	}
+
 	listPromotionTargets(fiscalYear: number): PromotionTarget[] {
 		return queries.listPromotionTargets(this.db, fiscalYear);
 	}

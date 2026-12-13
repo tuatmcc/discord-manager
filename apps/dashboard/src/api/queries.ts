@@ -11,6 +11,7 @@ import type {
 	MemberView,
 	PendingAction,
 	RoleQueue,
+	RolloverStatus,
 	YearRecord,
 } from './types';
 
@@ -42,6 +43,7 @@ export const guildQueryKeys = {
 	pending: (guildId: string) => ['guild', guildId, 'pending'] as const,
 	roleQueue: (guildId: string) => ['guild', guildId, 'role-queue'] as const,
 	year: (guildId: string, fiscalYear: number) => ['guild', guildId, 'year', fiscalYear] as const,
+	rollover: (guildId: string, fiscalYear: number) => ['guild', guildId, 'year', fiscalYear, 'rollover'] as const,
 };
 
 export function rolesQuery(guildId: string) {
@@ -128,5 +130,16 @@ export function yearQuery(guildId: string, fiscalYear: number) {
 			);
 			return body.records;
 		},
+	});
+}
+
+export function rolloverStatusQuery(guildId: string, fiscalYear: number) {
+	return queryOptions({
+		queryKey: guildQueryKeys.rollover(guildId, fiscalYear),
+		queryFn: async (): Promise<RolloverStatus> =>
+			readJson<RolloverStatus>(
+				await guildApi(guildId).years[':fiscalYear'].rollover.$get({ param: { fiscalYear: String(fiscalYear) } }),
+				'一括進級の状態を取得できませんでした',
+			),
 	});
 }

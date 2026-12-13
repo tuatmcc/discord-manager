@@ -38,6 +38,7 @@ export const yearRollover = defineAction({
 		const settings = await ctx.guildStore.getSettings();
 		const fiscalYear = input.fiscal_year ?? promotionFiscalYearOf(new Date(), settings.fiscalStartMonth);
 
+		await ctx.guildStore.closeExpiredPromotionCampaign();
 		const open = await ctx.guildStore.getOpenPromotionCampaign();
 		if (open) {
 			return errorReply(
@@ -102,6 +103,7 @@ export const yearRolloverStart = defineAction({
 		}
 
 		const deadlineAt = Date.now() + PROMOTION_DEADLINE_MS;
+		await ctx.guildStore.closeExpiredPromotionCampaign();
 		const { created, campaign, targets } = await ctx.guildStore.startPromotionCampaign(input.fiscal_year, deadlineAt, ctx.origin);
 		if (!created) {
 			if (campaign.fiscalYear !== input.fiscal_year) {

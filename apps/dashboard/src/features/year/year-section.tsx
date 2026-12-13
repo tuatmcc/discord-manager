@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { guildApi } from '../../api';
 import { ApiError, errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, membersQuery, settingsQuery, yearQuery } from '../../api/queries';
+import { guildQueryKeys, membersQuery, rolloverStatusQuery, settingsQuery, yearQuery } from '../../api/queries';
 import { useAuthGuard, useRequireLogin } from '../../app/auth';
 import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
@@ -25,7 +25,9 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 	const selectedFiscalYear = fiscalYear ?? currentFiscalYear;
 	const rolloverFiscalYear = promotionFiscalYearOf(Date.now(), startMonth);
 	const yearResult = useQuery(yearQuery(guildId, selectedFiscalYear));
-	useAuthGuard(yearResult.error);
+	const rolloverStatusResult = useQuery(rolloverStatusQuery(guildId, rolloverFiscalYear));
+	const rolloverStatus = rolloverStatusResult.data;
+	useAuthGuard(yearResult.error ?? rolloverStatusResult.error);
 
 	const yearOptions = [currentFiscalYear - 1, currentFiscalYear, currentFiscalYear + 1];
 	if (!yearOptions.includes(selectedFiscalYear)) {
@@ -95,6 +97,31 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 				? `年度を取得できませんでした（${yearError.status}）`
 				: `年度: ${errorText(yearError)}`;
 
+	const openCampaign = rolloverStatus?.open ?? null;
+	const yearCampaign = rolloverStatus?.campaign ?? null;
+	const openExpired = openCampaign !== null && openCampaign.deadlineAt <= Date.now();
+	const rolloverBlocked =
+		yearCampaign !== null || (openCampaign !== null && !openExpired && openCampaign.fiscalYear !== rolloverFiscalYear);
+
+	let rolloverStatusText: string | null = null;
+	if (yearCampaign !== null) {
+		rolloverStatusText =
+			yearCampaign.closedAt === null
+				? `${yearCampaign.fiscalYear}年度の一括進級は実行中です（更新期限 ${formatJst(yearCampaign.deadlineAt)}）。承認済みで、対象者の学年は反映済みです。新しい承認依頼は送信されません。`
+				: `${yearCampaign.fiscalYear}年度の一括進級は実行済みです（終了 ${formatJst(yearCampaign.closedAt)}）。やり直す場合は、部員詳細で学年を直してください。`;
+	} else if (openCampaign !== null) {
+		rolloverStatusText = openExpired
+			? `${openCampaign.fiscalYear}年度の一括進級は更新期限（${formatJst(openCampaign.deadlineAt)}）を過ぎています。始め直すと締め切ってから新しく始めます。`
+			: `${openCampaign.fiscalYear}年度の一括進級が実行中です（更新期限 ${formatJst(openCampaign.deadlineAt)}）。終わるまで新しく始められません。`;
+	}
+
+	const rolloverLabel =
+		yearCampaign === null
+			? `${rolloverFiscalYear}年度の一括進級を始める`
+			: yearCampaign.closedAt === null
+				? `${yearCampaign.fiscalYear}年度の一括進級は実行中です`
+				: `${yearCampaign.fiscalYear}年度の一括進級は実行済みです`;
+
 	return (
 		<section>
 			<h2>年度</h2>
@@ -116,10 +143,15 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 				<button id="year-snapshot" type="button" disabled={mutation.isPending} onClick={snapshot}>
 					スナップショットを記録
 				</button>
-				<button id="year-rollover" type="button" className="primary" disabled={mutation.isPending} onClick={rollover}>
-					{rolloverFiscalYear}年度の一括進級を始める
+				<button id="year-rollover" type="button" className="primary" disabled={mutation.isPending || rolloverBlocked} onClick={rollover}>
+					{rolloverLabel}
 				</button>
 			</div>
+			{rolloverStatusText === null ? null : (
+				<p id="year-rollover-status" className="note">
+					{rolloverStatusText}
+				</p>
+			)}
 			<table id="year-records">
 				<thead>
 					<tr>

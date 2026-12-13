@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildStoreApi } from '../guild-store/contract';
+import type { PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
 import { isKnownGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
@@ -67,6 +68,15 @@ function parseFiscalYear(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const fiscalYear = Number(value);
 	return Number.isInteger(fiscalYear) && fiscalYear >= 2000 && fiscalYear <= 2100 ? fiscalYear : null;
+}
+
+function promotionCampaignView(campaign: PromotionCampaign) {
+	return {
+		fiscalYear: campaign.fiscalYear,
+		startedAt: campaign.startedAt,
+		deadlineAt: campaign.deadlineAt,
+		closedAt: campaign.closedAt,
+	};
 }
 
 function pendingDecision(verb: 'approve' | 'deny') {
@@ -283,6 +293,16 @@ export const api = new Hono<GuildApiEnv>()
 		if (!Number.isInteger(fiscalYear)) return c.json({ error: 'fiscalYear must be an integer' }, 400);
 		const records = await c.get('guildStore').listYearRecords(fiscalYear);
 		return c.json({ fiscalYear, records });
+	})
+	.get('/years/:fiscalYear/rollover', async (c) => {
+		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
+		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
+		const store = c.get('guildStore');
+		const [open, campaign] = await Promise.all([store.getOpenPromotionCampaign(), store.getPromotionCampaign(fiscalYear)]);
+		return c.json({
+			open: open === null ? null : promotionCampaignView(open),
+			campaign: campaign === null ? null : promotionCampaignView(campaign),
+		});
 	})
 	.post('/years/:fiscalYear/snapshot', async (c) => {
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));

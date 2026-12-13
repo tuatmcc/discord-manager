@@ -68,6 +68,7 @@ function context(
 	} = {},
 ) {
 	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }));
+	const closeExpiredPromotionCampaign = vi.fn(async () => null);
 	const getOpenPromotionCampaign = vi.fn(async () => options.open ?? null);
 	const getPromotionCampaign = vi.fn(async () => options.existing ?? null);
 	const listMembers = vi.fn(async () => options.members ?? []);
@@ -80,6 +81,7 @@ function context(
 	const recordAudit = vi.fn(async () => {});
 	const guildStore = {
 		getSettings,
+		closeExpiredPromotionCampaign,
 		getOpenPromotionCampaign,
 		getPromotionCampaign,
 		listMembers,
@@ -96,10 +98,16 @@ function context(
 		rest: {} as DiscordRest,
 		approval: null,
 	};
-	return { ctx, startPromotionCampaign, enqueueRoleResync, recordAudit };
+	return { ctx, startPromotionCampaign, enqueueRoleResync, recordAudit, closeExpiredPromotionCampaign };
 }
 
 describe('year.rollover（プレビュー）', () => {
+	it('期限切れのキャンペーンを閉じてから承認待ちを作る', async () => {
+		const { ctx, closeExpiredPromotionCampaign } = context({ members: [member(TARGET, 2)] });
+		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
+		expect(closeExpiredPromotionCampaign).toHaveBeenCalledTimes(1);
+		expect(result.kind).toBe('pending');
+	});
 	it('対象者と進める学年を見せて承認待ちに追加する', async () => {
 		const { ctx } = context({ members: [member(TARGET, 2), member(ACTOR, 10), member('333', null)] });
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
@@ -202,6 +210,12 @@ describe('year.rollover（実際の登録情報）', () => {
 
 			const guildStore = {
 				getSettings: async () => queries.readSettings(db),
+				closeExpiredPromotionCampaign: async (now?: number) => {
+					const open = queries.getOpenPromotionCampaign(db);
+					const at = now ?? Date.now();
+					if (!open || open.deadlineAt > at) return null;
+					return { fiscalYear: open.fiscalYear, unanswered: queries.closePromotionCampaign(db, open.fiscalYear, at) };
+				},
 				getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
 				getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
 				listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
