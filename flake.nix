@@ -20,20 +20,8 @@
             pnpm
             nodejs-slim_24
             gh
-            oxlint
-            oxfmt
           ];
           shellHook = ''
-            if [ -x node_modules/.bin/oxlint ]; then
-              export PATH="$PWD/node_modules/.bin:$PATH"
-              printf 'oxlint %s / oxfmt %s (project)\n' \
-                "$(node_modules/.bin/oxlint --version | head -n1)" \
-                "$(node_modules/.bin/oxfmt --version | head -n1)"
-            else
-              printf 'oxlint %s / oxfmt %s (nix: pnpm install で固定版が入る)\n' \
-                '${pkgs.oxlint.version}' \
-                '${pkgs.oxfmt.version}'
-            fi
             printf 'nodejs %s\npnpm %s\n' \
               '${pkgs.nodejs-slim_24.version}' \
               '${pkgs.pnpm.version}' > .tool-versions
