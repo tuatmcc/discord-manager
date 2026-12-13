@@ -14,24 +14,6 @@
 			</header>
 			<p id="notice" class="note"></p>
 
-			<section id="login" hidden>
-				<h2>Discord でログイン</h2>
-				<p class="note">入部フォームは Discord でログインしてから回答します。ログインしても、サーバーには何も投稿されません。</p>
-				<a class="button" href="/auth/login?next=/apply">Discord でログイン</a>
-			</section>
-
-			<section id="join" hidden>
-				<h2>MCC の Discord サーバーに参加してください</h2>
-				<p class="note">申請にはサーバーへの参加が必要です。参加したあと、下のボタンから参加を確認し直してください。</p>
-				<a class="button" href="/auth/login?next=/apply">参加を確認し直す</a>
-			</section>
-
-			<section id="reauth" hidden>
-				<h2>Discord と連携し直してください</h2>
-				<p class="note">参加しているサーバーの確認に必要な許可（guilds）が付いていません。下のボタンから許可し直してください。</p>
-				<a class="button" href="/auth/login?next=/apply&reauth=1">Discord と連携し直す</a>
-			</section>
-
 			<section id="status" hidden>
 				<h2 id="status-title">申請の状況</h2>
 				<dl id="status-body"></dl>
@@ -54,6 +36,16 @@
 				<label>緊急連絡先の電話番号<input name="emergency_phone" required maxlength="32" placeholder="090-1234-5678" /></label>
 				<label>保険加入の有無<select name="insurance" required></select></label>
 				<label>その他（任意）<textarea name="note" maxlength="500" rows="3"></textarea></label>
+				<div class="field" id="discord-field">
+					<span class="field-label">Discord 連携<span class="field-required">必須</span></span>
+					<div class="discord-control">
+						<span id="discord-status" class="discord-status">未連携</span>
+						<a id="discord-action" class="button" href="/auth/login?next=/apply">Discord と連携する</a>
+					</div>
+					<p id="discord-note" class="field-note">
+						必須です。連携すると、申請者と Discord アカウントが結び付きます。入力内容は連携後も保持されます。
+					</p>
+				</div>
 				<label class="check">
 					<input name="consent" type="checkbox" required />
 					個人情報の取り扱いに同意します
