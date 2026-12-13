@@ -39,6 +39,7 @@ function member(overrides: Record<string, unknown> = {}) {
 function env(
 	overrides: {
 		member?: unknown;
+		profile?: Record<string, string>;
 		pending?: unknown[];
 		created?: unknown;
 		approvalChannelId?: string | null;
@@ -65,6 +66,7 @@ function env(
 	};
 	const agent = {
 		getMember: async () => overrides.member ?? null,
+		getMemberDetail: async () => (overrides.member ? { member: overrides.member, profile: overrides.profile ?? {}, history: [] } : null),
 		listApplyPending: async () => pending,
 		getPending: async (id: string) => pending.find((row) => (row as { id?: string }).id === id) ?? null,
 		resolvePending: async (id: string, state: string) => {
@@ -246,16 +248,39 @@ describe('GET /api/apply', () => {
 		expect(body.status).toBe('expired');
 	});
 
-	it('部員なら approved（登録済み）として返す', async () => {
+	it('部員なら approved（登録済み）として既存の登録情報を返す', async () => {
+		const profile = {
+			full_name: '岡図 太郎',
+			furigana: 'おかず たろう',
+			gender: '男性',
+			department: DEPARTMENT_OPTIONS[0]?.value ?? '',
+			student_id: '1234567',
+			email: 'okazu@st.go.tuat.ac.jp',
+			emergency_phone: '090-1234-5678',
+			insurance: '有',
+		};
 		const response = await app.request(
 			'/api/apply',
 			{ headers: { cookie: await sessionCookie() } },
-			env({ member: member({ status: 'active', grade: 3 }) }),
+			env({ member: member({ status: 'active', grade: 3 }), profile }),
 			executionCtx,
 		);
-		const body = (await response.json()) as { status: string; member: { grade: number } };
+		const body = (await response.json()) as { status: string; member: { grade: number; profile: Record<string, string> } };
 		expect(body.status).toBe('approved');
 		expect(body.member.grade).toBe(3);
+		expect(body.member.profile).toEqual(profile);
+	});
+
+	it('active でない部員には profile を返さない', async () => {
+		const response = await app.request(
+			'/api/apply',
+			{ headers: { cookie: await sessionCookie() } },
+			env({ member: member({ status: 'left', grade: 3 }), profile: { full_name: '岡図 太郎' } }),
+			executionCtx,
+		);
+		const body = (await response.json()) as { status: string; member: { profile: Record<string, string> } };
+		expect(body.status).toBe('none');
+		expect(body.member.profile).toEqual({});
 	});
 });
 

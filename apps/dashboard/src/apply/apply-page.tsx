@@ -3,7 +3,7 @@ import type { ApplyState } from '../api';
 import { applyApi } from '../api';
 import { NoticeText, useNotice } from '../app/notice';
 import { DescriptionList, type DescriptionRow } from '../components/description-list';
-import { formatJst, gradeText } from '../format';
+import { formatJst } from '../format';
 import { Section } from '../ui/section';
 import { Select } from '../ui/select';
 
@@ -40,10 +40,10 @@ const FORM_STORAGE_KEY = 'apply-form:v1';
 
 const SELECT_PLACEHOLDER = '選択してください';
 
-function loadDraft(): ApplyDraft {
+function loadDraft(): ApplyDraft | null {
 	try {
 		const stored = sessionStorage.getItem(FORM_STORAGE_KEY);
-		if (stored === null) return EMPTY_DRAFT;
+		if (stored === null) return null;
 		const values = JSON.parse(stored) as Record<string, unknown>;
 		const text = (key: keyof ApplyDraft): string => (typeof values[key] === 'string' ? (values[key] as string) : '');
 		return {
@@ -60,8 +60,29 @@ function loadDraft(): ApplyDraft {
 			consent: values.consent === true,
 		};
 	} catch {
-		return EMPTY_DRAFT;
+		return null;
 	}
+}
+
+function optionValue(options: { value: string }[], value: string | null | undefined): string {
+	return value !== undefined && value !== null && options.some((option) => option.value === value) ? value : '';
+}
+
+function draftFromMember(member: NonNullable<ApplyState['member']>, options: ApplyState['options']): ApplyDraft {
+	const { profile } = member;
+	return {
+		full_name: profile.full_name ?? '',
+		furigana: profile.furigana ?? '',
+		gender: optionValue(options.genders, profile.gender),
+		department: optionValue(options.departments, profile.department),
+		grade: optionValue(options.grades, member.grade === null ? undefined : String(member.grade)),
+		student_id: profile.student_id ?? '',
+		email: profile.email ?? '',
+		emergency_phone: profile.emergency_phone ?? '',
+		insurance: optionValue(options.insurances, profile.insurance),
+		note: profile.note ?? '',
+		consent: false,
+	};
 }
 
 function saveDraft(draft: ApplyDraft): void {
@@ -138,15 +159,6 @@ function statusView(state: ApplyState): ApplyStatusView | null {
 			rows.push({ label: '次にできること', value: '承認されると学年ロールが付きます。取り下げたい場合は管理者に伝えてください。' });
 			return { title: '承認待ち', rows };
 		}
-		case 'approved': {
-			const rows: DescriptionRow[] = [];
-			if (state.member) {
-				rows.push({ label: '表示名', value: state.member.displayName });
-				rows.push({ label: '学年', value: gradeText(state.member.grade) });
-			}
-			rows.push({ label: '次にできること', value: '内容を変更したい場合は、もう一度このフォームから送信すると更新申請になります。' });
-			return { title: '登録済み', rows };
-		}
 		case 'denied':
 			return {
 				title: '却下されました',
@@ -173,18 +185,22 @@ function urlNotice(): string | null {
 export function ApplyPage() {
 	const { notice, showNotice } = useNotice();
 	const [state, setState] = useState<ApplyState | null>(null);
-	const [draft, setDraft] = useState<ApplyDraft>(loadDraft);
+	const initialStoredRef = useRef<ApplyDraft | null | undefined>(undefined);
+	if (initialStoredRef.current === undefined) initialStoredRef.current = loadDraft();
+	const [draft, setDraft] = useState<ApplyDraft>(() => initialStoredRef.current ?? EMPTY_DRAFT);
+	const dirtyRef = useRef(initialStoredRef.current !== null);
 	const [submitting, setSubmitting] = useState(false);
 	const [discordError, setDiscordError] = useState<string | null>(null);
 	const discordFieldRef = useRef<HTMLDivElement>(null);
 	const discordActionRef = useRef<HTMLAnchorElement>(null);
 
 	const update = <Key extends keyof ApplyDraft>(key: Key, value: ApplyDraft[Key]) => {
+		dirtyRef.current = true;
 		setDraft((current) => ({ ...current, [key]: value }));
 	};
 
 	useEffect(() => {
-		saveDraft(draft);
+		if (dirtyRef.current) saveDraft(draft);
 	}, [draft]);
 
 	const load = async () => {
@@ -192,6 +208,9 @@ export function ApplyPage() {
 		if (!response.ok) throw new Error(`apply: ${response.status}`);
 		const next = (await response.json()) as ApplyState;
 		setState(next);
+		if (!dirtyRef.current && next.status === 'approved' && next.member !== null) {
+			setDraft(draftFromMember(next.member, next.options));
+		}
 		setDiscordError(null);
 	};
 
@@ -266,6 +285,7 @@ export function ApplyPage() {
 				return;
 			}
 			clearDraft();
+			dirtyRef.current = false;
 			showNotice('送信しました。承認されると登録されます。');
 			await load();
 		} finally {
@@ -276,6 +296,7 @@ export function ApplyPage() {
 	const status = state === null ? null : statusView(state);
 	const link = state === null ? null : discordLink(state);
 	const showForm = state !== null && !(state.authenticated && state.status === 'pending');
+	const updating = state?.status === 'approved';
 
 	return (
 		<main>
@@ -295,8 +316,12 @@ export function ApplyPage() {
 
 			{state === null || link === null || !showForm ? null : (
 				<Section
-					title="入部申請"
-					description="送信すると管理者の承認待ちになります。承認されると登録され、学年ロールが付きます。個人情報は登録情報にのみ保存します。"
+					title={updating ? '登録情報の更新申請' : '入部申請'}
+					description={
+						updating
+							? '変更したい項目を書き換えて送信すると管理者の承認待ちになります。承認されると登録情報と学年ロールが更新されます。個人情報は登録情報にのみ保存します。'
+							: '送信すると管理者の承認待ちになります。承認されると登録され、学年ロールが付きます。個人情報は登録情報にのみ保存します。'
+					}
 				>
 					<form
 						onSubmit={(event) => {

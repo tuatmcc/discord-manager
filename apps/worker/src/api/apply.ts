@@ -18,7 +18,7 @@ export type ApplyState = {
 	/** ギルドに参加しているか（ログイン時の guilds スコープで確認した結果）。判定できなければ null。 */
 	inGuild: boolean | null;
 	needsReauth: boolean;
-	member: { displayName: string; grade: number | null; status: string } | null;
+	member: { displayName: string; grade: number | null; status: string; profile: Record<string, string | null> } | null;
 	status: ApplyStatus;
 	pending: { id: string; summary: string; expiresAt: number; requestedAt: number } | null;
 	csrf: string | null;
@@ -120,12 +120,19 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 	if (!session) return c.json(base, 200);
 
 	const guildStore = c.get('guildStore');
-	const [member, pending] = await Promise.all([guildStore.getMember(session.userId), guildStore.listApplyPending(session.userId)]);
+	const [detail, pending] = await Promise.all([guildStore.getMemberDetail(session.userId), guildStore.listApplyPending(session.userId)]);
 	const { status, latest } = await resolveApplyState(guildStore, pending, now);
 	return c.json({
 		...base,
-		member: member ? { displayName: member.displayName, grade: member.grade, status: member.status } : null,
-		status: member?.status === 'active' ? ('approved' as const) : status,
+		member: detail
+			? {
+					displayName: detail.member.displayName,
+					grade: detail.member.grade,
+					status: detail.member.status,
+					profile: detail.member.status === 'active' ? detail.profile : {},
+				}
+			: null,
+		status: detail?.member.status === 'active' ? ('approved' as const) : status,
 		pending: summaryOf(status === 'pending' ? latest : null),
 	});
 }
