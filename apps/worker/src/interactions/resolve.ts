@@ -32,7 +32,6 @@ function isSubCommand(option: APIApplicationCommandInteractionDataOption): optio
  *
  * Discord の形は `data.options[0].options`（サブコマンド）、
  * サブコマンドグループなら `data.options[0].options[0].options` ともう1段深い。
- * 実際の値は必ず「サブコマンドの options」に入っているので、そこまで降りてから読む。
  */
 function findSubcommand(
 	options: APIApplicationCommandInteractionDataOption[] | undefined,

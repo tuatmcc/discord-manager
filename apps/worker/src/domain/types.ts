@@ -66,7 +66,6 @@ export type YearRecord = {
 export type NewMember = {
 	discordId: string;
 	displayName: string;
-	/** Discord のユーザー名。サーバー表示名とは別に保存する。 */
 	username?: string | null;
 	status?: MemberStatus;
 	/** 学年。undefined なら変更せず、null なら不明にする。 */

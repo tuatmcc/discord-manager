@@ -32,7 +32,6 @@ function context(
 	db: TestDatabase,
 	options: { guildId?: string; roles?: APIRole[]; channels?: RESTGetAPIGuildChannelsResult; restError?: Error } = {},
 ): ActionContext {
-	// 再同期の積み込みは Store の責務なので、ここでは件数だけ返す。
 	const setGradeRole = async (grade: number, roleId: string) => ({ ...queries.setGradeRole(db, grade, roleId), enqueued: 2 });
 	const clearGradeRole = async (grade: number) => {
 		queries.clearGradeRole(db, grade);

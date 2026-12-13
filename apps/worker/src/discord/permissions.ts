@@ -8,7 +8,6 @@ export function canManageGuild(permissions: string | bigint | null | undefined):
 	return (BigInt(permissions) & GUILD_MANAGER) !== 0n;
 }
 
-/** メンバーが持つロールと @everyone の権限を合成する。 */
 export function memberPermissionBits(
 	roles: readonly { id: string; permissions: string }[],
 	memberRoleIds: readonly string[],

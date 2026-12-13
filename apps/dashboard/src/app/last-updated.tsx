@@ -14,7 +14,6 @@ export function LastUpdated() {
 	return <p className="last-updated">最終更新: {compactTime(updatedAt - now)}</p>;
 }
 
-/** キャッシュ内で最後にデータが更新された時刻。 */
 function latestDataUpdatedAt(queryClient: QueryClient): number | null {
 	let latest: number | null = null;
 	for (const query of queryClient.getQueryCache().getAll()) {

@@ -7,10 +7,6 @@ import { syncMemberRoles } from './role-sync-service';
 
 const MEMBERSHIP_CHECK_CONCURRENCY = 8;
 
-/**
- * Discord の在籍（外部が正）を、登録情報の写しへ反映する。
- * サーバーにいない在籍者を脱退にし、戻ってきた脱退者を在籍に戻す。
- */
 export async function reconcileMembership(params: { db: Database; rest: DiscordRest }): Promise<MembershipReconcileResult> {
 	const members = queries.listMembers(params.db).filter((member) => member.status === 'active' || member.status === 'left');
 	if (members.length === 0) return { checked: 0, left: 0, reactivated: 0 };
@@ -52,7 +48,6 @@ export async function reconcileMembership(params: { db: Database; rest: DiscordR
 	return { checked: members.length, left: leaving.length, reactivated: returning.length };
 }
 
-/** ロール一覧が引けなくても、存在確認なしで同期を続ける。 */
 async function guildRoleIds(params: { rest: DiscordRest }): Promise<ReadonlySet<string> | undefined> {
 	try {
 		const roles = await params.rest.getGuildRoles();

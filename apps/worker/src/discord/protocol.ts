@@ -49,7 +49,6 @@ export function deferredResponseFor(
 	interaction: SupportedInteraction,
 ): APIInteractionResponseDeferredChannelMessageWithSource | APIInteractionResponseDeferredMessageUpdate {
 	if (interaction.type === InteractionType.MessageComponent) {
-		// 既存メッセージを後から edit する。ユーザーにはローディングを出さない。
 		return { type: InteractionResponseType.DeferredMessageUpdate };
 	}
 	// DM は ephemeral が使えない（元から本人しか見えない）。サーバー内だけ ephemeral にする。

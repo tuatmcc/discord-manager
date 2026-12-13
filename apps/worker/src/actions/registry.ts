@@ -15,10 +15,6 @@ export function getAction(id: string): AnyActionDefinition | undefined {
 	return registry.get(id);
 }
 
-/**
- * 入力スキーマの指紋。承認待ちを作った時点の形を残し、承認時にキーや型のずれを検出する。
- * 制約（pattern / minLength など）は指紋に含めず、承認時の入力検証に任せる。
- */
 export function actionInputSignature(action: AnyActionDefinition): string {
 	return JSON.stringify(structuralSchema(z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' })));
 }
@@ -37,7 +33,6 @@ const SIGNATURE_KEYS = new Set([
 	'allOf',
 ]);
 
-/** JSON Schema から、入力の形を決める部分だけを取り出す。 */
 function structuralSchema(value: unknown): unknown {
 	if (Array.isArray(value)) return value.map(structuralSchema);
 	if (typeof value !== 'object' || value === null) return value;
@@ -59,10 +54,6 @@ export function actionInputSignatureOf(actionId: string): string {
 	return actionInputSignature(action);
 }
 
-/**
- * 承認待ちを、いまの action 定義で実行できるか。
- * 入力スキーマが変わっていたら、互換に見えても実行しない（作成時の形式に固定する）。
- */
 export function isPendingExecutable(pending: { actionId: string; input: Record<string, unknown>; inputSignature: string | null }): boolean {
 	const action = getAction(pending.actionId);
 	if (!action) return false;

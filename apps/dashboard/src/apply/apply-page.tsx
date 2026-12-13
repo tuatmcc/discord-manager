@@ -35,7 +35,7 @@ const EMPTY_DRAFT: ApplyDraft = {
 	consent: false,
 };
 
-/** Discord 連携の往復（OAuth）で入力内容を失わないための退避先。タブを閉じると消える。 */
+/** Discord 連携の OAuth 往復で入力内容を失わないための退避先（タブを閉じると消える）。 */
 const FORM_STORAGE_KEY = 'apply-form:v1';
 
 const SELECT_PLACEHOLDER = '選択してください';
@@ -88,17 +88,13 @@ function draftFromMember(member: NonNullable<ApplyState['member']>, options: App
 function saveDraft(draft: ApplyDraft): void {
 	try {
 		sessionStorage.setItem(FORM_STORAGE_KEY, JSON.stringify(draft));
-	} catch {
-		// ストレージが使えなくても入力自体は続けられる。
-	}
+	} catch {}
 }
 
 function clearDraft(): void {
 	try {
 		sessionStorage.removeItem(FORM_STORAGE_KEY);
-	} catch {
-		// 失敗しても送信結果には影響しない。
-	}
+	} catch {}
 }
 
 type DiscordLink = {

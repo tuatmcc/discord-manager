@@ -49,10 +49,6 @@ export type ActionDefinition<S extends z.ZodTypeAny> = {
 	description: string;
 	permission: 'member' | 'admin';
 	llm?: true;
-	/**
-	 * `modal` のときは defer せず、最初の応答としてモーダルを返す。
-	 * この action は I/O を持たない（3秒以内に応答する必要がある）。
-	 */
 	response?: 'defer' | 'modal';
 	input: S;
 	/** 承認時に時間のかかる外部 I/O をする action。API からの承認では裏で実行する。 */

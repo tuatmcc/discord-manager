@@ -13,7 +13,6 @@ export type RoleDrift = {
 	evaluable: boolean;
 	/** 判定できない理由。判定できるなら null。 */
 	blocker: RoleDriftBlocker | null;
-	/** ずれがないと判定できるか。判定できないときは常に false。 */
 	inSync: boolean;
 };
 
@@ -21,7 +20,6 @@ export type RoleDrift = {
  * Discord からその場で読んだロールの状態。保存しない観測値で、owned な設定とは混ぜない。
  */
 export type RoleObservation = {
-	/** メンバーが実際に持っているロール。 */
 	actualRoleIds: readonly string[];
 	/**
 	 * Discord に実在するロール。渡すと、対応先が削除済みの場合を `missing-role` として扱い、

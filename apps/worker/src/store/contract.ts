@@ -63,7 +63,7 @@ export type SettingsStore = {
  */
 export type RoleSyncStore = {
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
-	/** 全員を再同期キューに積む。削除済みロールの対応は変更しない。 */
+	/** 削除済みロールの対応は変更しない。 */
 	enqueueRoleResync(): Promise<{ enqueued: number }>;
 	/** `resyncing` / `resyncFailed` は再同期キューの人数。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number; resyncing: number; resyncFailed: number }>;
@@ -135,7 +135,6 @@ export type AuditStore = {
 
 /**
  * Durable Object の公開 RPC。用途ごとの型を合成したもの。
- * 呼び出し側は必要な型だけを受け取れる。
  *
  * 実装は同期でも Promise でもよい（DO の RPC は呼び出し側で await される）。
  * この型を `Store` に `implements` させることで、契約と実装の乖離をコンパイル時に検出する。

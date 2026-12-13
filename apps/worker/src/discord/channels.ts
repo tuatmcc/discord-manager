@@ -7,7 +7,6 @@ export type ApprovalChannel = {
 	position: number;
 };
 
-/** 承認待ちを送れるチャンネル。テキストとアナウンスのみ。 */
 export function approvalChannels(channels: RESTGetAPIGuildChannelsResult): ApprovalChannel[] {
 	return channels
 		.filter((channel) => channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)

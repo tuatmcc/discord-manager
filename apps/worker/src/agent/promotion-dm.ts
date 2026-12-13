@@ -13,18 +13,16 @@ export type PromotionDmRest = {
 };
 
 export type PromotionDmBatch = {
-	/** このバッチで送信した数・送信できなかった数。 */
 	sent: number;
 	failed: number;
-	/** まだ送っていない人数。0 なら初期 DM は全部試し終えている。 */
+	/** 0 なら初期 DM は全部試し終えている。 */
 	remaining: number;
 	/** 初期 DM を全部試し終えた回だけ、送れなかった人を返す（報告済みなら null）。 */
 	unreachable: PromotionTarget[] | null;
 };
 
 /**
- * 未送信の一括進級の報告 DM を少しずつ送る。送信済みの印を都度付けるので、
- * alarm が途中で切れても次の tick で続きから再開できる。
+ * alarm が途中で切れても、送信済みの印を都度付けるので次の tick で続きから再開できる。
  */
 export async function deliverPromotionDms(params: {
 	db: Database;

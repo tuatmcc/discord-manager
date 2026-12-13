@@ -55,10 +55,6 @@ function stateOf(pending: PendingActionView[], now: number): { status: ApplyStat
 	return { status: 'none', latest };
 }
 
-/**
- * 承認待ちのうち、いまの action でも実行できるものだけを「申請中」として扱う。
- * 実行できない申請を開いたままにすると、本人が再申請しても already pending で弾かれる。
- */
 async function resolveApplyState(
 	store: StoreApi,
 	pending: PendingActionView[],
@@ -71,7 +67,6 @@ async function resolveApplyState(
 	if (full === null || isPendingExecutable(full)) return state;
 
 	if (!(await store.resolvePending(full.id, 'expired', 'system'))) {
-		// 読み取り直後に承認・却下された場合は、最新の状態で判定し直す。
 		return stateOf(await store.listApplyPending(full.requestedBy), now);
 	}
 	await store.recordAudit({

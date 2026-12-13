@@ -28,11 +28,6 @@ function clientSecret(env: Env): string | null {
 	return !value || value === NOT_CONFIGURED ? null : value;
 }
 
-/**
- * redirect_uri は Discord 側に登録した値と完全一致する必要がある。
- * どこから開かれても合うように、発行側 (/auth/login) と交換側 (/auth/callback) の
- * 両方で同じ式から作る。callback は Discord がその URL に戻すので、origin は必ず一致する。
- */
 function config(env: Env): { clientId: string; clientSecret: string } | null {
 	const oauthEnv = env as unknown as OAuthEnv;
 	const secret = clientSecret(env);
@@ -40,6 +35,11 @@ function config(env: Env): { clientId: string; clientSecret: string } | null {
 	return { clientId: oauthEnv.DISCORD_APPLICATION_ID, clientSecret: secret };
 }
 
+/**
+ * redirect_uri は Discord 側に登録した値と完全一致する必要がある。
+ * どこから開かれても合うように、発行側 (/auth/login) と交換側 (/auth/callback) の
+ * 両方で同じ式から作る。callback は Discord がその URL に戻すので、origin は必ず一致する。
+ */
 function redirectUriFor(request: Request): string {
 	return `${new URL(request.url).origin}/auth/callback`;
 }
@@ -164,7 +164,6 @@ auth.get('/callback', async (c) => {
 				const [guild, roles] = await Promise.all([rest.getGuild(), rest.getGuildRoles()]);
 				canManage = guild.owner_id === user.id || canManageGuild(memberPermissionBits(roles, member.roles, guild.id));
 			} catch (error) {
-				// 権限を確認できないだけなら「権限なし」にせず、Discord 側の障害として扱う。
 				return fail('permission', 'guilds', error);
 			}
 		}
@@ -172,7 +171,6 @@ auth.get('/callback', async (c) => {
 		if (error instanceof DiscordApiError && error.status === 404) {
 			inGuild = false;
 		} else if (isApply) {
-			// 入部フォームは参加を確認できなくても、連携し直しの導線へ回せるようにする。
 			logError('oauth: membership check failed', error, { userId: user.id });
 		} else {
 			return fail('member', 'member', error);

@@ -26,7 +26,6 @@ export function roleLabel(roles: readonly RoleChoice[] | null, roleId: string): 
 	return roles?.find((role) => role.id === roleId)?.name ?? roleId;
 }
 
-/** 一覧に無いロールは、削除済みか設定できないロールとして ID を添えて出す。 */
 export function roleLabelWithAvailability(roles: readonly RoleChoice[] | null, roleId: string): string {
 	if (roles === null) return roleId;
 	return roles.find((role) => role.id === roleId)?.name ?? `利用できないロール（${roleId}）`;
@@ -67,7 +66,6 @@ export function gradeRoleOptions(params: { grade: number; currentRoleId: string;
 	return options;
 }
 
-/** 未保存の変更を当てた後の対応。 */
 export function gradeRoleIdsAfter(gradeRoleIds: GradeRoleIds, changes: readonly GradeRoleChange[]): GradeRoleIds {
 	const next = { ...gradeRoleIds };
 	for (const { grade, roleId } of changes) {
@@ -77,7 +75,6 @@ export function gradeRoleIdsAfter(gradeRoleIds: GradeRoleIds, changes: readonly 
 	return next;
 }
 
-/** 変更する学年のどれかが、同じロールを他の学年と共有していればその組を返す。 */
 export function gradeRoleChangeConflict(gradeRoleIds: GradeRoleIds, changes: readonly GradeRoleChange[]): GradeRoleConflict | null {
 	const assignments = gradeRoleAssignments(gradeRoleIdsAfter(gradeRoleIds, changes));
 	for (const { grade, roleId } of changes) {

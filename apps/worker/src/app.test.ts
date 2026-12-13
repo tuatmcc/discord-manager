@@ -965,7 +965,6 @@ describe('設定・ロール同期 API', () => {
 				{ id: 'r3', name: '運営', color: 5_797_746, position: 5 },
 				{ id: 'r1', name: '学部1年', color: 0, position: 1 },
 			],
-			// 設定に対応が残っているが、サーバーのロール一覧には無い（削除済み）。
 			missingGradeRoles: [{ grade: 2, roleId }],
 		});
 		expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([

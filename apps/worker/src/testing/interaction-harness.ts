@@ -217,7 +217,6 @@ function fakeDiscordFetch(
 	}
 	recorded.push({ method, path, body });
 
-	// メッセージの送信・編集だけ本文を拾って返す。
 	if (
 		(method === 'POST' && /\/channels\/[^/]+\/messages$/.test(path)) ||
 		(method === 'PATCH' && /\/webhooks\/[^/]+\/[^/]+\/messages\/(?:@|%40)original$/.test(path))

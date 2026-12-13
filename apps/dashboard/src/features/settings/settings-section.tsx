@@ -76,7 +76,6 @@ export function SettingsSection() {
 				}
 				applySettings(body.settings);
 			}
-			// 入れ替え（1年と2年でロールを交換するなど）でも途中で重複しないよう、先に全部外してから付け直す。
 			for (const { grade } of changes.gradeRoles) {
 				const response = await path.$delete({ param: { grade: String(grade) } });
 				if (isAuthStatus(response.status)) return requireLogin();
@@ -100,7 +99,6 @@ export function SettingsSection() {
 			}
 			discardDrafts();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
-			// 対応先が削除済みかどうかも変わるので、ロール一覧ごと取り直す。
 			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
 			showNotice(savedNotice(changes, roles ?? null, channels ?? []));
 		},
