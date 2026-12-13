@@ -383,6 +383,7 @@ export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 		if (delivery.unreachable !== null) {
 			const targets = queries.listPromotionTargets(db, campaign.fiscalYear);
 			const sent = targets.filter((target) => target.dmState === 'sent').length;
+			// システムが作る申請なので入力スキーマの指紋は持たない。承認時に現在のスキーマで検証する。
 			const pending = this.createPending({
 				actionId: 'member.promotion.unreachable',
 				input: {

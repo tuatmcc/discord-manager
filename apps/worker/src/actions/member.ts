@@ -8,7 +8,7 @@ import type { ActionContext, Reply } from './types';
 import type { Member } from '../domain/types';
 import { describeRoleDrift, diffGradeRoles } from '../domain/role-sync';
 import { storedGradeLabel } from '../domain/grade';
-import { assignableGradeInput } from './grade-input';
+import { assignableGradeInput, storedGradeInput } from './grade-input';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
 
@@ -127,7 +127,7 @@ export const memberList = defineAction({
 	description: '部員一覧を表示する（表示上限を超えたら grade / status で絞り込む）',
 	permission: 'admin',
 	input: z.object({
-		grade: z.coerce.number().int().min(1).max(10).optional(),
+		grade: storedGradeInput.optional(),
 		status: z.enum(['pending', 'active', 'left']).optional(),
 	}),
 	async run(ctx, input) {

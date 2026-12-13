@@ -20,13 +20,28 @@ export function getAction(id: string): AnyActionDefinition | undefined {
  * 実装の変更ではなく、入力の形（キー・型・制約）だけを見る。
  */
 export function actionInputSignature(action: AnyActionDefinition): string {
-	return JSON.stringify(z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' }));
+	const schema = z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+	// zod の minor 更新で $schema の URI が変わっても、入力の形が同じなら同じ指紋にする。
+	delete schema.$schema;
+	return JSON.stringify(schema);
 }
 
 export function actionInputSignatureOf(actionId: string): string {
 	const action = getAction(actionId);
 	if (!action) throw new Error(`action not registered: ${actionId}`);
 	return actionInputSignature(action);
+}
+
+/**
+ * 承認待ちを、いまの action 定義で実行できるか。
+ * 入力スキーマが変わっていたら、互換に見えても実行しない（作成時の形式に固定する）。
+ */
+export function isPendingExecutable(pending: { actionId: string; input: Record<string, unknown>; inputSignature: string | null }): boolean {
+	const action = getAction(pending.actionId);
+	if (!action) return false;
+	const signature = pending.inputSignature;
+	if (signature !== null && signature !== undefined && signature !== actionInputSignature(action)) return false;
+	return action.input.safeParse(pending.input).success;
 }
 
 export function listActions(): { id: string; description: string; permission: 'member' | 'admin'; llm: boolean }[] {

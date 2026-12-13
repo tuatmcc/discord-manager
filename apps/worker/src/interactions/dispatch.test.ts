@@ -941,7 +941,7 @@ describe('action の成否を監査に残す', () => {
 		});
 	});
 
-	it('入力形式が互換なら承認して実行する', async () => {
+	it('今のスキーマで読めても、署名が変わっていれば実行しない', async () => {
 		const { guildStore } = guildStoreWithAudits();
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [{ type: 10 as const, content: 'done' }] }));
 		defineAction({
@@ -955,15 +955,82 @@ describe('action の成否を監査に残す', () => {
 			actionId: 'test.signatureCompatible',
 			input: { current: 'okazu' },
 			inputSignature: 'old-signature',
-			summary: '互換な申請',
+			summary: '互換に見える申請',
 			requestedBy: member.id,
 		});
 
 		const result = await resolvePendingForApi({ guildId: 'g', actor: admin, guildStore, rest: testRest }, 'approve', created.id);
 
+		expect(result.status).toBe('error');
+		expect(result.message).toContain('形式が変わった');
+		expect(run).not.toHaveBeenCalled();
+		expect((await guildStore.getPending(created.id))?.state).toBe('expired');
+	});
+
+	it('入力形式が変わっていても却下はできる', async () => {
+		const { guildStore } = guildStoreWithAudits();
+		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
+		defineAction({
+			id: 'test.signatureDeny',
+			description: 'test',
+			permission: 'member',
+			input: z.object({ current: z.string() }),
+			run,
+		});
+		const created = await guildStore.createPending({
+			actionId: 'test.signatureDeny',
+			input: { legacy: 'okazu' },
+			inputSignature: 'old-signature',
+			summary: '古い形式の申請',
+			requestedBy: member.id,
+		});
+
+		const result = await resolvePendingForApi({ guildId: 'g', actor: admin, guildStore, rest: testRest }, 'deny', created.id);
+
 		expect(result.status).toBe('done');
-		expect(run).toHaveBeenCalledTimes(1);
-		expect((await guildStore.getPending(created.id))?.state).toBe('approved');
+		expect(run).not.toHaveBeenCalled();
+		expect((await guildStore.getPending(created.id))?.state).toBe('denied');
+	});
+
+	it('提供を終了した action の承認は期限切れにする', async () => {
+		const { guildStore } = guildStoreWithAudits();
+		const created = await guildStore.createPending({
+			actionId: 'test.removedAction',
+			input: {},
+			summary: '終了した操作の申請',
+			requestedBy: member.id,
+		});
+
+		const result = await resolvePendingForApi({ guildId: 'g', actor: admin, guildStore, rest: testRest }, 'approve', created.id);
+
+		expect(result.status).toBe('error');
+		expect(result.code).toBe('conflict');
+		expect(result.message).toContain('提供を終了');
+		expect((await guildStore.getPending(created.id))?.state).toBe('expired');
+	});
+
+	it('署名の無い古い申請でも、読めない入力は期限切れにする', async () => {
+		const { guildStore } = guildStoreWithAudits();
+		defineAction({
+			id: 'test.legacySignature',
+			description: 'test',
+			permission: 'member',
+			input: z.object({ current: z.string() }),
+			run: vi.fn(async () => ({ kind: 'reply' as const, components: [] })),
+		});
+		const created = await guildStore.createPending({
+			actionId: 'test.legacySignature',
+			input: { legacy: 'okazu' },
+			inputSignature: null,
+			summary: '署名の無い申請',
+			requestedBy: member.id,
+		});
+
+		const result = await resolvePendingForApi({ guildId: 'g', actor: admin, guildStore, rest: testRest }, 'approve', created.id);
+
+		expect(result.status).toBe('error');
+		expect(result.message).toContain('読み取れませんでした');
+		expect((await guildStore.getPending(created.id))?.state).toBe('expired');
 	});
 
 	it('承認で実行した action も監査に残し、code を返す', async () => {

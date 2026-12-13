@@ -1,10 +1,11 @@
 import './index';
-import { actionInputSignature, getAction } from './registry';
+import { actionInputSignature, getAction, isPendingExecutable } from './registry';
 import type { ActionContext, ActionErrorCode, Reply } from './types';
 import type { PendingAction, PendingField } from '../domain/types';
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
 import { logError } from '../discord/errors';
 import { container, text, textButton, truncate } from '../discord/components';
+import { isStoredGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
 import { notifyPendingApproval } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
@@ -155,8 +156,9 @@ const PENDING_STATE_LABELS: Record<string, string> = {
  */
 function pendingUnusableReason(pending: PendingAction, action: ReturnType<typeof getAction>): string | null {
 	if (!action) return 'この申請の操作は提供を終了しました。もう一度申請してください。';
-	if (action.input.safeParse(pending.input).success) return null;
-	if (pending.inputSignature !== null && pending.inputSignature !== actionInputSignature(action)) {
+	if (isPendingExecutable(pending)) return null;
+	const signature = pending.inputSignature;
+	if (signature !== null && signature !== undefined && signature !== actionInputSignature(action)) {
 		return 'この申請は作成後に操作の形式が変わったため実行できません。お手数ですがもう一度申請してください。';
 	}
 	return 'この申請の内容を読み取れませんでした。もう一度申請してください。';
@@ -172,9 +174,10 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 		return errorNotice('conflict', `この申請はすでに「${label}」になっています。`);
 	}
 	const action = getAction(pending.actionId);
-	// 却下は実行を伴わないので、入力形式が変わっていてもそのまま通す。
-	const unusable = verb === 'approve' ? pendingUnusableReason(pending, action) : null;
-	const state = pending.expiresAt < Date.now() || unusable !== null ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
+	const expired = pending.expiresAt < Date.now();
+	// 期限切れを先に扱い、却下は実行を伴わないので入力形式が変わっていてもそのまま通す。
+	const unusable = expired || verb === 'deny' ? null : pendingUnusableReason(pending, action);
+	const state = expired || unusable !== null ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
 	if (!(await args.guildStore.resolvePending(pendingId, state, args.actor.id))) {
 		return errorNotice('conflict', 'この申請はすでに処理されています。');
 	}
@@ -222,7 +225,7 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 
 function auditTarget(input: Record<string, unknown>): string | undefined {
 	if (typeof input.user === 'string' && /^\d{17,20}$/.test(input.user)) return input.user;
-	if (typeof input.grade === 'number' && Number.isInteger(input.grade) && input.grade >= 1 && input.grade <= 99) return String(input.grade);
+	if (typeof input.grade === 'number' && isStoredGrade(input.grade)) return String(input.grade);
 	return undefined;
 }
 

@@ -8,7 +8,7 @@ import { logError } from '../discord/errors';
 import type { GuildStoreApi } from '../guild-store/contract';
 import type { PendingActionView } from '../domain/types';
 import { notifyPendingApproval } from '../discord/pending-notification';
-import { actionInputSignatureOf } from '../actions/registry';
+import { actionInputSignatureOf, isPendingExecutable } from '../actions/registry';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 
@@ -56,6 +56,25 @@ function stateOf(pending: PendingActionView[], now: number): { status: ApplyStat
 	return { status: 'none', latest };
 }
 
+/**
+ * 承認待ちのうち、いまの action でも実行できるものだけを「申請中」として扱う。
+ * 実行できない申請を開いたままにすると、本人が再申請しても already pending で弾かれる。
+ */
+async function resolveApplyState(
+	guildStore: GuildStoreApi,
+	pending: PendingActionView[],
+	now: number,
+): Promise<{ status: ApplyStatus; latest: PendingActionView | null }> {
+	const state = stateOf(pending, now);
+	if (state.status !== 'pending' || state.latest === null) return state;
+
+	const full = await guildStore.getPending(state.latest.id);
+	if (full === null || isPendingExecutable(full)) return state;
+
+	await guildStore.resolvePending(full.id, 'expired', 'system');
+	return { status: 'expired', latest: full };
+}
+
 function summaryOf(pending: PendingActionView | null): ApplyState['pending'] {
 	if (!pending) return null;
 	return {
@@ -93,7 +112,7 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 
 	const guildStore = c.get('guildStore');
 	const [member, pending] = await Promise.all([guildStore.getMember(session.userId), guildStore.listApplyPending(session.userId)]);
-	const { status, latest } = stateOf(pending, now);
+	const { status, latest } = await resolveApplyState(guildStore, pending, now);
 	return c.json({
 		...base,
 		member: member ? { displayName: member.displayName, grade: member.grade, status: member.status } : null,
@@ -136,7 +155,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	const rest = c.get('rest');
 	const now = Date.now();
 	const existingPending = await guildStore.listApplyPending(session.userId);
-	const { status, latest } = stateOf(existingPending, now);
+	const { status, latest } = await resolveApplyState(guildStore, existingPending, now);
 	if (status === 'pending') return c.json({ error: 'already pending', pending: summaryOf(latest) }, 409);
 
 	const member = await guildStore.getMember(session.userId);

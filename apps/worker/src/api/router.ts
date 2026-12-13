@@ -131,8 +131,9 @@ export const api = new Hono<GuildApiEnv>()
 
 			const outcome = await c.get('runAction')('member.roles.set', { grade, roleId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-			const data = outcome.data as { settings: GuildSettings } | null;
-			return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
+			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
+			const { settings } = outcome.data as { settings: GuildSettings };
+			return c.json({ settings });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
@@ -141,8 +142,9 @@ export const api = new Hono<GuildApiEnv>()
 
 		const outcome = await c.get('runAction')('member.roles.clear', { grade });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		const data = outcome.data as { settings: GuildSettings } | null;
-		return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
+		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
+		const { settings } = outcome.data as { settings: GuildSettings };
+		return c.json({ settings });
 	})
 	.put(
 		'/settings/approval-channel',
@@ -157,15 +159,17 @@ export const api = new Hono<GuildApiEnv>()
 			const { channelId } = c.req.valid('json');
 			const outcome = await c.get('runAction')('pending.channel.set', { channelId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-			const data = outcome.data as { settings: GuildSettings } | null;
-			return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
+			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
+			const { settings } = outcome.data as { settings: GuildSettings };
+			return c.json({ settings });
 		},
 	)
 	.delete('/settings/approval-channel', async (c) => {
 		const outcome = await c.get('runAction')('pending.channel.clear', {});
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		const data = outcome.data as { settings: GuildSettings } | null;
-		return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
+		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
+		const { settings } = outcome.data as { settings: GuildSettings };
+		return c.json({ settings });
 	})
 	.get('/pending', async (c) => {
 		const rows = await c.get('guildStore').listPending('open');
@@ -281,8 +285,9 @@ export const api = new Hono<GuildApiEnv>()
 				...(grade === null ? {} : { grade }),
 			});
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-			const data = outcome.data as { member: Member | null } | null;
-			return c.json({ member: data?.member ?? (await c.get('guildStore').getMember(discordId)), message: outcome.message });
+			if (outcome.data === null) return c.json({ error: '部員を取得できませんでした。' }, 500);
+			const { member } = outcome.data as { member: Member | null };
+			return c.json({ member, message: outcome.message });
 		},
 	)
 	.post('/members/:discordId/reset', async (c) => {

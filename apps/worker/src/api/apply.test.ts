@@ -36,7 +36,16 @@ function member(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-function env(overrides: { member?: unknown; pending?: unknown[]; created?: unknown; approvalChannelId?: string | null } = {}) {
+function env(
+	overrides: {
+		member?: unknown;
+		pending?: unknown[];
+		created?: unknown;
+		approvalChannelId?: string | null;
+		onResolve?: (id: string, state: string) => void;
+	} = {},
+) {
+	const pending = overrides.pending ?? [];
 	const created = overrides.created ?? {
 		created: true,
 		pending: {
@@ -55,7 +64,12 @@ function env(overrides: { member?: unknown; pending?: unknown[]; created?: unkno
 	};
 	const agent = {
 		getMember: async () => overrides.member ?? null,
-		listApplyPending: async () => overrides.pending ?? [],
+		listApplyPending: async () => pending,
+		getPending: async (id: string) => pending.find((row) => (row as { id?: string }).id === id) ?? null,
+		resolvePending: async (id: string, state: string) => {
+			overrides.onResolve?.(id, state);
+			return true;
+		},
 		createApplyPending: async () => created,
 		getSettings: async () => ({
 			fiscalStartMonth: 4,
@@ -148,7 +162,8 @@ describe('GET /api/apply', () => {
 			{
 				id: 'pa_1',
 				actionId: 'member.register.execute',
-				input: { user: 'u1' },
+				input: { user: '111111111111111111', display_name: 'OKAZU' },
+				inputSignature: null,
 				fields: [],
 				summary: '入部申請: <@u1>',
 				requestedBy: 'u1',
@@ -163,6 +178,37 @@ describe('GET /api/apply', () => {
 		const body = (await response.json()) as { status: string; pending: { id: string } };
 		expect(body.status).toBe('pending');
 		expect(body.pending.id).toBe('pa_1');
+	});
+
+	it('実行できない承認待ちは期限切れにし、再申請できるようにする', async () => {
+		const resolved: { id: string; state: string }[] = [];
+		const pending = [
+			{
+				id: 'pa_stale',
+				actionId: 'member.register.execute',
+				input: { legacy: true },
+				inputSignature: 'old-signature',
+				fields: [],
+				summary: '古い入部申請',
+				requestedBy: 'u1',
+				requestedAt: 1,
+				expiresAt: Date.now() + 60_000,
+				state: 'open',
+				resolvedBy: null,
+				resolvedAt: null,
+			},
+		];
+		const response = await app.request(
+			'/api/apply',
+			{ headers: { cookie: await sessionCookie() } },
+			env({ pending, onResolve: (id, state) => resolved.push({ id, state }) }),
+			executionCtx,
+		);
+
+		const body = (await response.json()) as { status: string; pending: unknown };
+		expect(body.status).toBe('expired');
+		expect(body.pending).toBeNull();
+		expect(resolved).toEqual([{ id: 'pa_stale', state: 'expired' }]);
 	});
 
 	it('期限切れの承認待ちは expired として返す', async () => {
