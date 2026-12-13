@@ -1,9 +1,5 @@
 import type { AuthMe } from '../api/types';
 
-/**
- * ダッシュボードで見せる画面。認証の事実（AuthMe）だけから導出する。
- * 優先順位は revoked > 管理権限 > サーバー参加。canManage と inGuild は独立した事実なので、食い違うこともある。
- */
 export type DashboardScreen =
 	| { kind: 'loading' }
 	| { kind: 'landing' }

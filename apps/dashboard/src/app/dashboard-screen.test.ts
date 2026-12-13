@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { AuthMe } from '../api/types';
 import { dashboardScreenOf } from './dashboard-screen';
 
-/** 想定ユーザーはテスト側のフィクスチャとして、軸（参加・権限）の組み合わせで定義する。 */
 function signedIn(inGuild: boolean | null, canManage: boolean): AuthMe {
 	return { authenticated: true, user: { id: '1', name: 'hanako', inGuild, canManage } };
 }
@@ -42,7 +41,6 @@ describe('dashboardScreenOf', () => {
 		expect(dashboardScreenOf({ authenticated: true, user: null }, false)).toEqual({ kind: 'no-permission', name: '' });
 	});
 
-	// 軸を手で数えず、直積で全組み合わせを検証する。
 	const inGuilds = [true, false, null] as const;
 	const canManages = [true, false] as const;
 	const combinations = inGuilds.flatMap((inGuild) =>
