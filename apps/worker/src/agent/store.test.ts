@@ -4,7 +4,6 @@ import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import type { Store } from './store';
 import { JOB_QUEUE_BACKOFF_MS } from './job-queue';
 import { ROLE_QUEUE_SPACING_MS } from './role-queue';
-import { MIGRATIONS } from './legacy-migrations';
 
 let sequence = 0;
 
@@ -32,20 +31,15 @@ afterEach(() => {
 });
 
 describe('Store', () => {
-	it('初期化時に旧スキーマと Drizzle のマイグレーションを適用する', async () => {
-		const result = await runInDurableObject(storeStub(), (_instance, state) => ({
-			version: Number(
-				state.storage.sql.exec<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'schema_version'").toArray()[0]?.value,
-			),
-			drizzle: state.storage.sql
+	it('初期化時にスキーマのマイグレーションを適用する', async () => {
+		const hashes = await runInDurableObject(storeStub(), (_instance, state) =>
+			state.storage.sql
 				.exec<{ hash: string }>('SELECT hash FROM __drizzle_migrations')
 				.toArray()
 				.map((row) => row.hash),
-		}));
+		);
 
-		expect(result.version).toBe(MIGRATIONS.at(-1)?.version);
-		expect(result.drizzle[0]).toBe('legacy');
-		expect(result.drizzle).toHaveLength(4);
+		expect(hashes).toHaveLength(1);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {

@@ -17,11 +17,6 @@ import type { RoleOp, RoleQueueState } from '../domain/role-job';
  *   その場で読み、差分は毎回計算する（`domain/role-sync.ts`）。
  */
 
-export const schemaMeta = sqliteTable('schema_meta', {
-	key: text('key').primaryKey(),
-	value: text('value').notNull(),
-});
-
 export const members = sqliteTable(
 	'members',
 	{

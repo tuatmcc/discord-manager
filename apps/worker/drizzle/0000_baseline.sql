@@ -8,12 +8,18 @@ CREATE TABLE `audit_log` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_audit_at` ON `audit_log` (`at`);--> statement-breakpoint
-CREATE TABLE `guild_settings` (
-	`key` text PRIMARY KEY NOT NULL,
-	`value` text NOT NULL,
-	`updated_at` integer NOT NULL
+CREATE TABLE `config` (
+	`id` integer PRIMARY KEY NOT NULL,
+	`fiscal_start_month` integer NOT NULL,
+	`approval_channel_id` text
 );
 --> statement-breakpoint
+CREATE TABLE `grade_roles` (
+	`grade` integer PRIMARY KEY NOT NULL,
+	`role_id` text NOT NULL
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `grade_roles_role_id_unique` ON `grade_roles` (`role_id`);--> statement-breakpoint
 CREATE TABLE `member_profile_fields` (
 	`discord_id` text NOT NULL,
 	`field_key` text NOT NULL,
@@ -54,6 +60,7 @@ CREATE TABLE `pending_actions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`action_id` text NOT NULL,
 	`input_json` text NOT NULL,
+	`input_signature` text,
 	`fields_json` text,
 	`summary` text NOT NULL,
 	`requested_by` text NOT NULL,
@@ -114,8 +121,4 @@ CREATE TABLE `role_resync_jobs` (
 	`updated_at` integer NOT NULL
 );
 --> statement-breakpoint
-CREATE INDEX `idx_role_resync_due` ON `role_resync_jobs` (`state`,`not_before`);--> statement-breakpoint
-CREATE TABLE `schema_meta` (
-	`key` text PRIMARY KEY NOT NULL,
-	`value` text NOT NULL
-);
+CREATE INDEX `idx_role_resync_due` ON `role_resync_jobs` (`state`,`not_before`);
