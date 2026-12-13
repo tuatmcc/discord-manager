@@ -16,6 +16,7 @@ export type Member = {
 	displayName: string;
 	/** Discord のユーザー名。サーバー表示名とは別に保存する。 */
 	username?: string | null;
+	/** Discord の在籍が正。これはその写しで、日次の在籍同期で更新する。 */
 	status: MemberStatus;
 	/** 学年。これが正（1〜4=学部、5〜6=修士、10=OB・OG）。null は不明。 */
 	grade: number | null;
@@ -41,8 +42,13 @@ export type MemberDetail = {
 	history: YearRecord[];
 };
 
+/**
+ * ギルドの設定。すべて owned（このシステムが正）で、Discord から観測した値では更新しない。
+ * Discord 側のロールが消えても対応表は残し、ずれとして報告する（`staleGradeRoles`）。
+ */
 export type GuildSettings = {
 	fiscalStartMonth: number;
+	/** 学年→ロールの対応。1つのロールは1つの学年にだけ割り当てる。 */
 	gradeRoleIds: Record<number, string>;
 	/** 承認待ちを送るチャンネル。null なら送らない。 */
 	approvalChannelId: string | null;

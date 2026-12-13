@@ -17,20 +17,30 @@ export type RoleDrift = {
 	inSync: boolean;
 };
 
-export function diffGradeRoles(params: {
-	grade: number | null;
-	settings: Pick<GuildSettings, 'gradeRoleIds'>;
+/**
+ * Discord からその場で読んだロールの状態。保存しない観測値で、owned な設定とは混ぜない。
+ */
+export type RoleObservation = {
+	/** メンバーが実際に持っているロール。 */
 	actualRoleIds: readonly string[];
 	/**
 	 * Discord に実在するロール。渡すと、対応先が削除済みの場合を `missing-role` として扱い、
 	 * 付与できないロールを missing に積まない。
 	 */
 	existingRoleIds?: ReadonlySet<string>;
+};
+
+export function diffGradeRoles(params: {
+	grade: number | null;
+	settings: Pick<GuildSettings, 'gradeRoleIds'>;
+	observation: RoleObservation;
 }): RoleDrift {
-	const actual = new Set(params.actualRoleIds);
+	const { observation } = params;
+	const actual = new Set(observation.actualRoleIds);
 	const expectedRoleId = params.grade === null ? null : (params.settings.gradeRoleIds[params.grade] ?? null);
 	const knownRoles = new Set(Object.values(params.settings.gradeRoleIds));
-	const roleMissing = expectedRoleId !== null && params.existingRoleIds !== undefined && !params.existingRoleIds.has(expectedRoleId);
+	const roleMissing =
+		expectedRoleId !== null && observation.existingRoleIds !== undefined && !observation.existingRoleIds.has(expectedRoleId);
 
 	const missing = !roleMissing && expectedRoleId !== null && !actual.has(expectedRoleId) ? [expectedRoleId] : [];
 	const unexpected = [...knownRoles].filter((roleId) => roleId !== expectedRoleId && actual.has(roleId));
@@ -47,6 +57,19 @@ export function diffGradeRoles(params: {
 		blocker,
 		inSync: blocker === null && missing.length === 0 && unexpected.length === 0,
 	};
+}
+
+/**
+ * 対応表のうち、Discord に実在しないロールを指しているもの。
+ * 設定（owned）は書き換えず、報告だけする。
+ */
+export function staleGradeRoles(
+	mapping: GuildSettings['gradeRoleIds'],
+	existingRoleIds: ReadonlySet<string>,
+): { grade: number; roleId: string }[] {
+	return Object.entries(mapping)
+		.map(([grade, roleId]) => ({ grade: Number(grade), roleId }))
+		.filter(({ roleId }) => !existingRoleIds.has(roleId));
 }
 
 export type RoleDriftFacts = {
@@ -82,7 +105,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 		lines.push('ダッシュボードの「学年ロール」で対応を登録すると比較できます。');
 	} else if (drift.blocker === 'missing-role') {
 		lines.push('対応しているロールが Discord にありません（削除済み）。');
-		lines.push('ダッシュボードの「学年とロールの対応」で設定し直すか、「全員を再同期」で対応を解除してください。');
+		lines.push('ダッシュボードの「学年とロールの対応」で別のロールに割り当て直すか、対応を削除してください。');
 	} else if (drift.inSync) {
 		lines.push('ずれはありません。');
 	} else {

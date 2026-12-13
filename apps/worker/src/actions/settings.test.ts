@@ -38,11 +38,7 @@ function context(
 		queries.clearGradeRole(db, grade);
 		return { settings: queries.readSettings(db), enqueued: 2 };
 	};
-	const setApprovalChannel = async (channelId: string | null) => {
-		if (channelId === null) queries.clearSetting(db, queries.SETTINGS_KEYS.approvalChannel);
-		else queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, channelId);
-		return queries.readSettings(db);
-	};
+	const setApprovalChannel = async (channelId: string | null) => queries.setApprovalChannel(db, channelId);
 	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
 	const rest = {
 		async getGuildRoles() {
@@ -172,7 +168,7 @@ describe('member.roles.set', () => {
 
 	it('登録情報に残った使用しない学年が相手でも、落ちずに7年として返す', () =>
 		withTestDatabase(async (db) => {
-			queries.writeSetting(db, 'grade.role.7', ROLE_A);
+			queries.setGradeRole(db, 7, ROLE_A);
 
 			const reply = await gradeRoleSet.run(context(db), { grade: 2, roleId: ROLE_A });
 
@@ -239,7 +235,7 @@ describe('pending.channel.set', () => {
 describe('pending.channel.clear', () => {
 	it('通知先を削除する', () =>
 		withTestDatabase(async (db) => {
-			queries.writeSetting(db, queries.SETTINGS_KEYS.approvalChannel, CHANNEL_A);
+			queries.setApprovalChannel(db, CHANNEL_A);
 
 			const reply = await approvalChannelClear.run(context(db), {});
 
@@ -251,7 +247,7 @@ describe('pending.channel.clear', () => {
 describe('member.roles.clear', () => {
 	it('登録情報に残った使用しない学年の対応も削除できる', () =>
 		withTestDatabase(async (db) => {
-			queries.writeSetting(db, 'grade.role.7', ROLE_A);
+			queries.setGradeRole(db, 7, ROLE_A);
 
 			const reply = await gradeRoleClear.run(context(db), { grade: 7 });
 

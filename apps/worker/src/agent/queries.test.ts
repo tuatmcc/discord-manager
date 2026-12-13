@@ -28,7 +28,7 @@ import {
 	setProfileField,
 	upsertMember,
 	upsertYearRecord,
-	writeSetting,
+	setApprovalChannel,
 } from './queries';
 import { MIGRATIONS, currentSchemaVersion, migrate } from './legacy-migrations';
 import { migrate as migrateDrizzle } from 'drizzle-orm/durable-sqlite/migrator';
@@ -108,7 +108,8 @@ describe('Drizzle マイグレーション', () => {
 			expect(names).toEqual([
 				'__drizzle_migrations',
 				'audit_log',
-				'guild_settings',
+				'grade_roles',
+				'guild_config',
 				'member_profile_fields',
 				'member_year_records',
 				'members',
@@ -121,9 +122,53 @@ describe('Drizzle マイグレーション', () => {
 			]);
 		}));
 
-	it('既存スキーマは baseline を適用済みとして記録する', () =>
+	it('既存スキーマは baseline を適用済みとして記録し、それ以降だけを流す', () =>
 		withTestDatabase((db) => {
-			expect(db.exec<{ hash: string }>('SELECT hash FROM __drizzle_migrations').toArray()).toEqual([{ hash: 'legacy' }]);
+			const hashes = db
+				.exec<{ hash: string }>('SELECT hash FROM __drizzle_migrations ORDER BY created_at')
+				.toArray()
+				.map((row) => row.hash);
+			expect(hashes[0]).toBe('legacy');
+			expect(hashes).toHaveLength(2);
+		}));
+
+	it('旧 guild_settings の値を型付きの表へ移す', () =>
+		withEmptyDatabase((db) => {
+			db.exec('CREATE TABLE guild_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
+			for (const [key, value] of [
+				['fiscal.start_month', '5'],
+				['grade.role.02', 'r2'],
+				['grade.role.3', 'r3'],
+				['apply.approval_channel', '111111111111111111'],
+				['pending.approval_channel', '222222222222222222'],
+			] as const) {
+				db.exec('INSERT INTO guild_settings (key, value, updated_at) VALUES (?, ?, 0)', key, value);
+			}
+
+			for (const statement of migrations.migrations.m0001!.split('--> statement-breakpoint')) {
+				if (statement.trim() !== '') db.exec(statement);
+			}
+
+			expect(readSettings(db)).toEqual({
+				fiscalStartMonth: 5,
+				gradeRoleIds: { 2: 'r2', 3: 'r3' },
+				approvalChannelId: '222222222222222222',
+			});
+			expect(() => db.exec('SELECT * FROM guild_settings')).toThrow();
+		}));
+
+	it('旧キーの通知先しか無ければ引き継ぎ、不正な値は既定値に落とす', () =>
+		withEmptyDatabase((db) => {
+			db.exec('CREATE TABLE guild_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
+			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('fiscal.start_month', '0', 0)");
+			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('apply.approval_channel', 'not-a-channel', 0)");
+			db.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.x', 'r1', 0)");
+
+			for (const statement of migrations.migrations.m0001!.split('--> statement-breakpoint')) {
+				if (statement.trim() !== '') db.exec(statement);
+			}
+
+			expect(readSettings(db)).toEqual(defaultSettings());
 		}));
 });
 
@@ -279,58 +324,44 @@ describe('upsertMember', () => {
 		}));
 });
 
-describe('guild_settings', () => {
+describe('ギルド設定', () => {
 	it('未設定なら既定値', () =>
 		withTestDatabase((db) => {
 			expect(readSettings(db)).toEqual(defaultSettings());
 		}));
 
-	it('key/value で保存して読み出せる', () =>
+	it('型付きの表から読み出せる', () =>
 		withTestDatabase((db) => {
-			writeSetting(db, 'fiscal.start_month', '4');
-			writeSetting(db, 'grade.role.1', 'r1');
-			writeSetting(db, 'grade.role.2', 'r2');
-			writeSetting(db, 'unknown.key', 'ignored');
+			db.exec('UPDATE guild_config SET fiscal_start_month = 5 WHERE id = 1');
+			setGradeRole(db, 1, 'r1');
+			setGradeRole(db, 2, 'r2');
 
 			expect(readSettings(db)).toEqual({
-				fiscalStartMonth: 4,
+				fiscalStartMonth: 5,
 				gradeRoleIds: { 1: 'r1', 2: 'r2' },
 				approvalChannelId: null,
 			});
 		}));
 
-	it('承認待ちの通知先を読み出せる', () =>
+	it('承認待ちの通知先を保存して読み出せる', () =>
 		withTestDatabase((db) => {
-			writeSetting(db, 'pending.approval_channel', '123456789012345678');
-
+			expect(setApprovalChannel(db, '123456789012345678').approvalChannelId).toBe('123456789012345678');
 			expect(readSettings(db).approvalChannelId).toBe('123456789012345678');
-		}));
 
-	it('旧キーの通知先も読み出せる', () =>
-		withTestDatabase((db) => {
-			writeSetting(db, 'apply.approval_channel', '123456789012345678');
-
-			expect(readSettings(db).approvalChannelId).toBe('123456789012345678');
-		}));
-
-	it('新旧のキーがあれば新しいキーを優先する', () =>
-		withTestDatabase((db) => {
-			writeSetting(db, 'apply.approval_channel', '111111111111111111');
-			writeSetting(db, 'pending.approval_channel', '222222222222222222');
-
-			expect(readSettings(db).approvalChannelId).toBe('222222222222222222');
+			expect(setApprovalChannel(db, null).approvalChannelId).toBeNull();
 		}));
 
 	it('不正な通知先は既定値に戻す', () =>
 		withTestDatabase((db) => {
-			writeSetting(db, 'pending.approval_channel', 'not-a-channel');
+			db.exec("UPDATE guild_config SET approval_channel_id = 'not-a-channel' WHERE id = 1");
 
 			expect(readSettings(db).approvalChannelId).toBeNull();
 		}));
 
-	it('不正な値は既定値に戻す', () =>
+	it('不正な年度開始月は既定値に戻す', () =>
 		withTestDatabase((db) => {
-			writeSetting(db, 'fiscal.start_month', '0');
+			db.exec('UPDATE guild_config SET fiscal_start_month = 0 WHERE id = 1');
+
 			expect(readSettings(db)).toEqual(defaultSettings());
 		}));
 });
@@ -376,10 +407,10 @@ describe('setGradeRole', () => {
 });
 
 describe('clearGradeRole', () => {
-	it('正規化されていないキー（grade.role.02）も同じ学年として削除する', () =>
+	it('指定した学年の対応だけを削除する', () =>
 		withTestDatabase((db) => {
-			writeSetting(db, 'grade.role.02', 'r2');
-			writeSetting(db, 'grade.role.3', 'r3');
+			setGradeRole(db, 2, 'r2');
+			setGradeRole(db, 3, 'r3');
 
 			clearGradeRole(db, 2);
 
@@ -388,7 +419,7 @@ describe('clearGradeRole', () => {
 
 	it('登録情報に残った使用しない学年（7）も削除できる', () =>
 		withTestDatabase((db) => {
-			writeSetting(db, 'grade.role.7', 'r7');
+			setGradeRole(db, 7, 'r7');
 
 			clearGradeRole(db, 7);
 

@@ -713,7 +713,7 @@ describe('設定・ロール同期 API', () => {
 		});
 		const clearGradeRole = vi.fn(async () => ({ settings: saved, enqueued: 1 }));
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
-		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length, clearedRoles: 0 }));
+		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
 		const listRoleJobs = vi.fn(roleJobs);
 		const listMembers = vi.fn(async () => members);
@@ -1015,7 +1015,7 @@ describe('設定・ロール同期 API', () => {
 			executionCtx,
 		);
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ enqueued: 2, clearedRoles: 0, status: queue });
+		await expect(response.json()).resolves.toEqual({ enqueued: 2, status: queue });
 		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
 		expect(syncMemberRoles).not.toHaveBeenCalled();
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);

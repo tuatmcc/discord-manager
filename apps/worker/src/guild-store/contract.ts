@@ -34,7 +34,8 @@ export type MembershipReconcileResult = {
 	reactivated: number;
 };
 
-export type GuildStoreApi = {
+/** 部員の登録情報。owned（このシステムが正）。 */
+export type MemberStore = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
 	listDashboardMembers(filter?: {
 		status?: string;
@@ -44,26 +45,41 @@ export type GuildStoreApi = {
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
 	upsertMember(input: NewMember): Promise<Member>;
 	setMemberGrade(discordId: string, grade: number | null): Promise<Member | null>;
+	/** Discord の在籍（mirrored）を登録情報へ反映する。 */
 	reconcileMembership(): Promise<MembershipReconcileResult>;
+};
 
+/** ギルド設定。owned。 */
+export type SettingsStore = {
 	getSettings(): Promise<GuildSettings>;
-	setSetting(key: string, value: string): Promise<GuildSettings>;
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
 	clearGradeRole(grade: number): Promise<GradeRoleClearResult>;
 	setApprovalChannel(channelId: string | null): Promise<GuildSettings>;
+};
 
+/**
+ * 学年ロールの投影。owned な設定と observed な Discord のロールを突き合わせ、
+ * 差分だけを outbox に積む。実際のロールは保存しない。
+ */
+export type RoleSyncStore = {
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
-	/** 削除済みロールの対応を解除してから、全員を再同期キューに積む。 */
-	enqueueRoleResync(): Promise<{ enqueued: number; clearedRoles: number }>;
+	/** 全員を再同期キューに積む。削除済みロールの対応は変更しない。 */
+	enqueueRoleResync(): Promise<{ enqueued: number }>;
 	/** `resyncing` / `resyncFailed` は再同期キューの人数。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number; resyncing: number; resyncFailed: number }>;
 	/** 新しい順。 */
 	listRoleJobs(input?: { states?: RoleQueueState[]; limit?: number }): Promise<RoleJobView[]>;
+};
 
+/** 部員の削除。owned なデータだけを消す。 */
+export type MemberResetStore = {
 	resetStats(discordId: string): Promise<ResetCounts>;
 	resetMember(discordId: string): Promise<ResetCounts>;
 	queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }>;
+};
 
+/** 年度の一括進級。owned。 */
+export type PromotionStore = {
 	getPromotionCampaign(fiscalYear: number): Promise<PromotionCampaign | null>;
 	getOpenPromotionCampaign(): Promise<PromotionCampaign | null>;
 	/** 期限を過ぎたまま alarm が動かなかったキャンペーンを閉じる。 */
@@ -75,10 +91,16 @@ export type GuildStoreApi = {
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }>;
 	listPromotionTargets(fiscalYear: number): Promise<PromotionTarget[]>;
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
+};
 
+/** 年度ごとの履歴。owned なスナップショット。 */
+export type YearStore = {
 	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
+};
 
+/** 承認待ち。owned。入力スナップショットなので個人情報の扱いに注意する。 */
+export type ApprovalStore = {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
@@ -101,7 +123,23 @@ export type GuildStoreApi = {
 		requestedBy: string;
 	}): Promise<{ created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingActionView }>;
 	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): Promise<boolean>;
+};
 
+/** 監査ログ。owned。 */
+export type AuditStore = {
 	recordAudit(entry: AuditEntry): Promise<void>;
 	listAudit(limit?: number): Promise<{ at: number; actorId: string; action: string; target: string | null }[]>;
 };
+
+/**
+ * Durable Object の公開 RPC。用途ごとの型を合成したもの。
+ * 呼び出し側は必要な型だけを受け取れる。
+ */
+export type GuildStoreApi = MemberStore &
+	SettingsStore &
+	RoleSyncStore &
+	MemberResetStore &
+	PromotionStore &
+	YearStore &
+	ApprovalStore &
+	AuditStore;

@@ -31,14 +31,10 @@ export function QueueSection() {
 				showNotice(`再同期をキューに追加できませんでした（${response.status}）`, true);
 				return;
 			}
-			const cleared = typeof body.clearedRoles === 'number' ? body.clearedRoles : 0;
 			showNotice(
-				[
-					cleared > 0 ? `削除済みロールの対応を ${cleared} 件解除しました。` : '',
-					body.enqueued === 0
-						? '全員がすでに再同期待ちです。順に処理します。'
-						: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
-				].join(''),
+				body.enqueued === 0
+					? '全員がすでに再同期待ちです。順に処理します。'
+					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
 			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 			// 削除済みロールの対応が解除されたかもしれないので、設定とロール一覧を取り直す。
@@ -71,7 +67,7 @@ export function QueueSection() {
 			<p className="note">
 				全員分の登録情報の学年と Discord
 				のロールを突き合わせ直します。1人ずつ順に処理し、差分は下の一覧に表示されます。学年とロールの対応を保存したときはその学年だけ自動で積まれるので、このボタンは
-				Discord 側でロールが外れたときの一括修復と、削除済みロールの対応の解除に使います。
+				Discord 側でロールが外れたときの一括修復に使います。対応先のロールが削除済みでも、対応は変更しません。
 				<button id="resync" type="button" className="primary" disabled={resync.isPending} onClick={() => resync.mutate()}>
 					全員を再同期
 				</button>

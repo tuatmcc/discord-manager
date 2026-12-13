@@ -2,6 +2,21 @@ import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlit
 import type { MemberStatus, PendingState, PromotionChoice } from '../domain/types';
 import type { RoleOp, RoleQueueState } from '../domain/role-job';
 
+/**
+ * 永続化するデータの出どころ。テーブルを足すときは、どれに当たるかを決めてから
+ * 置き場所を選ぶ。
+ *
+ * - owned: このシステムが正。`guild_config`, `grade_roles`, `members.grade`,
+ *   `member_profile_fields`, `member_year_records`, `pending_actions`, `audit_log`,
+ *   `promotion_*`。
+ * - mirrored: 外部が正で、写しを持つ。`members.status` と `members.username` は
+ *   Discord の在籍・ユーザー名が正。外部で消えたらここも消す。
+ * - outbox: 外部への反映待ち。`role_jobs`, `role_resync_jobs`。正ではなく、まだ
+ *   反映していない操作を並べたもの。
+ * - observed / derived: 保存しない。Discord のロール一覧・メンバーの実ロールは
+ *   その場で読み、差分は毎回計算する（`domain/role-sync.ts`）。
+ */
+
 export const schemaMeta = sqliteTable('schema_meta', {
 	key: text('key').primaryKey(),
 	value: text('value').notNull(),
@@ -51,10 +66,17 @@ export const memberYearRecords = sqliteTable(
 	(table) => [primaryKey({ columns: [table.discordId, table.fiscalYear] }), index('idx_year_records_year').on(table.fiscalYear)],
 );
 
-export const guildSettings = sqliteTable('guild_settings', {
-	key: text('key').primaryKey(),
-	value: text('value').notNull(),
-	updatedAt: integer('updated_at').notNull(),
+/** システムが正を持つギルド設定。行は常に1つ（id = 1）。 */
+export const guildConfig = sqliteTable('guild_config', {
+	id: integer('id').primaryKey(),
+	fiscalStartMonth: integer('fiscal_start_month').notNull(),
+	approvalChannelId: text('approval_channel_id'),
+});
+
+/** 学年→ロールの対応。1つのロールは1つの学年にだけ割り当てる。 */
+export const gradeRoles = sqliteTable('grade_roles', {
+	grade: integer('grade').primaryKey(),
+	roleId: text('role_id').notNull().unique(),
 });
 
 export const pendingActions = sqliteTable(
