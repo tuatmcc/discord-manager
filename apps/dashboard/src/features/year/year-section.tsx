@@ -12,7 +12,7 @@ import { plainMessage } from '../../plain-message';
 
 type YearMutation = { kind: 'snapshot'; fiscalYear: number } | { kind: 'rollover'; fiscalYear: number };
 
-export function YearSection() {
+export function YearSection({ onPendingCreated }: { onPendingCreated: () => void }) {
 	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
@@ -55,11 +55,17 @@ export function YearSection() {
 				showNotice(errorMessage(body, '一括進級を開始できませんでした', response.status), true);
 				return;
 			}
-			showNotice(
-				body.pendingId === null
-					? plainMessage(body.message)
-					: '承認待ちに追加しました。承認待ちの欄で承認すると、学年を進めて DM を送信します。',
-			);
+			if (body.pendingId === null) {
+				showNotice(plainMessage(body.message));
+			} else {
+				const channelConfigured = typeof settings?.approvalChannelId === 'string';
+				showNotice(
+					channelConfigured
+						? '承認待ちに追加しました。概要の「承認待ち」で承認すると、学年を進めて DM を送信します。'
+						: '承認待ちに追加しました。概要の「承認待ち」で承認すると、学年を進めて DM を送信します。Discord のチャンネルにも通知するには、設定で承認待ちの通知先を選んでください。',
+				);
+				onPendingCreated();
+			}
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 		},
 		onError: (error) => showNotice(errorText(error), true),

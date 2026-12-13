@@ -94,7 +94,7 @@ export function MemberDetailPanel({
 				return;
 			}
 			showNotice(
-				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。承認待ちの欄で承認してください。',
+				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。概要の「承認待ち」で承認してください。',
 			);
 			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
 		},
