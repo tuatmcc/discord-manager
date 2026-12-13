@@ -24,9 +24,6 @@ const worker = defineWorker({
 		Assistant: exports.durableObject({
 			storage: 'sqlite',
 		}),
-		// Store / Assistant へ改名する前の名前空間。データは引き継がず退役させる。
-		GuildAgent: exports.durableObject({ state: 'deleted' }),
-		GuildAssistant: exports.durableObject({ state: 'deleted' }),
 	},
 });
 
