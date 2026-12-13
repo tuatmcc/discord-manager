@@ -34,6 +34,12 @@ describe('actionInputSignature', () => {
 		const after = action('test.signatureAfter', z.object({ user: z.string(), note: z.string().optional() }));
 		expect(actionInputSignature(before)).not.toBe(actionInputSignature(after));
 	});
+
+	it('制約だけの変更は指紋を変えない', () => {
+		const loose = action('test.signatureLoose', z.object({ user: z.string() }));
+		const strict = action('test.signatureStrict', z.object({ user: z.string().min(5) }));
+		expect(actionInputSignature(loose)).toBe(actionInputSignature(strict));
+	});
 });
 
 describe('isPendingExecutable', () => {

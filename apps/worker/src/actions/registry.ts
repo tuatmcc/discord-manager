@@ -16,14 +16,41 @@ export function getAction(id: string): AnyActionDefinition | undefined {
 }
 
 /**
- * 入力スキーマの指紋。承認待ちを作った時点の形式を残し、承認時にずれを検出する。
- * 実装の変更ではなく、入力の形（キー・型・制約）だけを見る。
+ * 入力スキーマの指紋。承認待ちを作った時点の形を残し、承認時にキーや型のずれを検出する。
+ * 制約（pattern / minLength など）は指紋に含めず、承認時の入力検証に任せる。
  */
 export function actionInputSignature(action: AnyActionDefinition): string {
-	const schema = z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
-	// zod の minor 更新で $schema の URI が変わっても、入力の形が同じなら同じ指紋にする。
-	delete schema.$schema;
-	return JSON.stringify(schema);
+	return JSON.stringify(structuralSchema(z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' })));
+}
+
+const SIGNATURE_KEYS = new Set([
+	'type',
+	'properties',
+	'required',
+	'items',
+	'enum',
+	'const',
+	'additionalProperties',
+	'propertyNames',
+	'anyOf',
+	'oneOf',
+	'allOf',
+]);
+
+/** JSON Schema から、入力の形を決める部分だけを取り出す。 */
+function structuralSchema(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(structuralSchema);
+	if (typeof value !== 'object' || value === null) return value;
+
+	const result: Record<string, unknown> = {};
+	for (const [key, child] of Object.entries(value)) {
+		if (key === 'properties' && typeof child === 'object' && child !== null) {
+			result.properties = Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, structuralSchema(schema)]));
+		} else if (SIGNATURE_KEYS.has(key)) {
+			result[key] = structuralSchema(child);
+		}
+	}
+	return result;
 }
 
 export function actionInputSignatureOf(actionId: string): string {

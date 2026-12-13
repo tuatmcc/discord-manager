@@ -71,7 +71,16 @@ async function resolveApplyState(
 	const full = await guildStore.getPending(state.latest.id);
 	if (full === null || isPendingExecutable(full)) return state;
 
-	await guildStore.resolvePending(full.id, 'expired', 'system');
+	if (!(await guildStore.resolvePending(full.id, 'expired', 'system'))) {
+		// 読み取り直後に承認・却下された場合は、最新の状態で判定し直す。
+		return stateOf(await guildStore.listApplyPending(full.requestedBy), now);
+	}
+	await guildStore.recordAudit({
+		actorId: 'system',
+		action: 'pending.expire',
+		target: full.actionId,
+		detail: { pendingId: full.id, reason: 'unusable' },
+	});
 	return { status: 'expired', latest: full };
 }
 

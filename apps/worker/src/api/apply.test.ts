@@ -43,6 +43,7 @@ function env(
 		created?: unknown;
 		approvalChannelId?: string | null;
 		onResolve?: (id: string, state: string) => void;
+		onAudit?: (entry: unknown) => void;
 	} = {},
 ) {
 	const pending = overrides.pending ?? [];
@@ -76,7 +77,7 @@ function env(
 			gradeRoleIds: {},
 			approvalChannelId: overrides.approvalChannelId ?? null,
 		}),
-		recordAudit: async () => {},
+		recordAudit: async (entry: unknown) => overrides.onAudit?.(entry),
 	};
 	return {
 		SESSION_SECRET: SECRET,
@@ -182,6 +183,7 @@ describe('GET /api/apply', () => {
 
 	it('実行できない承認待ちは期限切れにし、再申請できるようにする', async () => {
 		const resolved: { id: string; state: string }[] = [];
+		const audits: unknown[] = [];
 		const pending = [
 			{
 				id: 'pa_stale',
@@ -201,7 +203,11 @@ describe('GET /api/apply', () => {
 		const response = await app.request(
 			'/api/apply',
 			{ headers: { cookie: await sessionCookie() } },
-			env({ pending, onResolve: (id, state) => resolved.push({ id, state }) }),
+			env({
+				pending,
+				onResolve: (id, state) => resolved.push({ id, state }),
+				onAudit: (entry) => audits.push(entry),
+			}),
 			executionCtx,
 		);
 
@@ -209,6 +215,14 @@ describe('GET /api/apply', () => {
 		expect(body.status).toBe('expired');
 		expect(body.pending).toBeNull();
 		expect(resolved).toEqual([{ id: 'pa_stale', state: 'expired' }]);
+		expect(audits).toEqual([
+			{
+				actorId: 'system',
+				action: 'pending.expire',
+				target: 'member.register.execute',
+				detail: { pendingId: 'pa_stale', reason: 'unusable' },
+			},
+		]);
 	});
 
 	it('期限切れの承認待ちは expired として返す', async () => {
