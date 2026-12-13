@@ -3,11 +3,9 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { roleJobs, roleResyncJobs } from './schema';
 import type { Database } from './database';
 
-/** 再試行の上限と間隔。キューごとのテーブルは同じ方針で進める。 */
 export const JOB_QUEUE_MAX_ATTEMPTS = 4;
 export const JOB_QUEUE_BACKOFF_MS = 30_000;
 
-/** `state` / `attempts` / `not_before` / `last_error` / `created_at` / `updated_at` を持つジョブテーブル。 */
 export type JobQueueTable = typeof roleJobs | typeof roleResyncJobs;
 
 export type JobQueueCounts = { queued: number; done: number; failed: number };

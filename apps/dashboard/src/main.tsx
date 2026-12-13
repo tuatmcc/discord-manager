@@ -10,7 +10,6 @@ const queryClient = new QueryClient({
 		queries: {
 			retry: false,
 			refetchOnWindowFocus: true,
-			/** 成功している間は取得しない。失敗している間だけ再試行する。 */
 			refetchInterval: (query) => (query.state.status === 'error' ? ERROR_RETRY_INTERVAL_MS : false),
 		},
 	},

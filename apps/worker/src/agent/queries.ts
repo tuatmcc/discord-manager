@@ -98,7 +98,6 @@ export function upsertMember(db: Database, input: NewMember, now: number = Date.
 	});
 }
 
-/** Discord から取得したユーザー名だけを更新し、登録上の表示名は維持する。 */
 export function setMemberUsername(db: Database, discordId: string, username: string, now: number = Date.now()): void {
 	db.update(tables.members)
 		.set({ username, updatedAt: now })
@@ -106,7 +105,6 @@ export function setMemberUsername(db: Database, discordId: string, username: str
 		.run();
 }
 
-/** Discord サーバーからいなくなった部員を脱退にする。すでに脱退なら脱退日は変えない。 */
 export function markMemberLeft(db: Database, discordId: string, now: number = Date.now()): void {
 	db.update(tables.members)
 		.set({ status: 'left', leftAt: sql`COALESCE(${tables.members.leftAt}, ${now})`, updatedAt: now })
@@ -114,7 +112,6 @@ export function markMemberLeft(db: Database, discordId: string, now: number = Da
 		.run();
 }
 
-/** 脱退していた部員がサーバーに戻ってきたら在籍に戻す。 */
 export function markMemberPresent(db: Database, discordId: string, now: number = Date.now()): void {
 	db.update(tables.members)
 		.set({
@@ -171,7 +168,6 @@ export function defaultSettings(): Settings {
 	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null };
 }
 
-/** 保存されている値が壊れていても、既定値に落として読む。 */
 export function readSettings(db: Database): Settings {
 	const config = db.select().from(tables.config).where(eq(tables.config.id, 1)).get();
 	const gradeRoleIds: Record<number, string> = {};
@@ -322,8 +318,7 @@ export function getOpenPromotionCampaign(db: Database): PromotionCampaign | null
 }
 
 /**
- * open なキャンペーンは常に1つだけ（別年度のものが実行中なら作らない）。
- * 作成と同時に対象者の学年を機械的に進め、履歴を残す。
+ * open なキャンペーンは常に1つだけ。作成と同時に対象者の学年を進め、履歴を残す。
  */
 export function startPromotionCampaign(
 	db: Database,

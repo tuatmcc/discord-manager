@@ -171,7 +171,6 @@ export const memberRoles = defineAction({
 		try {
 			existingRoleIds = new Set((await ctx.rest.getGuildRoles()).map((role) => role.id));
 		} catch (error) {
-			// ロール一覧が引けなくても、ずれの内訳だけは出せる。
 			logError('role check: failed to fetch guild roles', error);
 		}
 		const drift = diffGradeRoles({

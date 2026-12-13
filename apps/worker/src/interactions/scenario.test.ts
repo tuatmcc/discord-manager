@@ -7,7 +7,6 @@ const MEMBER_ID = '111111111111111111';
 
 let sequence = 0;
 
-/** テストごとに別の Durable Object を使い、保存内容を共有しない。 */
 function uniqueStore(): StoreApi {
 	sequence += 1;
 	const namespace = env.STORE as unknown as DurableObjectNamespace;

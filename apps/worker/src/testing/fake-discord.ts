@@ -1,10 +1,3 @@
-/**
- * テストと simulate で使う偽 Discord REST API のルート解決。
- *
- * 定義していないパスは 404 にする。何でも 200 で返すと、存在しない
- * エンドポイント（例: `GET /guilds/{id}/members/@me`）を叩いても気付けない。
- */
-
 export type FakeDiscordRouteFixture = {
 	/** GET /guilds/{guildId}/members/{userId} の応答。 */
 	member?: unknown;
@@ -25,7 +18,7 @@ export function fakeDiscordReply(method: string, path: string, fixture: FakeDisc
 	if (method === 'GET') {
 		if (pathname === '/users/@me') return { status: 200, body: BOT_USER };
 		if (/^\/users\/@me\/guilds$/.test(pathname)) return { status: 200, body: [] };
-		// GET では `@me` を受け付けない（Discord も 404 を返す）。ここを許すと取り違えを見逃す。
+		// GET では `@me` を受け付けない（Discord も 404 を返す）。
 		const member = /^\/guilds\/[^/]+\/members\/(?!@me$)([^/]+)$/.exec(pathname);
 		if (member) return { status: 200, body: fixture.member ?? { user: { id: member[1], username: 'simulated' }, roles: [] } };
 		if (/^\/guilds\/[^/]+\/roles$/.test(pathname)) return { status: 200, body: fixture.roles ?? [] };

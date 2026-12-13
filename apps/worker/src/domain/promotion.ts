@@ -20,14 +20,12 @@ export function nextPromotionGrade(grade: number): number | null {
 	return null;
 }
 
-/** 進級の履歴に残す備考。 */
 export function promotionNote(gradeFrom: number, gradeTo: number): string | null {
 	if (gradeTo === OB_OG_GRADE) return '卒業';
 	if (gradeFrom === 4) return '大学院に進学';
 	return null;
 }
 
-/** DM に載せる登録情報更新フォームの URL。origin が無い古いキャンペーンでは null。 */
 export function promotionUpdateUrl(campaign: Pick<PromotionCampaign, 'origin'>): string | null {
 	if (campaign.origin === null || campaign.origin === '') return null;
 	return new URL('/apply', campaign.origin).toString();
@@ -35,7 +33,6 @@ export function promotionUpdateUrl(campaign: Pick<PromotionCampaign, 'origin'>):
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
-/** JST の「YYYY-MM-DD HH:mm」表記。 */
 export function formatJst(ms: number): string {
 	const jst = new Date(ms + JST_OFFSET_MS);
 	const pad = (value: number) => String(value).padStart(2, '0');

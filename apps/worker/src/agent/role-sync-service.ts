@@ -5,14 +5,6 @@ import type { Database } from './database';
 import * as queries from './queries';
 import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff } from './role-queue';
 
-/**
- * 学年ロールのデータフロー。
- *
- * owned な設定（学年・対応表）から期待値を計算し、observed な
- * Discord のロールと突き合わせて、差分だけを outbox に積む。Discord の状態は保存しない。
- */
-
-/** 1人分の実ロールを読み、期待との差分をキューに積む。積んだ件数を返す。 */
 export async function syncMemberRoles(params: {
 	db: Database;
 	rest: DiscordRest;
@@ -42,7 +34,6 @@ export async function syncMemberRoles(params: {
 	return queueRoleDiff(params.db, { discordId: params.discordId, missing: drift.missing, unexpected: drift.unexpected });
 }
 
-/** 全メンバーを再同期キューに積む。積んだ件数を返す。 */
 export function enqueueAllResync(db: Database): number {
 	let enqueued = 0;
 	for (const member of queries.listMembers(db)) {
@@ -51,7 +42,7 @@ export function enqueueAllResync(db: Database): number {
 	return enqueued;
 }
 
-/** 指定学年の在籍者を再同期キューに積む。既に待ちの部員も数える。 */
+/** 既に待ちの部員も数える。 */
 export function enqueueResyncForGrade(db: Database, grade: number): number {
 	let enqueued = 0;
 	for (const member of queries.listMembers(db, { status: 'active' })) {
@@ -62,7 +53,7 @@ export function enqueueResyncForGrade(db: Database, grade: number): number {
 	return enqueued;
 }
 
-/** 対応を保存し、その学年の部員を再同期する。ロールを変えたら旧ロールの解除も積む。 */
+/** ロールを変えたら旧ロールの解除も積む。 */
 export async function setGradeRole(params: {
 	db: Database;
 	grade: number;
@@ -80,7 +71,6 @@ export async function setGradeRole(params: {
 	return { ...result, enqueued };
 }
 
-/** 対応を削除し、その学年の部員を再同期する。 */
 export async function clearGradeRole(params: {
 	db: Database;
 	grade: number;
@@ -95,7 +85,6 @@ export async function clearGradeRole(params: {
 	return { settings: queries.readSettings(params.db), enqueued };
 }
 
-/** 対応から外したロールを、その学年の在籍者から外す。 */
 function queueRemovalsForGrade(db: Database, grade: number, roleId: string): void {
 	for (const member of queries.listMembers(db, { status: 'active', grade })) {
 		enqueueRoleOp(db, { discordId: member.discordId, roleId, op: 'remove' });

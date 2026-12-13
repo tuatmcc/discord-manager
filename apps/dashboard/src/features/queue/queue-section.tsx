@@ -35,7 +35,6 @@ export function QueueSection() {
 					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
 			);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
-			// 削除済みロールの対応が解除されたかもしれないので、設定とロール一覧を取り直す。
 			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
 		},
 		onError: (error) => showNotice(errorText(error), true),

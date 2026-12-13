@@ -5,7 +5,6 @@ import { textButton, v2Message } from './components';
 import type { DiscordRest } from './rest';
 import { detailView } from './views';
 
-/** 承認待ちを、指定されたチャンネルへ承認ボタン付きで送る。 */
 export async function notifyPendingApproval(args: {
 	channelId: string;
 	rest: DiscordRest;

@@ -7,7 +7,6 @@ import { ROLE_QUEUE_SPACING_MS } from './role-queue';
 
 let sequence = 0;
 
-/** テストごとに別の Durable Object を使い、保存内容を共有しない。 */
 function storeStub(): DurableObjectStub<Store> {
 	sequence += 1;
 	const namespace = env.STORE as unknown as DurableObjectNamespace<Store>;

@@ -2,7 +2,6 @@
 	color-scheme: light dark;
 	font-family: system-ui, sans-serif;
 
-	/* Discord の light / dark テーマに合わせた面と文字色 */
 	--color-bg: light-dark(#ffffff, #313338);
 	--color-surface: light-dark(#ffffff, #111214);
 	--color-fg: light-dark(#313338, #dbdee1);

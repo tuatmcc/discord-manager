@@ -39,7 +39,6 @@ function formatIssues(error: { issues: { path: PropertyKey[]; message: string }[
 	return error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n');
 }
 
-/** DB には JSON で保存するので、保存後の形に合わせて入力を凍結する。 */
 function freezeInput(value: unknown): Record<string, unknown> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
 		throw new Error('action input must be an object');
@@ -149,10 +148,6 @@ const PENDING_STATE_LABELS: Record<string, string> = {
 	expired: '期限切れ',
 };
 
-/**
- * 承認待ちを作った時点の入力形式と、いまの action が食い違っていないかを見る。
- * 互換な変更（任意項目の追加など）は通し、読めない変更だけを止める。
- */
 function pendingUnusableReason(pending: PendingAction, action: ReturnType<typeof getAction>): string | null {
 	if (!action) return 'この申請の操作は提供を終了しました。もう一度申請してください。';
 	if (isPendingExecutable(pending)) return null;
@@ -174,7 +169,6 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 	}
 	const action = getAction(pending.actionId);
 	const expired = pending.expiresAt < Date.now();
-	// 期限切れを先に扱い、却下は実行を伴わないので入力形式が変わっていてもそのまま通す。
 	const unusable = expired || verb === 'deny' ? null : pendingUnusableReason(pending, action);
 	const state = expired || unusable !== null ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
 	if (!(await args.store.resolvePending(pendingId, state, args.actor.id))) {

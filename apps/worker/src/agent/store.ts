@@ -50,7 +50,6 @@ import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROLE_START_DELAY_MS = 500;
-/** 削除済みロールの判定に使うロール一覧のキャッシュ。再同期を回す間、毎回は引かない。 */
 const ROLE_IDS_CACHE_MS = 60_000;
 
 type PendingRow = typeof pendingActions.$inferSelect;
@@ -159,7 +158,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		return queries.readSettings(this.db);
 	}
 
-	/** 保存した対応を、その学年の部員にそのまま反映する。 */
 	async setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult> {
 		const result = await setGradeRoleRows({
 			db: this.db,
@@ -177,13 +175,11 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		return result;
 	}
 
-	/** 旧ロールを外すジョブを積むときだけ、ロール一覧を確認する。 */
 	private async removalRoleIds(grade: number): Promise<ReadonlySet<string> | undefined> {
 		if ((queries.readSettings(this.db).gradeRoleIds[grade] ?? null) === null) return undefined;
 		return this.guildRoleIds(discordRestFor(this.env));
 	}
 
-	/** 再同期の処理中に学年ロールの対応が変わったか比べるためのスナップショット。 */
 	private gradeRoleSnapshot(): string {
 		return JSON.stringify(queries.readSettings(this.db).gradeRoleIds);
 	}
@@ -202,7 +198,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		await this.ctx.storage.setAlarm(at);
 	}
 
-	/** Discord サーバーへの在籍状況を登録情報に反映する。 */
 	reconcileMembership(): Promise<MembershipReconcileResult> {
 		return reconcileMembershipWithDiscord({ db: this.db, rest: discordRestFor(this.env) });
 	}
@@ -221,7 +216,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 
 	async enqueueRoleResync(): Promise<{ enqueued: number }> {
 		const enqueued = enqueueAllResync(this.db);
-		// 積み直せなくても、alarm が失われて止まっているキューをここで起こし直す。
 		if (enqueued > 0 || nextDueDelay(this.db) !== null || nextResyncDueDelay(this.db) !== null) {
 			await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		}
@@ -244,7 +238,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
 			return roleIds;
 		} catch (error) {
-			// ロール一覧が引けないだけなら、存在確認なしで同期を続ける。
 			console.error('role sync: failed to fetch guild roles', { error: String(error) });
 			return undefined;
 		}
@@ -286,8 +279,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			console.error('role resync failed', { discordId: job.discordId, error: String(error) });
 			markResyncRetry(this.db, job.discordId, error instanceof Error ? error.message : String(error), now);
 		}
-		// 処理中にジョブは queued のままなので、その間に保存された対応は enqueueResyncJob に
-		// 弾かれる。対応が変わっていたら、古い対応で計算した結果を捨てて積み直す。
 		if (gradeRolesBefore !== this.gradeRoleSnapshot()) enqueueResyncJob(this.db, job.discordId);
 
 		const delay = nextResyncDueDelay(this.db, now);
@@ -308,8 +299,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		const nextResync = await this.runRoleResyncTick();
 		const nextPromotion = await this.promotionTick();
 
-		// 再同期が積んだロールジョブも含めて数え直す。処理前の遅延を使うと、この alarm で
-		// 新しく積まれたジョブのための次回 alarm が予約されない。
 		const nextRole = nextDueDelay(this.db);
 		const delays = [
 			nextRole === null ? null : Math.min(Math.max(nextRole, ROLE_QUEUE_SPACING_MS), ROLE_QUEUE_MAX_DELAY_MS),

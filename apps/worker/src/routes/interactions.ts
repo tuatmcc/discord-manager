@@ -122,7 +122,6 @@ async function answerWithModal(
 }
 
 interactions.post('/', async (c) => {
-	// 署名は必ず「生のボディ」で検証する。ここを c.req.json() にすると署名が合わなくなる。
 	const rawBody = await c.req.text();
 	const verified = await verifyDiscordSignature(
 		rawBody,

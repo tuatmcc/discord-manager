@@ -37,7 +37,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # postinstall で cf workers types が走り、この後の typecheck に必要な型が生成される
+      # postinstall の cf workers types が typecheck に必要な型を生成する
       - name: Install
         run: pnpm install --frozen-lockfile
 

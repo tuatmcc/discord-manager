@@ -1,6 +1,5 @@
 import type { StoreApi } from './contract';
 
-/** 単一サーバーぶんのデータを持つ Durable Object の名前。 */
 const STORE_NAME = 'main';
 
 export function getStore(env: Env): StoreApi {

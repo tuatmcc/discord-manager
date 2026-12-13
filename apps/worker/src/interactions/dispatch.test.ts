@@ -1,3 +1,4 @@
+import { ComponentType } from 'discord-api-types/v10';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { StoreApi } from '../store/contract';
@@ -530,9 +531,9 @@ describe('dispatch', () => {
 		};
 		walk(reply.components as unknown as AnyComponent[]);
 
-		expect(types.has(14)).toBe(true); // Separator
-		expect(types.has(9)).toBe(false);
-		expect(types.has(2)).toBe(true); // Button
+		expect(types.has(ComponentType.Separator)).toBe(true);
+		expect(types.has(ComponentType.Section)).toBe(false);
+		expect(types.has(ComponentType.Button)).toBe(true);
 		const body = plainText(reply.components);
 		expect(body).toContain('申請者');
 		expect(body).toContain('⚠️ **学部3年（上書き。入学年度からは学部2年）**');
