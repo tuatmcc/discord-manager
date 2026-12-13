@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import type { MemberView } from '../../api';
-import { guildApi } from '../../api';
+import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, membersQuery } from '../../api/queries';
+import { queryKeys, membersQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { Select } from '../../ui/select';
@@ -19,11 +18,10 @@ function memberTimestamp(member: MemberView): string {
 }
 
 export function MembersSection() {
-	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
-	const membersResult = useQuery(membersQuery(guildId));
+	const membersResult = useQuery(membersQuery);
 	const members = membersResult.data;
 	const [status, setStatus] = useState('');
 	const [grade, setGrade] = useState('');
@@ -44,7 +42,7 @@ export function MembersSection() {
 
 	const sync = useMutation({
 		mutationFn: async () => {
-			const response = await guildApi(guildId).members.sync.$post();
+			const response = await api.members.sync.$post();
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok) {
@@ -58,7 +56,7 @@ export function MembersSection() {
 					? 'Discord の在籍状況に変更はありませんでした。'
 					: `脱退 ${left} 人、在籍に戻した人 ${reactivated} 人を反映しました。`,
 			);
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});

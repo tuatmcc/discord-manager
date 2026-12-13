@@ -1,12 +1,12 @@
 import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { alias, type SQLiteTable } from 'drizzle-orm/sqlite-core';
-import type { GradeRoleUpdate, ResetCounts } from '../guild-store/contract';
+import type { GradeRoleUpdate, ResetCounts } from '../store/contract';
 import type {
 	MemberStatus,
 	NewMember,
 	ProfileField,
 	ProfileFields,
-	GuildSettings,
+	Settings,
 	PromotionCampaign,
 	PromotionTarget,
 	YearRecord,
@@ -167,13 +167,13 @@ export function setProfileField(db: Database, discordId: string, key: string, va
 		.run();
 }
 
-export function defaultSettings(): GuildSettings {
+export function defaultSettings(): Settings {
 	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null };
 }
 
 /** 保存されている値が壊れていても、既定値に落として読む。 */
-export function readSettings(db: Database): GuildSettings {
-	const config = db.select().from(tables.guildConfig).where(eq(tables.guildConfig.id, 1)).get();
+export function readSettings(db: Database): Settings {
+	const config = db.select().from(tables.config).where(eq(tables.config.id, 1)).get();
 	const gradeRoleIds: Record<number, string> = {};
 	for (const row of db.select().from(tables.gradeRoles).all()) gradeRoleIds[row.grade] = row.roleId;
 
@@ -186,10 +186,10 @@ export function readSettings(db: Database): GuildSettings {
 	};
 }
 
-export function setApprovalChannel(db: Database, channelId: string | null): GuildSettings {
-	db.insert(tables.guildConfig)
+export function setApprovalChannel(db: Database, channelId: string | null): Settings {
+	db.insert(tables.config)
 		.values({ id: 1, fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, approvalChannelId: channelId })
-		.onConflictDoUpdate({ target: tables.guildConfig.id, set: { approvalChannelId: channelId } })
+		.onConflictDoUpdate({ target: tables.config.id, set: { approvalChannelId: channelId } })
 		.run();
 	return readSettings(db);
 }

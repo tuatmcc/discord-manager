@@ -1,7 +1,7 @@
 import type { APIRole, RESTGetAPIGuildChannelsResult } from 'discord-api-types/v10';
 import { ChannelType } from 'discord-api-types/v10';
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import * as queries from '../agent/queries';
 import { withTestDatabase, type TestDatabase } from '../testing/test-database';
 import { plainText } from '../discord/components';
@@ -32,7 +32,7 @@ function context(
 	db: TestDatabase,
 	options: { guildId?: string; roles?: APIRole[]; channels?: RESTGetAPIGuildChannelsResult; restError?: Error } = {},
 ): ActionContext {
-	// 再同期の積み込みは GuildAgent の責務なので、ここでは件数だけ返す。
+	// 再同期の積み込みは Store の責務なので、ここでは件数だけ返す。
 	const setGradeRole = async (grade: number, roleId: string) => ({ ...queries.setGradeRole(db, grade, roleId), enqueued: 2 });
 	const clearGradeRole = async (grade: number) => {
 		queries.clearGradeRole(db, grade);
@@ -41,6 +41,7 @@ function context(
 	const setApprovalChannel = async (channelId: string | null) => queries.setApprovalChannel(db, channelId);
 	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
 	const rest = {
+		guildId: options.guildId ?? GUILD_ID,
 		async getGuildRoles() {
 			if (options.restError) throw options.restError;
 			return roles;
@@ -51,9 +52,8 @@ function context(
 		},
 	} as unknown as DiscordRest;
 	return {
-		guildId: options.guildId ?? 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		guildStore: { setGradeRole, clearGradeRole, setApprovalChannel } as unknown as GuildStoreApi,
+		store: { setGradeRole, clearGradeRole, setApprovalChannel } as unknown as StoreApi,
 		rest,
 		approval: null,
 	};

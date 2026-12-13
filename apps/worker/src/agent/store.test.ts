@@ -1,18 +1,18 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
-import type { GuildAgent } from './guild-agent';
+import type { Store } from './store';
 import { JOB_QUEUE_BACKOFF_MS } from './job-queue';
 import { ROLE_QUEUE_SPACING_MS } from './role-queue';
 import { MIGRATIONS } from './legacy-migrations';
 
 let sequence = 0;
 
-/** テストごとに別のギルド ID を使い、Durable Object の保存内容を共有しない。 */
-function guildStub(): DurableObjectStub<GuildAgent> {
+/** テストごとに別の Durable Object を使い、保存内容を共有しない。 */
+function storeStub(): DurableObjectStub<Store> {
 	sequence += 1;
-	const namespace = env.GUILD_AGENT as unknown as DurableObjectNamespace<GuildAgent>;
-	return namespace.get(namespace.idFromName(`guild:${Date.now()}${String(sequence).padStart(4, '0')}`));
+	const namespace = env.STORE as unknown as DurableObjectNamespace<Store>;
+	return namespace.get(namespace.idFromName(`store:${Date.now()}${String(sequence).padStart(4, '0')}`));
 }
 
 function insertRoleJob(sql: SqlStorage, input: { id: string; roleId: string; createdAt: number }): void {
@@ -31,9 +31,9 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe('GuildAgent', () => {
+describe('Store', () => {
 	it('初期化時に旧スキーマと Drizzle のマイグレーションを適用する', async () => {
-		const result = await runInDurableObject(guildStub(), (_instance, state) => ({
+		const result = await runInDurableObject(storeStub(), (_instance, state) => ({
 			version: Number(
 				state.storage.sql.exec<{ value: string }>("SELECT value FROM schema_meta WHERE key = 'schema_version'").toArray()[0]?.value,
 			),
@@ -45,11 +45,11 @@ describe('GuildAgent', () => {
 
 		expect(result.version).toBe(MIGRATIONS.at(-1)?.version);
 		expect(result.drizzle[0]).toBe('legacy');
-		expect(result.drizzle).toHaveLength(3);
+		expect(result.drizzle).toHaveLength(4);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		await runInDurableObject(stub, async (_instance, state) => {
 			await state.storage.setAlarm(Date.now());
 		});
@@ -59,7 +59,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('alarm はロールジョブを1件だけ処理し、間隔を空けて次を予約する', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, async (_instance, state) => {
 			insertRoleJob(state.storage.sql, { id: 'rj1', roleId: 'r1', createdAt: now });
@@ -91,7 +91,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('alarm は再同期に失敗したら待って積み直す', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, async (_instance, state) => {
 			state.storage.sql.exec(
@@ -133,7 +133,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('学年ロールの対応を保存すると、その学年の在籍者だけを再同期キューに積む', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
 			for (const [id, grade, status] of [
@@ -166,7 +166,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('重複した対応は保存せず、再同期も積まない', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		await runInDurableObject(stub, (instance) => instance.setGradeRole(2, 'r1'));
 
 		const result = await runInDurableObject(stub, (instance) => instance.setGradeRole(3, 'r1'));
@@ -176,7 +176,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('対応するロールを変えると、前のロールを外すジョブも積む', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
 			state.storage.sql.exec(
@@ -207,7 +207,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('再同期の処理中に学年ロールの対応が変わっても、新しい対応で積み直す', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
 			state.storage.sql.exec(
@@ -268,7 +268,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('再同期が積んだロールジョブのために次回の alarm を残す', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, async (_instance, state) => {
 			state.storage.sql.exec(
@@ -313,7 +313,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('対応を削除すると、そのロールを外すジョブを積む', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
 			state.storage.sql.exec(
@@ -344,7 +344,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('全員を再同期しても、削除済みロールの対応は変更しない', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
 			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r-gone')");
@@ -367,7 +367,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('対応先のロールが Discord に無ければ、付与ジョブを積まない', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
 			state.storage.sql.exec(
@@ -406,7 +406,7 @@ describe('GuildAgent', () => {
 	});
 
 	it('入部申請は同時に来ても1件しか作らない', async () => {
-		const stub = guildStub();
+		const stub = storeStub();
 		const input = {
 			user: 'u1',
 			actionId: REGISTER_EXECUTE_ACTION_ID,

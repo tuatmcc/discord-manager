@@ -1,5 +1,4 @@
-import { Routes, type RESTAPIPartialCurrentUserGuild } from 'discord-api-types/v10';
-import { canManageGuild } from '../discord/permissions';
+import { Routes } from 'discord-api-types/v10';
 import { DISCORD_API_BASE } from '../discord/rest';
 
 export type OAuthConfig = {
@@ -8,7 +7,7 @@ export type OAuthConfig = {
 	redirectUri: string;
 };
 
-export const OAUTH_SCOPES = ['identify', 'guilds'] as const;
+export const OAUTH_SCOPES = ['identify'] as const;
 
 export function authorizeUrl(
 	config: OAuthConfig,
@@ -46,8 +45,6 @@ export class OAuthError extends Error {
 
 export type TokenResult = {
 	accessToken: string;
-	/** 実際に付与されたスコープ（`guilds` が含まれるかを見る）。 */
-	scopes: string[];
 };
 
 export async function exchangeCode(config: OAuthConfig, code: string, fetcher: Fetcher = fetch): Promise<TokenResult> {
@@ -65,9 +62,9 @@ export async function exchangeCode(config: OAuthConfig, code: string, fetcher: F
 	if (!response.ok) {
 		throw new OAuthError(`token exchange failed: ${response.status} ${await response.text()}`, response.status);
 	}
-	const body = (await response.json()) as { access_token?: string; scope?: string };
+	const body = (await response.json()) as { access_token?: string };
 	if (!body.access_token) throw new OAuthError('token exchange returned no access_token', 502);
-	return { accessToken: body.access_token, scopes: (body.scope ?? '').split(/\s+/).filter(Boolean) };
+	return { accessToken: body.access_token };
 }
 
 export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): Promise<DiscordUser> {
@@ -77,55 +74,4 @@ export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): 
 	if (!response.ok) throw new OAuthError(`user fetch failed: ${response.status}`, response.status);
 	const body = (await response.json()) as { id: string; username: string; global_name?: string | null };
 	return { id: body.id, username: body.username, globalName: body.global_name ?? null };
-}
-
-export type UserGuild = Pick<RESTAPIPartialCurrentUserGuild, 'id' | 'name' | 'permissions' | 'owner'>;
-
-export function managedGuildIdsOf(guilds: UserGuild[]): string[] {
-	return guilds.filter((guild) => guild.owner || canManageGuild(guild.permissions)).map((guild) => guild.id);
-}
-
-/**
- * 参加しているギルド。guilds スコープのアクセストークンで引く。
- *
- * Discord は1回で最大200件しか返さないので、`after` でページングする。
- * `with_counts` は付けない（付けるとレスポンスの形が変わるうえ、ここでは権限だけが必要なため）。
- */
-export async function fetchUserGuilds(accessToken: string, fetcher: Fetcher = fetch): Promise<UserGuild[]> {
-	const guilds: UserGuild[] = [];
-	const limit = 200;
-	for (let page = 0; page < 20; page += 1) {
-		const url = new URL(`${DISCORD_API_BASE}${Routes.userGuilds()}`);
-		url.searchParams.set('limit', String(limit));
-		const after = guilds.at(-1)?.id;
-		if (after !== undefined) url.searchParams.set('after', after);
-
-		const response = await fetcher.call(globalThis, url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
-		if (!response.ok) {
-			throw new OAuthError(`guilds fetch failed: ${response.status} ${await response.text()}`, response.status);
-		}
-		const body: unknown = await response.json();
-		if (!Array.isArray(body)) throw new OAuthError('guilds fetch returned a non-array body', 502);
-		for (const guild of body as RESTAPIPartialCurrentUserGuild[]) {
-			if (typeof guild.id !== 'string') continue;
-			guilds.push({
-				id: guild.id,
-				name: guild.name,
-				permissions: guild.permissions ?? '0',
-				owner: guild.owner === true,
-			});
-		}
-		if (body.length < limit) break;
-	}
-	return guilds;
-}
-
-export async function isGuildMember(params: { botToken: string; guildId: string; userId: string; fetcher?: Fetcher }): Promise<boolean> {
-	const fetcher = params.fetcher ?? fetch;
-	const response = await fetcher.call(globalThis, `${DISCORD_API_BASE}${Routes.guildMember(params.guildId, params.userId)}`, {
-		headers: { Authorization: `Bot ${params.botToken}` },
-	});
-	if (response.status === 404) return false;
-	if (!response.ok) throw new OAuthError(`member fetch failed: ${response.status}`, response.status);
-	return true;
 }

@@ -1,13 +1,12 @@
-export { applyApi, guildApi, guildsApi } from './client';
+export { api, applyApi } from './client';
 export type {
 	ApplyState,
 	AssistantActionRecord,
 	AuthMe,
 	AssignableRole,
-	GuildChannel,
-	GuildRoles,
-	GuildSettings,
-	GuildSummary,
+	Channel,
+	Roles,
+	Settings,
 	MemberDetail,
 	MemberView,
 	MissingGradeRole,

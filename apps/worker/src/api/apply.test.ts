@@ -85,7 +85,7 @@ function env(
 		SESSION_SECRET: SECRET,
 		DISCORD_GUILD_ID: 'g',
 		DISCORD_BOT_TOKEN: 'bot',
-		GUILD_AGENT: { idFromName: (name: string) => name, get: () => agent },
+		STORE: { idFromName: (name: string) => name, get: () => agent },
 	} as unknown as Env;
 }
 
@@ -94,6 +94,7 @@ async function sessionCookie(overrides: { inGuild?: boolean } = {}) {
 		userId: 'u1',
 		name: 'OKAZU',
 		inGuild: overrides.inGuild ?? true,
+		canManage: true,
 		exp: Date.now() + 60_000,
 	});
 	return `dm_session=${token}`;
@@ -143,7 +144,7 @@ describe('GET /api/apply', () => {
 	});
 
 	it('古いセッション（inGuild 未判定）は needsReauth を立てる', async () => {
-		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', exp: Date.now() + 60_000 });
+		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', canManage: false, exp: Date.now() + 60_000 });
 		const response = await app.request('/api/apply', { headers: { cookie: `dm_session=${token}` } }, env(), executionCtx);
 		const body = (await response.json()) as { inGuild: boolean | null; needsReauth: boolean; authenticated: boolean };
 		expect(body.authenticated).toBe(true);
@@ -312,7 +313,7 @@ describe('POST /api/apply', () => {
 	});
 
 	it('参加を判定できていなければ 403 で連携し直しを促す', async () => {
-		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', exp: Date.now() + 60_000 });
+		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', canManage: false, exp: Date.now() + 60_000 });
 		const cookie = `dm_session=${token}`;
 		const csrfResponse = await app.request('/api/apply', { headers: { cookie } }, env(), executionCtx);
 		const csrfBody = (await csrfResponse.json()) as { csrf: string };
@@ -323,7 +324,7 @@ describe('POST /api/apply', () => {
 		expect(body.login).toBe('/auth/login?next=/apply&reauth=1');
 	});
 
-	it('ギルド未参加は 403', async () => {
+	it('サーバー未参加は 403', async () => {
 		const cookie = await sessionCookie({ inGuild: false });
 		const token = await csrf(cookie);
 		const response = await post(form, { cookie, 'x-csrf-token': token, origin: 'https://example.com' });

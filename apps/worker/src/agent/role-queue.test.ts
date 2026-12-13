@@ -44,24 +44,24 @@ describe('ロールキュー', () => {
 			queueRoleDiff(db, { discordId: 'u1', missing: ['r3'], unexpected: ['r2'] });
 			const calls: string[] = [];
 			const rest = {
-				async addMemberRole(_g: string, userId: string, roleId: string) {
+				async addMemberRole(userId: string, roleId: string) {
 					calls.push(`add ${userId} ${roleId}`);
 				},
-				async removeMemberRole(_g: string, userId: string, roleId: string) {
+				async removeMemberRole(userId: string, roleId: string) {
 					calls.push(`remove ${userId} ${roleId}`);
 				},
 			};
 
-			const first = await runRoleQueueOnce({ db, guildId: 'g', rest });
+			const first = await runRoleQueueOnce({ db, rest });
 			expect(first.processed).toHaveLength(1);
 			expect(first.nextDelayMs).toBe(ROLE_QUEUE_SPACING_MS);
 
-			const second = await runRoleQueueOnce({ db, guildId: 'g', rest });
+			const second = await runRoleQueueOnce({ db, rest });
 			expect(second.processed).toHaveLength(1);
 			expect(second.nextDelayMs).toBeNull();
 
 			expect(calls).toHaveLength(2);
-			expect(await runRoleQueueOnce({ db, guildId: 'g', rest })).toEqual({ processed: [], nextDelayMs: null });
+			expect(await runRoleQueueOnce({ db, rest })).toEqual({ processed: [], nextDelayMs: null });
 			expect(queueCounts(db)).toEqual({ queued: 0, done: 2, failed: 0 });
 		}));
 
@@ -70,7 +70,6 @@ describe('ロールキュー', () => {
 			enqueueRoleOp(db, { discordId: 'gone', roleId: 'r3', op: 'add' });
 			const result = await runRoleQueueOnce({
 				db,
-				guildId: 'g',
 				rest: {
 					async addMemberRole() {
 						throw Object.assign(new Error('discord api 404'), { status: 404 });
@@ -87,7 +86,6 @@ describe('ロールキュー', () => {
 			enqueueRoleOp(db, { discordId: 'u1', roleId: 'r3', op: 'add' });
 			const result = await runRoleQueueOnce({
 				db,
-				guildId: 'g',
 				rest: {
 					async addMemberRole() {
 						throw Object.assign(new Error('discord api 403 Missing Permissions'), { status: 403 });
@@ -116,7 +114,7 @@ describe('ロールキュー', () => {
 
 			for (let attempt = 1; attempt <= JOB_QUEUE_MAX_ATTEMPTS; attempt += 1) {
 				const at = attempt * (JOB_QUEUE_BACKOFF_MS + 1);
-				await runRoleQueueOnce({ db, guildId: 'g', rest, now: at });
+				await runRoleQueueOnce({ db, rest, now: at });
 			}
 
 			expect(queueCounts(db)).toEqual({ queued: 0, done: 0, failed: 1 });

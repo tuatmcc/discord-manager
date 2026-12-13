@@ -9,14 +9,14 @@ import type { SqlDatabase } from '../agent/legacy-migrations';
 export type TestDatabase = Database & SqlDatabase;
 
 /**
- * GuildAgent の Durable Object を開き、その SQLite をテストへ渡す。
+ * Store の Durable Object を開き、その SQLite をテストへ渡す。
  *
- * コールバックは GuildAgent と同じ isolate で実行されるので、同期の SQL API をそのまま使える。
+ * コールバックは Store と同じ isolate で実行されるので、同期の SQL API をそのまま使える。
  * テストごとに名前を変えた Durable Object を作るので、保存内容はテスト間で共有されない。
  */
 export async function withTestDatabase<T>(callback: (db: TestDatabase) => T | Promise<T>): Promise<T> {
-	const id = env.GUILD_AGENT.idFromName(`guild:${testGuildId()}`);
-	return runInDurableObject(env.GUILD_AGENT.get(id), (_instance, state) =>
+	const id = env.STORE.idFromName(`store:${testStoreName()}`);
+	return runInDurableObject(env.STORE.get(id), (_instance, state) =>
 		callback(
 			Object.assign(drizzle(state.storage, { schema }), {
 				exec: state.storage.sql.exec.bind(state.storage.sql) as SqlDatabase['exec'],
@@ -26,15 +26,15 @@ export async function withTestDatabase<T>(callback: (db: TestDatabase) => T | Pr
 	);
 }
 
-function testGuildId(): string {
-	testGuildIdSequence += 1;
-	return `${Date.now()}${String(testGuildIdSequence).padStart(4, '0')}`;
+function testStoreName(): string {
+	testStoreNameSequence += 1;
+	return `${Date.now()}${String(testStoreNameSequence).padStart(4, '0')}`;
 }
 
-let testGuildIdSequence = 0;
+let testStoreNameSequence = 0;
 
 /**
- * GuildAgent のマイグレーションが済んだ SQLite から、登録情報のテーブルだけを消した状態で開く。
+ * Store のマイグレーションが済んだ SQLite から、登録情報のテーブルだけを消した状態で開く。
  * 古いスキーマからの移行を再現するテスト用。
  */
 export async function withEmptyDatabase<T>(callback: (db: TestDatabase) => T | Promise<T>): Promise<T> {

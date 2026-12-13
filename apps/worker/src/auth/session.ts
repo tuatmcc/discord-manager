@@ -1,13 +1,10 @@
 export type SessionPayload = {
 	userId: string;
 	name: string;
-	/** ギルドに参加しているか（OAuth の guilds スコープで確認した結果）。判定できなければ null。 */
+	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
 	inGuild?: boolean | null;
-	/**
-	 * 管理権限を持つギルドの ID（ログイン時の guilds スコープで確認した結果）。
-	 * ダッシュボードはこの集合に入っているギルドだけを扱える。
-	 */
-	managedGuildIds?: string[];
+	/** このサーバーの管理権限を持つか（ログイン時に確認した結果）。 */
+	canManage: boolean;
 	/** 有効期限（epoch ms）。 */
 	exp: number;
 };
@@ -26,10 +23,6 @@ function base64urlDecode(value: string): Uint8Array<ArrayBuffer> {
 	const bytes = new Uint8Array(binary.length);
 	for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
 	return bytes;
-}
-
-function isStringArray(value: unknown): value is string[] {
-	return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 async function hmacKey(secret: string): Promise<CryptoKey> {
@@ -52,7 +45,7 @@ export async function verifySession(secret: string, value: string, now: number =
 	try {
 		const payload = JSON.parse(new TextDecoder().decode(base64urlDecode(body))) as SessionPayload;
 		if (typeof payload.userId !== 'string' || typeof payload.exp !== 'number') return null;
-		if (payload.managedGuildIds !== undefined && !isStringArray(payload.managedGuildIds)) return null;
+		if (typeof payload.canManage !== 'boolean') return null;
 		if (payload.exp <= now) return null;
 		return payload;
 	} catch {

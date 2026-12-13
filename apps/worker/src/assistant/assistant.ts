@@ -19,9 +19,9 @@ import {
 import { createAssistantExtension } from './tools';
 
 /**
- * Agents SDK の Lifecycle が alarm を使うので、role_queue の alarm を持つ GuildAgent に同居させない。
+ * Agents SDK の Lifecycle が alarm を使うので、role_queue の alarm を持つ Store に同居させない。
  */
-export class GuildAssistant extends DurableObject<Env> {
+export class Assistant extends DurableObject<Env> {
 	private running = false;
 	private actions: AssistantActionRecord[] = [];
 	private readonly identity: AssistantIdentity;

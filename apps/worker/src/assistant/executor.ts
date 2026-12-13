@@ -1,4 +1,4 @@
-import { getGuildStore } from '../guild-store/client';
+import { getStore } from '../store/client';
 import { discordRestFor, type DiscordRest } from '../discord/rest';
 import { runActionWithAudit } from '../actions/execute';
 import { outcomeOf } from '../actions/outcome-from-reply';
@@ -8,9 +8,8 @@ export function createActionExecutor(options: { env: Env; rest?: DiscordRest }):
 	return async (actionId, input, run) => {
 		const { reply, pending } = await runActionWithAudit(
 			{
-				guildId: run.guildId,
 				actor: run.actor,
-				guildStore: getGuildStore(options.env, run.guildId),
+				store: getStore(options.env),
 				rest: options.rest ?? discordRestFor(options.env),
 			},
 			actionId,

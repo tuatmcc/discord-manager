@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { membersQuery, pendingQuery } from '../../api/queries';
-import { useGuild } from '../../app/guild';
 import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { gradeText } from '../../format';
 import { gradeChoices } from '../members/grade-choices';
 
 export function SummarySection() {
-	const { guildId } = useGuild();
-	const members = useQuery(membersQuery(guildId)).data;
-	const pendingCount = useQuery(pendingQuery(guildId)).data?.length ?? 0;
+	const members = useQuery(membersQuery).data;
+	const pendingCount = useQuery(pendingQuery).data?.length ?? 0;
 
 	const rows: DescriptionRow[] = [];
 	if (members !== undefined) {

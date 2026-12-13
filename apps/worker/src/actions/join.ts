@@ -46,7 +46,7 @@ export const memberPending = defineAction({
 	permission: 'admin',
 	input: z.object({}),
 	async run(ctx) {
-		const pending = await ctx.guildStore.listPending('open');
+		const pending = await ctx.store.listPending('open');
 		if (pending.length === 0) return reply('承認待ちの申請はありません。');
 
 		const shown = pending.slice(0, 4);

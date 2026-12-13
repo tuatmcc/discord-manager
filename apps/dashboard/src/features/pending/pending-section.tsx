@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { guildApi } from '../../api';
+import { api } from '../../api';
 import { errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, pendingQuery } from '../../api/queries';
-import { useGuild } from '../../app/guild';
+import { queryKeys, pendingQuery } from '../../api/queries';
 import { useNotice } from '../../app/notice';
 import { useRequireLogin } from '../../app/auth';
 import { EmptyRow } from '../../components/empty-row';
@@ -12,21 +11,20 @@ import { useNow } from '../../use-now';
 type PendingVerb = 'approve' | 'deny' | 'notify';
 
 export function PendingSection() {
-	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
-	const pending = useQuery(pendingQuery(guildId)).data;
+	const pending = useQuery(pendingQuery).data;
 
 	const mutation = useMutation({
 		mutationFn: async ({ id, verb }: { id: string; verb: PendingVerb }) => {
-			const response = await guildApi(guildId).pending[':id'][verb].$post({ param: { id } });
+			const response = await api.pending[':id'][verb].$post({ param: { id } });
 			if (isAuthStatus(response.status)) {
 				requireLogin();
 				return;
 			}
 			const body = await readBody(response);
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 			if (typeof body.error === 'string') showNotice(body.error, true);
 			else if (typeof body.message === 'string' && body.message !== '') showNotice(body.message, !response.ok);
 			else if (!response.ok) showNotice(`失敗しました（${response.status}）`, true);

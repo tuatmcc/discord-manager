@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ギルドスコープにすると即時反映される（グローバルは反映に時間がかかる）。
+ * サーバースコープにすると即時反映される（グローバルは反映に時間がかかる）。
  */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

@@ -14,7 +14,7 @@ import {
 } from './job-queue';
 
 /**
- * Discord のロール変更はギルド単位のレート制限があり、まとめて投げると 429 になる。
+ * Discord のロール変更はサーバー単位のレート制限があり、まとめて投げると 429 になる。
  */
 
 export type RoleJob = {
@@ -150,8 +150,8 @@ export function nextResyncDueDelay(db: Database, now: number = Date.now()): numb
 }
 
 export type RoleQueueRest = {
-	addMemberRole(guildId: string, userId: string, roleId: string): Promise<void>;
-	removeMemberRole(guildId: string, userId: string, roleId: string): Promise<void>;
+	addMemberRole(userId: string, roleId: string): Promise<void>;
+	removeMemberRole(userId: string, roleId: string): Promise<void>;
 };
 
 export type RoleQueueTickResult = {
@@ -176,7 +176,6 @@ function failureDetail(status: number | undefined, message: string): string {
  */
 export async function runRoleQueueOnce(params: {
 	db: Database;
-	guildId: string;
 	rest: RoleQueueRest;
 	now?: number;
 	spacingMs?: number;
@@ -189,9 +188,9 @@ export async function runRoleQueueOnce(params: {
 	const processed: RoleQueueTickResult['processed'] = [];
 	try {
 		if (job.op === 'add') {
-			await params.rest.addMemberRole(params.guildId, job.discordId, job.roleId);
+			await params.rest.addMemberRole(job.discordId, job.roleId);
 		} else {
-			await params.rest.removeMemberRole(params.guildId, job.discordId, job.roleId);
+			await params.rest.removeMemberRole(job.discordId, job.roleId);
 		}
 		markJobDone(params.db, roleJobs, roleJobs.id, job.id, now);
 		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: true });

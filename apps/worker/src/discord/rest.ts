@@ -1,9 +1,9 @@
 import { Routes } from 'discord-api-types/v10';
 import type {
+	APIGuild,
 	APIGuildMember,
 	APIRole,
 	APIUser,
-	RESTAPIPartialCurrentUserGuild,
 	RESTGetAPIGuildChannelsResult,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageResult,
@@ -24,6 +24,7 @@ export class DiscordApiError extends Error {
 
 type RestOptions = {
 	token: string;
+	guildId: string;
 	/** ローカルの偽 Discord API に向けるための差し替え口。既定は本物の Discord。 */
 	apiBase?: string;
 	fetcher?: typeof fetch;
@@ -35,12 +36,13 @@ type RestOptions = {
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * 最小限の Discord REST クライアント。
+ * 最小限の Discord REST クライアント。1つのサーバー（guild）に固定して使う。
  *
  * - レート制限の詳細はエンドポイントごとに異なるため、`X-RateLimit-*` ヘッダを読む前提で組む（今は 429 の retry_after だけ見ている）
- * - ロール付与のようなギルド単位の書き込みは、呼び出し側で直列化する（GuildAgent 経由にする）
+ * - ロール付与のようなサーバー単位の書き込みは、呼び出し側で直列化する（Store 経由にする）
  */
 export class DiscordRest {
+	readonly guildId: string;
 	readonly #token: string;
 	readonly #apiBase: string;
 	readonly #fetcher: typeof fetch;
@@ -48,6 +50,7 @@ export class DiscordRest {
 	readonly #maxAttempts: number;
 
 	constructor(options: RestOptions) {
+		this.guildId = options.guildId;
 		this.#token = options.token;
 		this.#apiBase = options.apiBase ?? DISCORD_API_BASE;
 		this.#fetcher = options.fetcher ?? fetch;
@@ -99,57 +102,41 @@ export class DiscordRest {
 		return this.request('PATCH', Routes.webhookMessage(applicationId, interactionToken, '@original'), payload);
 	}
 
-	addMemberRole(guildId: string, userId: string, roleId: string): Promise<void> {
-		return this.request('PUT', Routes.guildMemberRole(guildId, userId, roleId));
+	addMemberRole(userId: string, roleId: string): Promise<void> {
+		return this.request('PUT', Routes.guildMemberRole(this.guildId, userId, roleId));
 	}
 
-	removeMemberRole(guildId: string, userId: string, roleId: string): Promise<void> {
-		return this.request('DELETE', Routes.guildMemberRole(guildId, userId, roleId));
+	removeMemberRole(userId: string, roleId: string): Promise<void> {
+		return this.request('DELETE', Routes.guildMemberRole(this.guildId, userId, roleId));
 	}
 
-	getMember(guildId: string, userId: string): Promise<APIGuildMember> {
-		return this.request('GET', Routes.guildMember(guildId, userId));
+	getMember(userId: string): Promise<APIGuildMember> {
+		return this.request('GET', Routes.guildMember(this.guildId, userId));
 	}
 
 	/**
-	 * bot 自身のギルドメンバー。付いているロールから、付与できる上限を調べるのに使う。
+	 * bot 自身のメンバー。付いているロールから、付与できる上限を調べるのに使う。
 	 *
 	 * bot トークンでは `GET /users/@me/guilds/{id}/member` は 403（code 20001）になる。
 	 * `/users/@me` で bot のユーザー ID を引いてから、メンバーを取る。
 	 */
-	async getCurrentUserGuildMember(guildId: string): Promise<APIGuildMember> {
+	async getCurrentUserGuildMember(): Promise<APIGuildMember> {
 		const me = await this.request<APIUser>('GET', Routes.user());
-		return this.request('GET', Routes.guildMember(guildId, me.id));
+		return this.request('GET', Routes.guildMember(this.guildId, me.id));
 	}
 
-	/** ギルドのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */
-	getGuildRoles(guildId: string): Promise<APIRole[]> {
-		return this.request('GET', Routes.guildRoles(guildId));
+	getGuild(): Promise<APIGuild> {
+		return this.request('GET', Routes.guild(this.guildId));
 	}
 
-	/** ギルドのチャンネル一覧。ページングは無く、1リクエストで全部返る。 */
-	getGuildChannels(guildId: string): Promise<RESTGetAPIGuildChannelsResult> {
-		return this.request('GET', Routes.guildChannels(guildId));
+	/** サーバーのロール一覧（@everyone を含む）。ページングは無く、1リクエストで全部返る。 */
+	getGuildRoles(): Promise<APIRole[]> {
+		return this.request('GET', Routes.guildRoles(this.guildId));
 	}
 
-	/** bot が見えているギルド。200件ずつ `after` でページングする。 */
-	async getCurrentUserGuilds(): Promise<{ id: string; name: string; icon: string | null }[]> {
-		const guilds: { id: string; name: string; icon: string | null }[] = [];
-		const limit = 200;
-		for (let page = 0; page < 20; page += 1) {
-			const query = new URLSearchParams({ limit: String(limit) });
-			const after = guilds.at(-1)?.id;
-			if (after !== undefined) query.set('after', after);
-
-			const body = await this.request<RESTAPIPartialCurrentUserGuild[]>('GET', `${Routes.userGuilds()}?${query.toString()}`);
-			if (!Array.isArray(body)) throw new DiscordApiError(502, Routes.userGuilds(), 'guilds fetch returned a non-array body');
-			for (const guild of body) {
-				if (typeof guild.id !== 'string') continue;
-				guilds.push({ id: guild.id, name: guild.name, icon: guild.icon ?? null });
-			}
-			if (body.length < limit) break;
-		}
-		return guilds;
+	/** サーバーのチャンネル一覧。ページングは無く、1リクエストで全部返る。 */
+	getGuildChannels(): Promise<RESTGetAPIGuildChannelsResult> {
+		return this.request('GET', Routes.guildChannels(this.guildId));
 	}
 
 	/** DM チャンネルを開く（既にあれば使い回される）。 */
@@ -164,10 +151,15 @@ export class DiscordRest {
 
 type RestEnv = {
 	DISCORD_BOT_TOKEN: string;
+	DISCORD_GUILD_ID: string;
 	DISCORD_API_BASE?: string;
 };
 
 /** 本番は Discord、ローカルは `.dev.vars` の `DISCORD_API_BASE` で偽サーバーに向けられる。 */
 export function discordRestFor(env: RestEnv): DiscordRest {
-	return new DiscordRest({ token: env.DISCORD_BOT_TOKEN, apiBase: env.DISCORD_API_BASE || DISCORD_API_BASE });
+	return new DiscordRest({
+		token: env.DISCORD_BOT_TOKEN,
+		guildId: env.DISCORD_GUILD_ID,
+		apiBase: env.DISCORD_API_BASE || DISCORD_API_BASE,
+	});
 }

@@ -1,17 +1,16 @@
 import { queryOptions } from '@tanstack/react-query';
-import { guildApi, guildsApi } from './client';
+import { api } from './client';
 import { readJson } from './error';
 import type {
 	AuthMe,
-	GuildChannel,
-	GuildRoles,
-	GuildSettings,
-	GuildSummary,
+	Channel,
 	MemberDetail,
 	MemberView,
 	PendingAction,
 	RoleQueue,
+	Roles,
 	RolloverStatus,
+	Settings,
 	YearRecord,
 } from './types';
 
@@ -24,108 +23,78 @@ export const authQuery = queryOptions({
 	staleTime: 60_000,
 });
 
-export const guildsQuery = queryOptions({
-	queryKey: ['guilds'],
-	queryFn: async (): Promise<GuildSummary[]> => {
-		const body = await readJson<{ guilds: GuildSummary[] }>(await guildsApi.guilds.$get(), 'サーバー一覧を取得できませんでした');
-		return body.guilds;
+export const rolesQueryKey = ['dashboard', 'roles'] as const;
+export const channelsQueryKey = ['dashboard', 'channels'] as const;
+
+export const queryKeys = {
+	all: () => ['dashboard'] as const,
+	members: () => ['dashboard', 'members'] as const,
+	memberDetail: (discordId: string) => ['dashboard', 'members', discordId] as const,
+	settings: () => ['dashboard', 'settings'] as const,
+	pending: () => ['dashboard', 'pending'] as const,
+	roleQueue: () => ['dashboard', 'role-queue'] as const,
+	year: (fiscalYear: number) => ['dashboard', 'year', fiscalYear] as const,
+	rollover: (fiscalYear: number) => ['dashboard', 'year', fiscalYear, 'rollover'] as const,
+};
+
+export const rolesQuery = queryOptions({
+	queryKey: rolesQueryKey,
+	queryFn: async (): Promise<Roles> => readJson<Roles>(await api.roles.$get(), 'ロール一覧を取得できませんでした'),
+	staleTime: Number.POSITIVE_INFINITY,
+});
+
+export const channelsQuery = queryOptions({
+	queryKey: channelsQueryKey,
+	queryFn: async (): Promise<Channel[]> => {
+		const body = await readJson<{ channels: Channel[] }>(await api.channels.$get(), 'チャンネル一覧を取得できませんでした');
+		return body.channels;
+	},
+	staleTime: Number.POSITIVE_INFINITY,
+});
+
+export const membersQuery = queryOptions({
+	queryKey: queryKeys.members(),
+	queryFn: async (): Promise<MemberView[]> => {
+		const body = await readJson<{ members: MemberView[] }>(await api.members.$get(), '部員一覧を取得できませんでした');
+		return body.members;
 	},
 });
 
-export const rolesQueryKey = (guildId: string) => ['guild-roles', guildId] as const;
-export const channelsQueryKey = (guildId: string) => ['guild-channels', guildId] as const;
-
-export const guildQueryKeys = {
-	all: (guildId: string) => ['guild', guildId] as const,
-	members: (guildId: string) => ['guild', guildId, 'members'] as const,
-	memberDetail: (guildId: string, discordId: string) => ['guild', guildId, 'members', discordId] as const,
-	settings: (guildId: string) => ['guild', guildId, 'settings'] as const,
-	pending: (guildId: string) => ['guild', guildId, 'pending'] as const,
-	roleQueue: (guildId: string) => ['guild', guildId, 'role-queue'] as const,
-	year: (guildId: string, fiscalYear: number) => ['guild', guildId, 'year', fiscalYear] as const,
-	rollover: (guildId: string, fiscalYear: number) => ['guild', guildId, 'year', fiscalYear, 'rollover'] as const,
-};
-
-export function rolesQuery(guildId: string) {
+export function memberDetailQuery(discordId: string) {
 	return queryOptions({
-		queryKey: rolesQueryKey(guildId),
-		queryFn: async (): Promise<GuildRoles> =>
-			readJson<GuildRoles>(await guildApi(guildId).roles.$get(), 'ロール一覧を取得できませんでした'),
-		staleTime: Number.POSITIVE_INFINITY,
+		queryKey: queryKeys.memberDetail(discordId),
+		queryFn: async (): Promise<MemberDetail> =>
+			readJson<MemberDetail>(await api.members[':discordId'].$get({ param: { discordId } }), '詳細を取得できませんでした'),
 	});
 }
 
-export function channelsQuery(guildId: string) {
-	return queryOptions({
-		queryKey: channelsQueryKey(guildId),
-		queryFn: async (): Promise<GuildChannel[]> => {
-			const body = await readJson<{ channels: GuildChannel[] }>(
-				await guildApi(guildId).channels.$get(),
-				'チャンネル一覧を取得できませんでした',
-			);
-			return body.channels;
-		},
-		staleTime: Number.POSITIVE_INFINITY,
-	});
-}
+export const settingsQuery = queryOptions({
+	queryKey: queryKeys.settings(),
+	queryFn: async (): Promise<Settings> => {
+		const body = await readJson<{ settings: Settings }>(await api.settings.$get(), '設定を取得できませんでした');
+		return body.settings;
+	},
+});
 
-export function membersQuery(guildId: string) {
-	return queryOptions({
-		queryKey: guildQueryKeys.members(guildId),
-		queryFn: async (): Promise<MemberView[]> => {
-			const body = await readJson<{ members: MemberView[] }>(await guildApi(guildId).members.$get(), '部員一覧を取得できませんでした');
-			return body.members;
-		},
-	});
-}
+export const pendingQuery = queryOptions({
+	queryKey: queryKeys.pending(),
+	queryFn: async (): Promise<PendingAction[]> => {
+		const body = await readJson<{ pending: PendingAction[] }>(await api.pending.$get(), '承認待ちを取得できませんでした');
+		return body.pending;
+	},
+});
 
-export function memberDetailQuery(guildId: string, discordId: string) {
-	return queryOptions({
-		queryKey: guildQueryKeys.memberDetail(guildId, discordId),
-		queryFn: async (): Promise<MemberDetail> => {
-			return readJson<MemberDetail>(
-				await guildApi(guildId).members[':discordId'].$get({ param: { discordId } }),
-				'詳細を取得できませんでした',
-			);
-		},
-	});
-}
+export const roleQueueQuery = queryOptions({
+	queryKey: queryKeys.roleQueue(),
+	queryFn: async (): Promise<RoleQueue> => readJson<RoleQueue>(await api['role-queue'].$get(), 'ロール同期キューを取得できませんでした'),
+});
 
-export function settingsQuery(guildId: string) {
+export function yearQuery(fiscalYear: number) {
 	return queryOptions({
-		queryKey: guildQueryKeys.settings(guildId),
-		queryFn: async (): Promise<GuildSettings> => {
-			const body = await readJson<{ settings: GuildSettings }>(await guildApi(guildId).settings.$get(), '設定を取得できませんでした');
-			return body.settings;
-		},
-	});
-}
-
-export function pendingQuery(guildId: string) {
-	return queryOptions({
-		queryKey: guildQueryKeys.pending(guildId),
-		queryFn: async (): Promise<PendingAction[]> => {
-			const body = await readJson<{ pending: PendingAction[] }>(await guildApi(guildId).pending.$get(), '承認待ちを取得できませんでした');
-			return body.pending;
-		},
-	});
-}
-
-export function roleQueueQuery(guildId: string) {
-	return queryOptions({
-		queryKey: guildQueryKeys.roleQueue(guildId),
-		queryFn: async (): Promise<RoleQueue> => {
-			return readJson<RoleQueue>(await guildApi(guildId)['role-queue'].$get(), 'ロール同期キューを取得できませんでした');
-		},
-	});
-}
-
-export function yearQuery(guildId: string, fiscalYear: number) {
-	return queryOptions({
-		queryKey: guildQueryKeys.year(guildId, fiscalYear),
+		queryKey: queryKeys.year(fiscalYear),
 		queryFn: async (): Promise<YearRecord[]> => {
 			const body = await readJson<{ records: YearRecord[] }>(
-				await guildApi(guildId).years[':fiscalYear'].$get({ param: { fiscalYear: String(fiscalYear) } }),
+				await api.years[':fiscalYear'].$get({ param: { fiscalYear: String(fiscalYear) } }),
 				'年度を取得できませんでした',
 			);
 			return body.records;
@@ -133,12 +102,12 @@ export function yearQuery(guildId: string, fiscalYear: number) {
 	});
 }
 
-export function rolloverStatusQuery(guildId: string, fiscalYear: number) {
+export function rolloverStatusQuery(fiscalYear: number) {
 	return queryOptions({
-		queryKey: guildQueryKeys.rollover(guildId, fiscalYear),
+		queryKey: queryKeys.rollover(fiscalYear),
 		queryFn: async (): Promise<RolloverStatus> =>
 			readJson<RolloverStatus>(
-				await guildApi(guildId).years[':fiscalYear'].rollover.$get({ param: { fiscalYear: String(fiscalYear) } }),
+				await api.years[':fiscalYear'].rollover.$get({ param: { fiscalYear: String(fiscalYear) } }),
 				'一括進級の状態を取得できませんでした',
 			),
 	});

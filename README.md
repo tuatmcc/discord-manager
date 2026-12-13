@@ -1,6 +1,7 @@
 # discord-manager
 
 部員管理用の Discord bot。Cloudflare Workers + Durable Objects で動かす。CLI は `wrangler` ではなく `cf` を使う。
+1つの Discord サーバー専用で、`DISCORD_GUILD_ID` のサーバーだけを扱う。
 
 ## セットアップ
 
@@ -25,7 +26,7 @@ DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm regis
 
 ## DB スキーマ
 
-ギルドの登録情報は Durable Object の SQLite に保存し、スキーマは Drizzle で定義する。
+サーバーの登録情報は Durable Object の SQLite に保存し、スキーマは Drizzle で定義する。
 `apps/worker/src/agent/schema.ts` を変えたらマイグレーションを生成し、`apps/worker/drizzle/` をコミットする。
 
 ```sh
@@ -69,4 +70,5 @@ done
 ```
 
 `DISCORD_CLIENT_SECRET` は Developer Portal の OAuth2 から取得する。Redirects に
-`https://<worker>/auth/callback` を登録する。
+`https://<worker>/auth/callback` を登録する。スコープは `identify` だけを使い、
+ログインした人が `DISCORD_GUILD_ID` のサーバーで管理権限を持つかは bot で確認する。

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildStoreApi } from '../guild-store/contract';
+import type { StoreApi } from '../store/contract';
 import type { Member, PendingAction } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { listActions } from '../actions/registry';
@@ -8,11 +8,9 @@ import { ASSISTANT_MAX_TURNS } from './protocol';
 import { assistantToolDefinitions, createAssistantTools, type AssistantActionExecutor, type AssistantToolIdentity } from './tools';
 import type { ToolRegistration } from '@earendil-works/pi-durable';
 
-const GUILD_ID = '967510601578446941';
 const TARGET = '111111111111111111';
 
 const ADMIN: AssistantToolIdentity = {
-	guildId: GUILD_ID,
 	actor: { id: 'admin', name: 'admin', isAdmin: true },
 };
 
@@ -43,10 +41,10 @@ function toolNamed(tools: ToolRegistration[], name: string): ToolRegistration {
 	return tool;
 }
 
-function envFor(guildStore: Partial<GuildStoreApi>): Env {
+function envFor(store: Partial<StoreApi>): Env {
 	return {
 		DISCORD_BOT_TOKEN: 'token',
-		GUILD_AGENT: { idFromName: (name: string) => name, get: () => guildStore },
+		STORE: { idFromName: (name: string) => name, get: () => store },
 	} as unknown as Env;
 }
 
@@ -138,7 +136,7 @@ describe('assistant tool execution', () => {
 		const execute = vi.fn<AssistantActionExecutor>();
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
-			identity: { guildId: GUILD_ID, actor: { id: 'member', name: 'member', isAdmin: false } },
+			identity: { actor: { id: 'member', name: 'member', isAdmin: false } },
 			actions: () => actions,
 			execute,
 		});
@@ -152,17 +150,17 @@ describe('assistant tool execution', () => {
 
 	it('dispatcher を通して実行し、テキストと監査行を残す', async () => {
 		const audits: { actorId: string; action: string; detail?: unknown }[] = [];
-		const guildStore = {
+		const store = {
 			listMembers: async () => [member()],
 			recordAudit: async (entry: { actorId: string; action: string; detail?: unknown }) => {
 				audits.push(entry);
 			},
-		} as unknown as GuildStoreApi;
+		} as unknown as StoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(store), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'member_list').execute({}, {} as never, {} as never);
 
@@ -185,16 +183,16 @@ describe('assistant tool execution', () => {
 
 	it('member.grade の 7〜9 は schema で弾き、通常の invalid として監査行を残す', async () => {
 		const audits: { actorId: string; action: string; detail?: unknown }[] = [];
-		const guildStore = {
+		const store = {
 			recordAudit: async (entry: { actorId: string; action: string; detail?: unknown }) => {
 				audits.push(entry);
 			},
-		} as unknown as GuildStoreApi;
+		} as unknown as StoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(store), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'member_grade').execute({ user: TARGET, grade: 7 }, {} as never, {} as never);
 
@@ -212,14 +210,14 @@ describe('assistant tool execution', () => {
 				displayName: 'X'.repeat(40),
 			}),
 		);
-		const guildStore = {
+		const store = {
 			listMembers: async () => members,
 			recordAudit: async () => {},
-		} as unknown as GuildStoreApi;
+		} as unknown as StoreApi;
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => [],
-			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(store), rest: {} as DiscordRest }),
 		});
 		const tool = toolNamed(tools, 'member_list');
 		const result = await tool.execute({}, {} as never, {} as never);
@@ -232,17 +230,17 @@ describe('assistant tool execution', () => {
 
 	it('承認待ちは成功にせず、まだ実行されていないことをモデルに伝える', async () => {
 		const pending = pendingAction('member.reset.execute', { user: TARGET }, '登録のリセット');
-		const guildStore = {
+		const store = {
 			getMember: async () => null,
 			resetStats: async () => ({ profileFields: 0, yearRecords: 0, pending: 1, promotionTargets: 0, queuedRoles: 0 }),
 			createPending: async () => pending,
 			recordAudit: async () => {},
-		} as unknown as GuildStoreApi;
+		} as unknown as StoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(store), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'member_reset').execute({ user: TARGET }, {} as never, {} as never);
 		const text = outputText(result);
@@ -255,7 +253,7 @@ describe('assistant tool execution', () => {
 
 	it('year.rollover の承認待ちもまだ実行されていないと伝える', async () => {
 		const pending = pendingAction('year.rollover.start', { fiscal_year: 2026 }, '2026年度の進級確認');
-		const guildStore = {
+		const store = {
 			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }),
 			closeExpiredPromotionCampaign: async () => null,
 			getOpenPromotionCampaign: async () => null,
@@ -263,12 +261,12 @@ describe('assistant tool execution', () => {
 			listMembers: async () => [member({ grade: 2 })],
 			createPending: async () => pending,
 			recordAudit: async () => {},
-		} as unknown as GuildStoreApi;
+		} as unknown as StoreApi;
 		const actions: { id: string; ok: boolean; pendingId: string | null }[] = [];
 		const tools = createAssistantTools({
 			identity: ADMIN,
 			actions: () => actions,
-			execute: createActionExecutor({ env: envFor(guildStore), rest: {} as DiscordRest }),
+			execute: createActionExecutor({ env: envFor(store), rest: {} as DiscordRest }),
 		});
 		const result = await toolNamed(tools, 'year_rollover').execute({ fiscal_year: 2026 }, {} as never, {} as never);
 

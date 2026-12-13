@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { guildApi } from '../../api';
+import { api } from '../../api';
 import { errorText, isAuthStatus, readBody } from '../../api/error';
-import { guildQueryKeys, roleQueueQuery, rolesQuery, rolesQueryKey } from '../../api/queries';
+import { queryKeys, roleQueueQuery, rolesQuery, rolesQueryKey } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useGuild } from '../../app/guild';
 import { useNotice } from '../../app/notice';
 import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { EmptyRow } from '../../components/empty-row';
@@ -15,16 +14,15 @@ const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '�
 const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '解除' };
 
 export function QueueSection() {
-	const { guildId } = useGuild();
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
-	const roleQueue = useQuery(roleQueueQuery(guildId)).data;
-	const roles = useQuery(rolesQuery(guildId)).data?.roles;
+	const roleQueue = useQuery(roleQueueQuery).data;
+	const roles = useQuery(rolesQuery).data?.roles;
 
 	const resync = useMutation({
 		mutationFn: async () => {
-			const response = await guildApi(guildId)['sync-roles'].$post();
+			const response = await api['sync-roles'].$post();
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.enqueued !== 'number') {
@@ -36,9 +34,9 @@ export function QueueSection() {
 					? '全員がすでに再同期待ちです。順に処理します。'
 					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
 			);
-			await queryClient.invalidateQueries({ queryKey: guildQueryKeys.all(guildId) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 			// 削除済みロールの対応が解除されたかもしれないので、設定とロール一覧を取り直す。
-			await queryClient.invalidateQueries({ queryKey: rolesQueryKey(guildId) });
+			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
 		},
 		onError: (error) => showNotice(errorText(error), true),
 	});

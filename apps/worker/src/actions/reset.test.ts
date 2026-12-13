@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GuildStoreApi, ResetCounts } from '../guild-store/contract';
+import type { StoreApi, ResetCounts } from '../store/contract';
 import type { Member } from '../domain/types';
 
 import type { DiscordRest } from '../discord/rest';
@@ -41,15 +41,14 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 		gradeRoleIds: { 3: 'r3', 4: 'r4' },
 		approvalChannelId: null,
 	}));
-	const guildStore = { getMember, resetStats, resetMember, queueRoleRemovals, recordAudit, getSettings } as unknown as GuildStoreApi;
+	const store = { getMember, resetStats, resetMember, queueRoleRemovals, recordAudit, getSettings } as unknown as StoreApi;
 	const restGetMember = vi.fn(async () => {
 		if (options.restStatus !== undefined) throw Object.assign(new Error('discord api error'), { status: options.restStatus });
 		return { roles: options.roles ?? ['r3', 'r9'] };
 	});
 	const ctx: ActionContext = {
-		guildId: 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		guildStore,
+		store,
 		rest: { getMember: restGetMember } as unknown as DiscordRest,
 		approval: { approvedBy: 'admin' },
 	};
