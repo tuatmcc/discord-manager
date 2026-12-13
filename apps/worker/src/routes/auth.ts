@@ -216,7 +216,7 @@ auth.get('/me', async (c) => {
 			? {
 					id: session.userId,
 					name: session.name,
-					inGuild: session.inGuild === true,
+					inGuild: session.inGuild ?? null,
 					canManage: session.canManage,
 				}
 			: null,

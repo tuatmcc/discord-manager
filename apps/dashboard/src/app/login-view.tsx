@@ -1,9 +1,10 @@
 import type { DashboardViewer } from '../audience';
 import { logout } from './auth';
 
-type LoginViewer = Extract<DashboardViewer, { kind: 'guest' | 'nonAdmin' }>;
+type LoginViewer = Extract<DashboardViewer, { kind: 'guest' | 'outsider' | 'nonAdmin' }>;
 
 export function LoginView({ viewer }: { viewer: LoginViewer }) {
+	if (viewer.kind === 'outsider') return <JoinRequiredView name={viewer.name} />;
 	if (viewer.kind === 'nonAdmin') return <NoPermissionView name={viewer.name} />;
 
 	return (
@@ -32,6 +33,28 @@ export function LoginView({ viewer }: { viewer: LoginViewer }) {
 				</section>
 			</div>
 		</div>
+	);
+}
+
+function JoinRequiredView({ name }: { name: string }) {
+	const who = name === '' ? '' : `${name} でログインしていますが、`;
+	return (
+		<section id="auth-section" className="entry-card auth-message">
+			<h2>サーバーに参加していません</h2>
+			<p className="note">{who}MCC の Discord サーバーに参加していません。ダッシュボードはサーバーの管理者だけが使えます。</p>
+			<p className="note">
+				入部を希望する場合は、MCC の Discord
+				サーバーに参加してから入部フォームを開いてください。フォームの「参加を確認する」から再確認できます。
+			</p>
+			<div className="auth-message-actions">
+				<a className="button primary" href="/apply">
+					入部フォームを開く
+				</a>
+				<button type="button" className="button" onClick={() => void logout()}>
+					ログアウト
+				</button>
+			</div>
+		</section>
 	);
 }
 

@@ -222,6 +222,26 @@ describe('app', () => {
 		expect(body.user).toMatchObject({ id: 'u1', name: 'okazu', inGuild: true, canManage: true });
 	});
 
+	it('/auth/me はサーバー未参加と参加未確認を区別する', async () => {
+		const { signSession } = await import('./auth/session');
+		const env = { SESSION_SECRET: 'test-secret' } as unknown as Env;
+		const me = async (inGuild: boolean | null) => {
+			const token = await signSession('test-secret', {
+				userId: 'u1',
+				name: 'okazu',
+				inGuild,
+				canManage: false,
+				exp: Date.now() + 60_000,
+			});
+			const response = await app.request('/auth/me', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
+			const body = (await response.json()) as { user: Record<string, unknown> };
+			return body.user.inGuild;
+		};
+
+		await expect(me(false)).resolves.toBe(false);
+		await expect(me(null)).resolves.toBeNull();
+	});
+
 	it('承認 API はセッションが無ければ 401', async () => {
 		const response = await app.request('/api/pending/pa_1/approve', { method: 'POST' }, {} as Env, executionCtx);
 		expect(response.status).toBe(401);
