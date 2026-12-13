@@ -1,11 +1,15 @@
-import type { DashboardViewer } from '../audience';
 import { logout } from './auth';
+import type { LoginScreen } from './dashboard-screen';
 
-type LoginViewer = Extract<DashboardViewer, { kind: 'guest' | 'outsider' | 'nonAdmin' }>;
-
-export function LoginView({ viewer }: { viewer: LoginViewer }) {
-	if (viewer.kind === 'outsider') return <JoinRequiredView name={viewer.name} />;
-	if (viewer.kind === 'nonAdmin') return <NoPermissionView name={viewer.name} />;
+export function LoginView({ screen }: { screen: LoginScreen }) {
+	switch (screen.kind) {
+		case 'join-required':
+			return <JoinRequiredView name={screen.name} />;
+		case 'no-permission':
+			return <NoPermissionView name={screen.name} />;
+		case 'landing':
+			break;
+	}
 
 	return (
 		<div className="landing">

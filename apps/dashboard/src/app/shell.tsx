@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { dashboardViewOf, viewerOf } from '../audience';
+import { dashboardScreenOf, type LoginScreen } from './dashboard-screen';
 import { authQuery } from '../api/queries';
 import { errorText } from '../api/error';
 import { RequireLoginProvider } from './auth';
@@ -50,19 +50,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 		if (auth.data?.authenticated === true && auth.dataUpdatedAt > revokedAt) setRevoked(false);
 	}, [revoked, revokedAt, auth.data, auth.dataUpdatedAt, auth.isFetching]);
 
-	const viewer = revoked ? ({ kind: 'guest' } as const) : viewerOf(auth.data);
-	const sessionName = viewer !== null && viewer.kind !== 'guest' ? viewer.name : null;
-	const canUseDashboard = viewer !== null && dashboardViewOf(viewer) === 'dashboard';
-	const loginViewer = viewer !== null && viewer.kind !== 'admin' ? viewer : null;
+	const screen = dashboardScreenOf(auth.data, revoked);
+	const sessionName = 'name' in screen ? screen.name : null;
+	const loginScreen: LoginScreen | null =
+		screen.kind === 'landing' || screen.kind === 'join-required' || screen.kind === 'no-permission' ? screen : null;
 
 	return (
 		<RequireLoginProvider requireLogin={requireLogin}>
 			<main>
 				<Header sessionName={sessionName} />
 				<NoticeText notice={notice} />
-				{loginViewer === null ? null : <LoginView viewer={loginViewer} />}
-				{canUseDashboard ? children : null}
-				{canUseDashboard ? <LastUpdated /> : null}
+				{loginScreen === null ? null : <LoginView screen={loginScreen} />}
+				{screen.kind === 'dashboard' ? children : null}
+				{screen.kind === 'dashboard' ? <LastUpdated /> : null}
 			</main>
 		</RequireLoginProvider>
 	);
