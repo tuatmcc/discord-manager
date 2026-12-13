@@ -64,9 +64,6 @@ function fakeGuildStore(): GuildStoreApi {
 		async getSettings() {
 			return settings;
 		},
-		async setSetting() {
-			return settings;
-		},
 		async snapshotYear(fiscalYear = 2026) {
 			return { fiscalYear, count: members.size };
 		},
@@ -102,7 +99,7 @@ function fakeGuildStore(): GuildStoreApi {
 			return { queued: 0 };
 		},
 		async enqueueRoleResync() {
-			return { enqueued: 0, clearedRoles: 0 };
+			return { enqueued: 0 };
 		},
 		async roleQueueStatus() {
 			return { queued: 0, done: 0, failed: 0, resyncing: 0, resyncFailed: 0 };

@@ -5,6 +5,7 @@ import type { PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
 import { isKnownGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
+import { staleGradeRoles } from '../domain/role-sync';
 import { assignableRoles } from '../discord/roles';
 import { approvalChannels } from '../discord/channels';
 import { logError } from '../discord/errors';
@@ -101,9 +102,7 @@ export const api = new Hono<GuildApiEnv>()
 				c.get('guildStore').getSettings(),
 			]);
 			const existingRoleIds = new Set(roles.map((role) => role.id));
-			const missingGradeRoles = Object.entries(settings.gradeRoleIds)
-				.map(([grade, roleId]) => ({ grade: Number(grade), roleId }))
-				.filter(({ roleId }) => !existingRoleIds.has(roleId));
+			const missingGradeRoles = staleGradeRoles(settings.gradeRoleIds, existingRoleIds);
 			return c.json({ roles: assignableRoles(roles, guildId, bot.roles), missingGradeRoles });
 		} catch (error) {
 			logError('api: failed to fetch guild roles', error, { guildId: c.get('guildId') });
@@ -295,8 +294,8 @@ export const api = new Hono<GuildApiEnv>()
 	})
 	.post('/sync-roles', async (c) => {
 		const guildStore = c.get('guildStore');
-		const { enqueued, clearedRoles } = await guildStore.enqueueRoleResync();
-		return c.json({ enqueued, clearedRoles, status: await guildStore.roleQueueStatus() });
+		const { enqueued } = await guildStore.enqueueRoleResync();
+		return c.json({ enqueued, status: await guildStore.roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('guildStore').getMemberDetail(c.req.param('discordId'));

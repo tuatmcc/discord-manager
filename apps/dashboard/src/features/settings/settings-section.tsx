@@ -179,7 +179,7 @@ function MissingGradeRolesNotice({ missing }: { missing: readonly MissingGradeRo
 	return (
 		<p className="note error">
 			Discord に存在しないロールが対応に残っています: {list}
-			。「全員を再同期」を押すとこの対応は解除されます。別のロールに割り当て直すこともできます。
+			。別のロールに割り当て直すか、対応を削除してください。
 		</p>
 	);
 }

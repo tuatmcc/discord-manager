@@ -44,7 +44,8 @@ describe('GuildAgent', () => {
 		}));
 
 		expect(result.version).toBe(MIGRATIONS.at(-1)?.version);
-		expect(result.drizzle).toEqual(['legacy']);
+		expect(result.drizzle[0]).toBe('legacy');
+		expect(result.drizzle).toHaveLength(2);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {
@@ -277,7 +278,7 @@ describe('GuildAgent', () => {
 				now,
 				now,
 			);
-			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r1', ?)", now);
+			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r1')");
 			state.storage.sql.exec(
 				`INSERT INTO role_resync_jobs (discord_id, state, attempts, not_before, last_error, created_at, updated_at)
 				 VALUES ('u1', 'queued', 0, ?, NULL, ?, ?)`,
@@ -322,7 +323,7 @@ describe('GuildAgent', () => {
 				now,
 				now,
 			);
-			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r1', ?)", now);
+			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r1')");
 		});
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
 			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -342,25 +343,27 @@ describe('GuildAgent', () => {
 		expect(jobs).toEqual([{ role_id: 'r1', op: 'remove' }]);
 	});
 
-	it('全員を再同期すると、削除済みロールの対応を解除してから積む', async () => {
+	it('全員を再同期しても、削除済みロールの対応は変更しない', async () => {
 		const stub = guildStub();
 		const now = Date.now();
 		await runInDurableObject(stub, (_instance, state) => {
-			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r-gone', ?)", now);
+			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r-gone')");
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
 		});
-		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-			if (!url.endsWith('/roles')) throw new Error(`unexpected request: ${url}`);
-			return new Response(JSON.stringify([{ id: 'r-keep', name: '在籍' }]), {
-				status: 200,
-				headers: { 'content-type': 'application/json' },
-			});
-		});
+		// Discord には問い合わせない（対応表は owned なので、観測で書き換えない）。
+		const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
 		const result = await runInDurableObject(stub, (instance) => instance.enqueueRoleResync());
 
-		expect(result.clearedRoles).toBe(1);
-		expect(await runInDurableObject(stub, (instance) => instance.getSettings())).toMatchObject({ gradeRoleIds: {} });
+		expect(result.enqueued).toBe(1);
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(await runInDurableObject(stub, (instance) => instance.getSettings())).toMatchObject({ gradeRoleIds: { 2: 'r-gone' } });
 	});
 
 	it('対応先のロールが Discord に無ければ、付与ジョブを積まない', async () => {
@@ -374,7 +377,7 @@ describe('GuildAgent', () => {
 				now,
 				now,
 			);
-			state.storage.sql.exec("INSERT INTO guild_settings (key, value, updated_at) VALUES ('grade.role.2', 'r-gone', ?)", now);
+			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r-gone')");
 		});
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
 			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;

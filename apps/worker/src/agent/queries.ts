@@ -167,73 +167,46 @@ export function setProfileField(db: Database, discordId: string, key: string, va
 		.run();
 }
 
-export const SETTINGS_KEYS = {
-	fiscalStartMonth: 'fiscal.start_month',
-	gradeRolePrefix: 'grade.role.',
-	approvalChannel: 'pending.approval_channel',
-	/** 入部申請だけを送っていた頃のキー。設定を失わないように読むだけ残す。 */
-	legacyApplyApprovalChannel: 'apply.approval_channel',
-} as const;
-
 export function defaultSettings(): GuildSettings {
 	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null };
 }
 
+/** 保存されている値が壊れていても、既定値に落として読む。 */
 export function readSettings(db: Database): GuildSettings {
-	const settings = defaultSettings();
-	const rows = db.select({ key: tables.guildSettings.key, value: tables.guildSettings.value }).from(tables.guildSettings).all();
-	const channelId = channelIdFrom(rows, SETTINGS_KEYS.approvalChannel) ?? channelIdFrom(rows, SETTINGS_KEYS.legacyApplyApprovalChannel);
-	settings.approvalChannelId = channelId;
+	const config = db.select().from(tables.guildConfig).where(eq(tables.guildConfig.id, 1)).get();
+	const gradeRoleIds: Record<number, string> = {};
+	for (const row of db.select().from(tables.gradeRoles).all()) gradeRoleIds[row.grade] = row.roleId;
 
-	for (const row of rows) {
-		if (row.key === SETTINGS_KEYS.fiscalStartMonth) {
-			const month = Number(row.value);
-			if (Number.isInteger(month) && month >= 1 && month <= 12) settings.fiscalStartMonth = month;
-			continue;
-		}
-		if (row.key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) {
-			const grade = Number(row.key.slice(SETTINGS_KEYS.gradeRolePrefix.length));
-			if (Number.isInteger(grade) && grade > 0) settings.gradeRoleIds[grade] = row.value;
-		}
-	}
-
-	return settings;
+	const month = config?.fiscalStartMonth;
+	const channelId = config?.approvalChannelId ?? null;
+	return {
+		fiscalStartMonth: month !== undefined && Number.isInteger(month) && month >= 1 && month <= 12 ? month : DEFAULT_FISCAL_START_MONTH,
+		gradeRoleIds,
+		approvalChannelId: /^\d{17,20}$/.test(channelId ?? '') ? channelId : null,
+	};
 }
 
-function channelIdFrom(rows: { key: string; value: string }[], key: string): string | null {
-	const row = rows.find((candidate) => candidate.key === key);
-	return row !== undefined && /^\d{17,20}$/.test(row.value) ? row.value : null;
-}
-
-export function writeSetting(db: Database, key: string, value: string, now: number = Date.now()): void {
-	db.insert(tables.guildSettings)
-		.values({ key, value, updatedAt: now })
-		.onConflictDoUpdate({ target: tables.guildSettings.key, set: { value, updatedAt: now } })
+export function setApprovalChannel(db: Database, channelId: string | null): GuildSettings {
+	db.insert(tables.guildConfig)
+		.values({ id: 1, fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, approvalChannelId: channelId })
+		.onConflictDoUpdate({ target: tables.guildConfig.id, set: { approvalChannelId: channelId } })
 		.run();
+	return readSettings(db);
 }
 
-export function clearSetting(db: Database, key: string): void {
-	db.delete(tables.guildSettings).where(eq(tables.guildSettings.key, key)).run();
-}
-
-export function setGradeRole(db: Database, grade: number, roleId: string, now: number = Date.now()): GradeRoleUpdate {
+export function setGradeRole(db: Database, grade: number, roleId: string): GradeRoleUpdate {
 	const settings = readSettings(db);
 	for (const [key, value] of Object.entries(settings.gradeRoleIds)) {
 		const otherGrade = Number(key);
 		if (otherGrade !== grade && value === roleId) return { settings, conflictGrade: otherGrade };
 	}
 
-	writeSetting(db, `${SETTINGS_KEYS.gradeRolePrefix}${grade}`, roleId, now);
+	db.insert(tables.gradeRoles).values({ grade, roleId }).onConflictDoUpdate({ target: tables.gradeRoles.grade, set: { roleId } }).run();
 	return { settings: readSettings(db), conflictGrade: null };
 }
 
 export function clearGradeRole(db: Database, grade: number): void {
-	const rows = db.select({ key: tables.guildSettings.key }).from(tables.guildSettings).all();
-	for (const { key } of rows) {
-		if (!key.startsWith(SETTINGS_KEYS.gradeRolePrefix)) continue;
-		if (Number(key.slice(SETTINGS_KEYS.gradeRolePrefix.length)) !== grade) continue;
-		clearSetting(db, key);
-	}
+	db.delete(tables.gradeRoles).where(eq(tables.gradeRoles.grade, grade)).run();
 }
 
 export function listYearRecords(db: Database, fiscalYear: number): YearRecord[] {
