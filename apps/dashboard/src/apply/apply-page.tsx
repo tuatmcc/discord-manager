@@ -302,9 +302,6 @@ export function ApplyPage() {
 		<main>
 			<header className="bar">
 				<h1>MCC 入部フォーム</h1>
-				<div id="session" className="session">
-					{state?.user?.name ?? ''}
-				</div>
 			</header>
 			<NoticeText notice={notice} />
 
@@ -328,6 +325,22 @@ export function ApplyPage() {
 							void submit(event).catch((error: unknown) => showNotice(error instanceof Error ? error.message : String(error), true));
 						}}
 					>
+						<div className="field" id="discord-field" data-invalid={discordError !== null} ref={discordFieldRef}>
+							<span className="field-label">
+								Discord 連携<span className="field-required">必須</span>
+							</span>
+							<div className="discord-control">
+								<span id="discord-status" className="discord-status" data-linked={link.linked}>
+									{link.status}
+								</span>
+								<a id="discord-action" ref={discordActionRef} className="button" href={link.href} onClick={() => saveDraft(draft)}>
+									{link.action}
+								</a>
+							</div>
+							<p id="discord-note" className="field-note" data-tone={discordError === null ? 'muted' : 'error'}>
+								{discordError ?? link.note}
+							</p>
+						</div>
 						<label>
 							本名
 							<input
@@ -435,22 +448,6 @@ export function ApplyPage() {
 							その他（任意）
 							<textarea name="note" maxLength={500} rows={3} value={draft.note} onChange={(event) => update('note', event.target.value)} />
 						</label>
-						<div className="field" id="discord-field" data-invalid={discordError !== null} ref={discordFieldRef}>
-							<span className="field-label">
-								Discord 連携<span className="field-required">必須</span>
-							</span>
-							<div className="discord-control">
-								<span id="discord-status" className="discord-status" data-linked={link.linked}>
-									{link.status}
-								</span>
-								<a id="discord-action" ref={discordActionRef} className="button" href={link.href} onClick={() => saveDraft(draft)}>
-									{link.action}
-								</a>
-							</div>
-							<p id="discord-note" className="field-note" data-tone={discordError === null ? 'muted' : 'error'}>
-								{discordError ?? link.note}
-							</p>
-						</div>
 						<label className="check">
 							<input
 								name="consent"
