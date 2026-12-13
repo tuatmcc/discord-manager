@@ -7,52 +7,7 @@
 		<link rel="stylesheet" href="/src/style.css" />
 	</head>
 	<body>
-		<main>
-			<header class="bar">
-				<h1>MCC 入部フォーム</h1>
-				<div id="session" class="session"></div>
-			</header>
-			<p id="notice" class="note"></p>
-
-			<section id="status" hidden>
-				<h2 id="status-title">申請の状況</h2>
-				<dl id="status-body"></dl>
-			</section>
-
-			<form id="form" hidden>
-				<h2>入部申請</h2>
-				<p class="note">
-					送信すると管理者の承認待ちになります。承認されると登録され、学年ロールが付きます。個人情報は登録情報にのみ保存します。
-				</p>
-				<label>本名<input name="full_name" required maxlength="100" autocomplete="name" /></label>
-				<label>ふりがな<input name="furigana" required maxlength="100" /></label>
-				<label>性別<select name="gender" required></select></label>
-				<label>学科<select name="department" required></select></label>
-				<label>学年<select name="grade" required></select></label>
-				<label>学籍番号<input name="student_id" required maxlength="50" /></label>
-				<label
-					>大学のメールアドレス<input name="email" type="email" required maxlength="100" placeholder="*******@st.go.tuat.ac.jp"
-				/></label>
-				<label>緊急連絡先の電話番号<input name="emergency_phone" required maxlength="32" placeholder="090-1234-5678" /></label>
-				<label>保険加入の有無<select name="insurance" required></select></label>
-				<label>その他（任意）<textarea name="note" maxlength="500" rows="3"></textarea></label>
-				<div class="field" id="discord-field">
-					<span class="field-label">Discord 連携<span class="field-required">必須</span></span>
-					<div class="discord-control">
-						<span id="discord-status" class="discord-status">未連携</span>
-						<a id="discord-action" class="button" href="/auth/login?next=/apply">Discord と連携する</a>
-					</div>
-					<p id="discord-note" class="field-note">
-						必須です。連携すると、申請者と Discord アカウントが結び付きます。入力内容は連携後も保持されます。
-					</p>
-				</div>
-				<label class="check">
-					<input name="consent" type="checkbox" required />
-					個人情報の取り扱いに同意します
-				</label>
-				<button type="submit" class="primary">送信する</button>
-			</form>
-		</main>
-		<script type="module" src="/src/apply.ts"></script>
+		<div id="root"></div>
+		<script type="module" src="/src/apply/main.tsx"></script>
 	</body>
 </html>

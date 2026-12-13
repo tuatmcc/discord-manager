@@ -8,33 +8,41 @@ export type SelectOption = {
 
 export function Select({
 	id,
+	name,
 	value,
 	options,
 	onValueChange,
 	ariaLabel,
 	disabled = false,
+	required = false,
+	placeholder,
 	triggerRef,
 }: {
 	id?: string;
+	name?: string;
 	value: string;
 	options: readonly SelectOption[];
 	onValueChange: (value: string) => void;
 	ariaLabel: string;
 	disabled?: boolean;
+	required?: boolean;
+	placeholder?: ReactNode;
 	triggerRef?: Ref<HTMLButtonElement>;
 }) {
 	return (
 		<BaseSelect.Root
 			id={id}
+			name={name}
 			value={value}
 			items={options}
 			disabled={disabled}
+			required={required}
 			onValueChange={(next) => {
 				if (next !== null) onValueChange(next);
 			}}
 		>
 			<BaseSelect.Trigger ref={triggerRef} className="select-trigger" aria-label={ariaLabel}>
-				<BaseSelect.Value />
+				<BaseSelect.Value>{(selected) => options.find((option) => option.value === selected)?.label ?? placeholder ?? ''}</BaseSelect.Value>
 				<BaseSelect.Icon className="select-icon">▾</BaseSelect.Icon>
 			</BaseSelect.Trigger>
 			<BaseSelect.Portal>
