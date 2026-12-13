@@ -76,6 +76,9 @@ function fakeGuildStore(): GuildStoreApi {
 		async getOpenPromotionCampaign() {
 			return null;
 		},
+		async closeExpiredPromotionCampaign() {
+			return null;
+		},
 		async startPromotionCampaign() {
 			throw new Error('not implemented');
 		},

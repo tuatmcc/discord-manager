@@ -256,6 +256,7 @@ describe('assistant tool execution', () => {
 		const pending = pendingAction('year.rollover.start', { fiscal_year: 2026 }, '2026年度の進級確認');
 		const guildStore = {
 			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }),
+			closeExpiredPromotionCampaign: async () => null,
 			getOpenPromotionCampaign: async () => null,
 			getPromotionCampaign: async () => null,
 			listMembers: async () => [member({ grade: 2 })],

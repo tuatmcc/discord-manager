@@ -66,6 +66,8 @@ export type GuildStoreApi = {
 
 	getPromotionCampaign(fiscalYear: number): Promise<PromotionCampaign | null>;
 	getOpenPromotionCampaign(): Promise<PromotionCampaign | null>;
+	/** 期限を過ぎたまま alarm が動かなかったキャンペーンを閉じる。 */
+	closeExpiredPromotionCampaign(now?: number): Promise<{ fiscalYear: number; unanswered: number } | null>;
 	startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
