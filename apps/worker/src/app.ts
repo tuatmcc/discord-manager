@@ -92,10 +92,9 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 	c.set('guildStore', getGuildStore(c.env, guildId));
 	const actor = session ? { id: session.userId, name: session.name, isAdmin: true } : { id: 'token', name: 'token', isAdmin: true };
 	c.set('actor', actor);
-	c.set('runAction', (actionId, input) =>
+	c.set('runAction', ((actionId: string, input: Record<string, unknown>) =>
 		dispatchActionForApi(
 			{
-				env: c.env,
 				guildId,
 				origin: new URL(c.req.url).origin,
 				actor,
@@ -104,8 +103,7 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 			},
 			actionId,
 			input,
-		),
-	);
+		)) as RunAction);
 	c.set('askAssistant', (message) => getGuildAssistant(c.env, guildId, actor.id).ask(message));
 	c.set('resolvePending', (verb, id) => {
 		const executionCtx = (() => {
@@ -117,7 +115,6 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 		})();
 		return resolvePendingForApi(
 			{
-				env: c.env,
 				guildId,
 				origin: new URL(c.req.url).origin,
 				actor,

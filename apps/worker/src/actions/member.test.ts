@@ -32,7 +32,6 @@ function context(options: { syncError?: Error } = {}) {
 	});
 	const guildStore = { upsertMember, syncMemberRoles } as unknown as GuildStoreApi;
 	const ctx: ActionContext = {
-		env: {} as Env,
 		guildId: 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
 		guildStore,

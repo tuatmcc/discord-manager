@@ -8,6 +8,7 @@ import { logError } from '../discord/errors';
 import type { GuildStoreApi } from '../guild-store/contract';
 import type { PendingActionView } from '../domain/types';
 import { notifyPendingApproval } from '../discord/pending-notification';
+import { actionInputSignatureOf } from '../actions/registry';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
 
@@ -168,6 +169,7 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		user: session.userId,
 		actionId: request.actionId,
 		input: request.input,
+		inputSignature: actionInputSignatureOf(request.actionId),
 		fields: request.fields,
 		summary: request.summary,
 		requestedBy: session.userId,

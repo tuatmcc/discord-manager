@@ -1,9 +1,9 @@
-import type { GradeRoleClearResult, GradeRoleSetResult, MembershipReconcileResult } from '../guild-store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult, GuildStoreApi, MembershipReconcileResult } from '../guild-store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { parseGuildAgentName } from '../guild-store/client';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
-import { fiscalYearOf } from '../domain/grade';
+import { fiscalYearOf } from '../domain/fiscal-year';
 import * as queries from './queries';
 import { deliverPromotionDms, PROMOTION_DM_BATCH_DELAY_MS } from './promotion-dm';
 import {
@@ -55,7 +55,7 @@ const ROLE_START_DELAY_MS = 500;
 const ROLE_IDS_CACHE_MS = 60_000;
 
 type PendingRow = typeof pendingActions.$inferSelect;
-type PendingViewRow = Omit<PendingRow, 'inputJson'>;
+type PendingViewRow = Omit<PendingRow, 'inputJson' | 'inputSignature'>;
 
 const pendingViewColumns = {
 	id: pendingActions.id,
@@ -86,7 +86,11 @@ function toPendingView(row: PendingViewRow): PendingActionView {
 }
 
 function toPending(row: PendingRow): PendingAction {
-	return { ...toPendingView(row), input: JSON.parse(row.inputJson) as Record<string, unknown> };
+	return {
+		...toPendingView(row),
+		input: JSON.parse(row.inputJson) as Record<string, unknown>,
+		inputSignature: row.inputSignature,
+	};
 }
 
 function parsePendingFields(json: string | null): PendingField[] {
@@ -106,7 +110,7 @@ function parsePendingFields(json: string | null): PendingField[] {
 	}
 }
 
-export class GuildAgent extends DurableObject<Env> {
+export class GuildAgent extends DurableObject<Env> implements GuildStoreApi {
 	private readonly guildId: string;
 	private readonly db: Database;
 	private roleIdsCache: { fetchedAt: number; roleIds: Set<string> } | null = null;
@@ -438,6 +442,7 @@ export class GuildAgent extends DurableObject<Env> {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
+		inputSignature?: string | null;
 		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
@@ -451,6 +456,7 @@ export class GuildAgent extends DurableObject<Env> {
 				id,
 				actionId: input.actionId,
 				inputJson: JSON.stringify(input.input),
+				inputSignature: input.inputSignature ?? null,
 				fieldsJson: input.fields && input.fields.length > 0 ? JSON.stringify(input.fields) : null,
 				summary: input.summary,
 				requestedBy: input.requestedBy,
@@ -491,6 +497,7 @@ export class GuildAgent extends DurableObject<Env> {
 		user: string;
 		actionId: string;
 		input: Record<string, unknown>;
+		inputSignature?: string | null;
 		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
@@ -504,6 +511,7 @@ export class GuildAgent extends DurableObject<Env> {
 		const pending = this.createPending({
 			actionId: input.actionId,
 			input: input.input,
+			inputSignature: input.inputSignature,
 			fields: input.fields,
 			summary: input.summary,
 			requestedBy: input.requestedBy,

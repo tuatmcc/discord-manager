@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertKnownGrade, GRADE_OPTIONS, gradeLabel } from '../domain/grade';
+import { assertAssignableGrade, GRADE_OPTIONS, gradeLabel } from '../domain/grade';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import type { PendingField } from '../domain/types';
 
@@ -129,7 +129,7 @@ export function buildApplyPending(params: {
 	fields: PendingField[];
 } {
 	const { profile } = params;
-	const grade = assertKnownGrade(params.grade);
+	const grade = assertAssignableGrade(params.grade);
 	const kind = params.updating ? '部員情報の更新申請' : '入部申請';
 	const keys = profileKeys(profile);
 	const gradeText = gradeLabel(grade);

@@ -53,18 +53,18 @@ function testApp(runAction: RunAction, agent: Partial<GuildStoreApi> = {}, rest:
 }
 
 function mockRunAction(message = 'ok', pendingId: string | null = null) {
-	return vi.fn<RunAction>(async () => ({ ok: true, message, pendingId, code: null }));
+	return vi.fn<RunAction>(async () => ({ status: 'done', message, pendingId, code: null, data: null }));
 }
 
 function failedRunAction(code: ActionErrorCode | null, message = '失敗した。') {
-	return vi.fn<RunAction>(async () => ({ ok: false, message, pendingId: null, code }));
+	return vi.fn<RunAction>(async () => ({ status: 'error', message, pendingId: null, code, data: null }));
 }
 
 function gradeRoleApp() {
 	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, approvalChannelId: null };
 	const runAction = vi.fn<RunAction>(async (actionId, input) => {
 		if (actionId === 'member.roles.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
-		return { ok: true, message: 'ok', pendingId: null, code: null };
+		return { status: 'done', message: 'ok', pendingId: null, code: null, data: { settings: current } };
 	});
 	const app = testApp(runAction, { getSettings: async () => current });
 	return { app, runAction, saved: current };
@@ -113,6 +113,7 @@ describe('POST /pending/:id/notify', () => {
 		id: 'pa_test',
 		actionId: 'year.rollover.start',
 		input: { fiscal_year: 2026 },
+		inputSignature: null,
 		fields: [{ label: '年度', value: '2026年度' }],
 		summary: '2026年度の一括進級',
 		requestedBy: DISCORD_ID,
@@ -312,7 +313,13 @@ describe('学年ロールの設定 API', () => {
 	it('action 成功時は保存後の settings を返す', async () => {
 		const otherRoleId = '987654321098765432';
 		const current = { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } as Record<number, string>, approvalChannelId: null };
-		const runAction = vi.fn<RunAction>(async () => ({ ok: true, message: 'ok', pendingId: null, code: null }));
+		const runAction = vi.fn<RunAction>(async () => ({
+			status: 'done',
+			message: 'ok',
+			pendingId: null,
+			code: null,
+			data: { settings: current },
+		}));
 		const app = testApp(runAction, { getSettings: async () => current });
 		const response = await app.request(`/g/${GUILD_ID}/settings/grade-roles/2`, {
 			method: 'PUT',

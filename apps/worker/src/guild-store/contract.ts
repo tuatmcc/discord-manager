@@ -104,6 +104,7 @@ export type ApprovalStore = {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
+		inputSignature?: string | null;
 		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
@@ -118,6 +119,7 @@ export type ApprovalStore = {
 		user: string;
 		actionId: string;
 		input: Record<string, unknown>;
+		inputSignature?: string | null;
 		fields?: PendingField[];
 		summary: string;
 		requestedBy: string;
@@ -134,12 +136,14 @@ export type AuditStore = {
 /**
  * Durable Object の公開 RPC。用途ごとの型を合成したもの。
  * 呼び出し側は必要な型だけを受け取れる。
+ *
+ * 実装は同期でも Promise でもよい（DO の RPC は呼び出し側で await される）。
+ * この型を `GuildAgent` に `implements` させることで、契約と実装の乖離をコンパイル時に検出する。
  */
-export type GuildStoreApi = MemberStore &
-	SettingsStore &
-	RoleSyncStore &
-	MemberResetStore &
-	PromotionStore &
-	YearStore &
-	ApprovalStore &
-	AuditStore;
+export type GuildStoreApi = Awaitable<
+	MemberStore & SettingsStore & RoleSyncStore & MemberResetStore & PromotionStore & YearStore & ApprovalStore & AuditStore
+>;
+
+type Awaitable<T> = {
+	[K in keyof T]: T[K] extends (...args: infer Args) => infer Result ? (...args: Args) => Awaited<Result> | Promise<Awaited<Result>> : T[K];
+};

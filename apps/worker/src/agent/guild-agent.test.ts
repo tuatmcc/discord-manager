@@ -45,7 +45,7 @@ describe('GuildAgent', () => {
 
 		expect(result.version).toBe(MIGRATIONS.at(-1)?.version);
 		expect(result.drizzle[0]).toBe('legacy');
-		expect(result.drizzle).toHaveLength(2);
+		expect(result.drizzle).toHaveLength(3);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {

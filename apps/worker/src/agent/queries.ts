@@ -11,7 +11,7 @@ import type {
 	PromotionTarget,
 	YearRecord,
 } from '../domain/types';
-import { DEFAULT_FISCAL_START_MONTH } from '../domain/grade';
+import { DEFAULT_FISCAL_START_MONTH } from '../domain/fiscal-year';
 import { isPromotionTarget, nextPromotionGrade, promotionNote } from '../domain/promotion';
 import * as tables from './schema';
 import type { Database } from './database';

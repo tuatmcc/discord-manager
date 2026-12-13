@@ -1,5 +1,5 @@
 import type { GuildSettings } from './types';
-import { gradeLabel } from './grade';
+import { storedGradeLabel } from './grade';
 
 export type RoleDriftBlocker = 'unknown-grade' | 'no-mapping' | 'missing-role';
 
@@ -79,7 +79,7 @@ export type RoleDriftFacts = {
 
 export function describeRoleDrift(params: { userId: string; drift: RoleDrift; facts?: RoleDriftFacts }): string[] {
 	const { userId, drift, facts } = params;
-	const gradeText = drift.grade === null ? '学年不明' : gradeLabel(drift.grade);
+	const gradeText = drift.grade === null ? '学年不明' : storedGradeLabel(drift.grade);
 	const expectedLabel =
 		drift.blocker === 'unknown-grade'
 			? '判定できません（登録情報の学年が不明です）'
@@ -93,7 +93,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 
 	const lines = [`**<@${userId}>** ${gradeText}`];
 	if (facts) {
-		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : gradeLabel(facts.grade)}`);
+		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : storedGradeLabel(facts.grade)}`);
 	}
 	lines.push(`期待されるロール: ${expectedLabel}`);
 

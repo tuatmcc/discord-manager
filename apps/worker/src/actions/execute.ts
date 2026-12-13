@@ -1,5 +1,5 @@
 import './index';
-import { getAction } from './registry';
+import { actionInputSignature, getAction } from './registry';
 import type { ActionContext, ActionErrorCode, Reply } from './types';
 import type { PendingAction, PendingField } from '../domain/types';
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
@@ -33,6 +33,18 @@ function errorNotice(code: ActionErrorCode, body: string): Reply {
 }
 
 type ReplyView = { kind: 'reply'; components: APIMessageTopLevelComponent[] };
+
+function formatIssues(error: { issues: { path: PropertyKey[]; message: string }[] }): string {
+	return error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n');
+}
+
+/** DB には JSON で保存するので、保存後の形に合わせて入力を凍結する。 */
+function freezeInput(value: unknown): Record<string, unknown> {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		throw new Error('action input must be an object');
+	}
+	return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+}
 
 function pendingFieldsOrSummary(pending: PendingAction): PendingField[] {
 	return pending.fields.length > 0 ? pending.fields : [{ label: '内容', value: pending.summary }];
@@ -81,18 +93,11 @@ async function runActionById(
 
 	const parsed = action.input.safeParse(rawInput);
 	if (!parsed.success) {
-		return {
-			reply: errorNotice(
-				'invalid',
-				`入力内容に誤りがあります。\n${parsed.error.issues.map((issue) => `- ${issue.path.join('.') || '(root)'}: ${issue.message}`).join('\n')}`,
-			),
-			pending: null,
-		};
+		return { reply: errorNotice('invalid', `入力内容に誤りがあります。\n${formatIssues(parsed.error)}`), pending: null };
 	}
 
 	const result = await action.run(
 		{
-			env: args.env,
 			guildId: args.guildId,
 			origin: args.origin,
 			actor: args.actor,
@@ -104,9 +109,23 @@ async function runActionById(
 	);
 
 	if (result.kind === 'pending') {
+		const pendingActionId = result.actionId ?? action.id;
+		const pendingAction = getAction(pendingActionId);
+		if (!pendingAction) {
+			return { reply: errorNotice('invalid', `action \`${pendingActionId}\` は登録されていません。`), pending: null };
+		}
+		const parsedPending = pendingAction.input.safeParse(result.input ?? rawInput);
+		if (!parsedPending.success) {
+			return {
+				reply: errorNotice('invalid', `承認待ちにする入力が正しくありません。\n${formatIssues(parsedPending.error)}`),
+				pending: null,
+			};
+		}
+
 		const pending = await args.guildStore.createPending({
-			actionId: result.actionId ?? action.id,
-			input: result.input ?? rawInput,
+			actionId: pendingActionId,
+			input: freezeInput(parsedPending.data),
+			inputSignature: actionInputSignature(pendingAction),
 			fields: result.fields,
 			summary: result.summary,
 			requestedBy: args.actor.id,
@@ -130,6 +149,19 @@ const PENDING_STATE_LABELS: Record<string, string> = {
 	expired: '期限切れ',
 };
 
+/**
+ * 承認待ちを作った時点の入力形式と、いまの action が食い違っていないかを見る。
+ * 互換な変更（任意項目の追加など）は通し、読めない変更だけを止める。
+ */
+function pendingUnusableReason(pending: PendingAction, action: ReturnType<typeof getAction>): string | null {
+	if (!action) return 'この申請の操作は提供を終了しました。もう一度申請してください。';
+	if (action.input.safeParse(pending.input).success) return null;
+	if (pending.inputSignature !== null && pending.inputSignature !== actionInputSignature(action)) {
+		return 'この申請は作成後に操作の形式が変わったため実行できません。お手数ですがもう一度申請してください。';
+	}
+	return 'この申請の内容を読み取れませんでした。もう一度申請してください。';
+}
+
 export async function resolvePendingAction(args: ActionExecutionContext, verb: 'approve' | 'deny', pendingId: string): Promise<Reply> {
 	if (!args.actor.isAdmin) return errorNotice('forbidden', 'この操作には管理者権限が必要です。');
 
@@ -139,12 +171,24 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 		const label = PENDING_STATE_LABELS[pending.state] ?? pending.state;
 		return errorNotice('conflict', `この申請はすでに「${label}」になっています。`);
 	}
-	const state = pending.expiresAt < Date.now() ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
+	const action = getAction(pending.actionId);
+	// 却下は実行を伴わないので、入力形式が変わっていてもそのまま通す。
+	const unusable = verb === 'approve' ? pendingUnusableReason(pending, action) : null;
+	const state = pending.expiresAt < Date.now() || unusable !== null ? 'expired' : verb === 'deny' ? 'denied' : 'approved';
 	if (!(await args.guildStore.resolvePending(pendingId, state, args.actor.id))) {
 		return errorNotice('conflict', 'この申請はすでに処理されています。');
 	}
 
 	if (state === 'expired') {
+		if (unusable !== null) {
+			await args.guildStore.recordAudit({
+				actorId: args.actor.id,
+				action: 'pending.expire',
+				target: pending.actionId,
+				detail: { pendingId, reason: 'unusable' },
+			});
+			return errorNotice('conflict', unusable);
+		}
 		const view = pendingView({
 			pending,
 			canApprove: false,
@@ -161,7 +205,6 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 
 	await args.guildStore.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
 
-	const action = getAction(pending.actionId);
 	if (action?.background === true && args.defer) {
 		const task = runActionWithAudit(args, pending.actionId, pending.input, { approvedBy: args.actor.id }).catch((error: unknown) =>
 			logError('background action failed', error, { actionId: pending.actionId, pendingId }),

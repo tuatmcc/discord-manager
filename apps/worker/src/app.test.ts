@@ -843,7 +843,7 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(setGradeRole).toHaveBeenCalledWith(2, roleId);
-		expect(getSettings).toHaveBeenCalledTimes(1);
+		expect(getSettings).not.toHaveBeenCalled();
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
 			action: 'member.roles.set',
@@ -887,7 +887,7 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
 		expect(clearGradeRole).toHaveBeenCalledWith(2);
-		expect(getSettings).toHaveBeenCalledTimes(1);
+		expect(getSettings).not.toHaveBeenCalled();
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
 			action: 'member.roles.clear',

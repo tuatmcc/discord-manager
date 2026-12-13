@@ -109,6 +109,8 @@ export type PendingActionView = {
 
 export type PendingAction = PendingActionView & {
 	input: Record<string, unknown>;
+	/** 作成時の action 入力スキーマの指紋。導入前の申請は null。 */
+	inputSignature: string | null;
 };
 
 export const PromotionChoice = {

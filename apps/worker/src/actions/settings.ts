@@ -4,20 +4,18 @@ import { defineAction } from './registry';
 import { logError } from '../discord/errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
-import { assertKnownGrade, gradeLabel, isKnownGrade } from '../domain/grade';
-import { knownGradeInput } from './grade-input';
+import { gradeLabel, storedGradeLabel } from '../domain/grade';
+import { assignableGradeInput, storedGradeInput } from './grade-input';
 import { approvalChannels } from '../discord/channels';
 
-function reply(body: string): Reply {
-	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+function reply(body: string, data?: unknown): Reply {
+	return data === undefined
+		? { kind: 'reply', components: [container([text(truncate(body))]), separator()] }
+		: { kind: 'reply', components: [container([text(truncate(body))]), separator()], data };
 }
 
 function errorReply(code: ActionErrorCode, body: string): Reply {
 	return { kind: 'error', code, components: [container([text(truncate(body))]), separator()] };
-}
-
-function gradeName(grade: number): string {
-	return isKnownGrade(grade) ? gradeLabel(grade) : `${grade}年`;
 }
 
 export const gradeRoleSet = defineAction({
@@ -26,7 +24,7 @@ export const gradeRoleSet = defineAction({
 	description: '学年にロールを対応付ける',
 	permission: 'admin',
 	input: z.object({
-		grade: knownGradeInput,
+		grade: assignableGradeInput,
 		roleId: z.string().regex(/^\d{17,20}$/, 'ロール ID の形式が正しくありません'),
 	}),
 	async run(ctx, input) {
@@ -50,17 +48,21 @@ export const gradeRoleSet = defineAction({
 			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているため、学年ロールにはできません。`);
 		}
 
-		const { conflictGrade, enqueued } = await ctx.guildStore.setGradeRole(input.grade, input.roleId);
-		if (conflictGrade !== null) {
-			return errorReply('conflict', `${gradeName(conflictGrade)} はすでにこのロールを使っています。先にそちらを外してください。`);
+		const result = await ctx.guildStore.setGradeRole(input.grade, input.roleId);
+		if (result.conflictGrade !== null) {
+			return errorReply(
+				'conflict',
+				`${storedGradeLabel(result.conflictGrade)} はすでにこのロールを使っています。先にそちらを外してください。`,
+			);
 		}
 		return reply(
 			[
 				`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定しました。`,
-				enqueued > 0
-					? `在籍中の${gradeLabel(input.grade)}の部員 ${enqueued} 人を再同期キューに追加しました。`
+				result.enqueued > 0
+					? `在籍中の${gradeLabel(input.grade)}の部員 ${result.enqueued} 人を再同期キューに追加しました。`
 					: `在籍中の${gradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
 			].join('\n'),
+			{ settings: result.settings },
 		);
 	},
 });
@@ -71,17 +73,18 @@ export const gradeRoleClear = defineAction({
 	description: '学年とロールの対応を削除する',
 	permission: 'admin',
 	input: z.object({
-		grade: z.coerce.number().int().min(1).max(99),
+		grade: storedGradeInput,
 	}),
 	async run(ctx, input) {
-		const { enqueued } = await ctx.guildStore.clearGradeRole(input.grade);
+		const result = await ctx.guildStore.clearGradeRole(input.grade);
 		return reply(
 			[
-				`**${gradeName(input.grade)}** の対応を削除しました。`,
-				enqueued > 0
-					? `在籍中の${gradeName(input.grade)}の部員 ${enqueued} 人を再同期キューに追加しました。`
-					: `在籍中の${gradeName(input.grade)}の部員がいないため、反映するロールはありません。`,
+				`**${storedGradeLabel(input.grade)}** の対応を削除しました。`,
+				result.enqueued > 0
+					? `在籍中の${storedGradeLabel(input.grade)}の部員 ${result.enqueued} 人を再同期キューに追加しました。`
+					: `在籍中の${storedGradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
 			].join('\n'),
+			{ settings: result.settings },
 		);
 	},
 });
@@ -108,8 +111,8 @@ export const approvalChannelSet = defineAction({
 			return errorReply('invalid', `チャンネル ${input.channelId} はこのサーバーのテキストチャンネルにありません。`);
 		}
 
-		await ctx.guildStore.setApprovalChannel(channel.id);
-		return reply(`承認待ちを <#${channel.id}> に送信するようにしました。`);
+		const settings = await ctx.guildStore.setApprovalChannel(channel.id);
+		return reply(`承認待ちを <#${channel.id}> に送信するようにしました。`, { settings });
 	},
 });
 
@@ -120,8 +123,8 @@ export const approvalChannelClear = defineAction({
 	permission: 'admin',
 	input: z.object({}),
 	async run(ctx) {
-		await ctx.guildStore.setApprovalChannel(null);
-		return reply('承認待ちをチャンネルに送信しないようにしました。');
+		const settings = await ctx.guildStore.setApprovalChannel(null);
+		return reply('承認待ちをチャンネルに送信しないようにしました。', { settings });
 	},
 });
 
@@ -220,10 +223,10 @@ export const memberGrade = defineAction({
 	permission: 'admin',
 	input: z.object({
 		user: z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません'),
-		grade: knownGradeInput.optional(),
+		grade: assignableGradeInput.optional(),
 	}),
 	async run(ctx, input) {
-		const grade = input.grade === undefined ? undefined : assertKnownGrade(input.grade);
+		const grade = input.grade;
 		const member = await ctx.guildStore.setMemberGrade(input.user, grade ?? null);
 		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていません。`);
 
@@ -239,7 +242,7 @@ export const memberGrade = defineAction({
 		return reply(
 			[
 				`<@${input.user}> の${gradeLine}`,
-				`現在: ${member.grade === null ? '学年不明' : gradeLabel(member.grade)}`,
+				`現在: ${member.grade === null ? '学年不明' : storedGradeLabel(member.grade)}`,
 				syncFailure
 					? '学年ロール: 同期に失敗しました（ダッシュボードの「全員を再同期」でやり直せます）。'
 					: queued > 0
@@ -248,6 +251,7 @@ export const memberGrade = defineAction({
 			]
 				.filter(Boolean)
 				.join('\n'),
+			{ member },
 		);
 	},
 });

@@ -1,9 +1,9 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 import type { GuildStoreApi } from '../guild-store/contract';
-import type { PromotionCampaign } from '../domain/types';
+import type { GuildSettings, Member, PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
-import { isKnownGrade } from '../domain/grade';
+import { isAssignableGrade, isStoredGrade } from '../domain/grade';
 import { maskProfile } from '../domain/privacy';
 import { staleGradeRoles } from '../domain/role-sync';
 import { assignableRoles } from '../discord/roles';
@@ -12,21 +12,16 @@ import { logError } from '../discord/errors';
 import { notifyPendingApproval } from '../discord/pending-notification';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
+import type { ActionOutcome } from '../actions/outcome';
 import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/protocol';
 
 export type { ApplyApiType } from './apply';
 
 const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
 
-export type RunAction = (
-	actionId: string,
-	input: Record<string, unknown>,
-) => Promise<{ ok: boolean; message: string; pendingId: string | null; code: ActionErrorCode | null }>;
+export type RunAction = (actionId: string, input: Record<string, unknown>) => Promise<ActionOutcome>;
 
-export type ResolvePending = (
-	verb: 'approve' | 'deny',
-	id: string,
-) => Promise<{ ok: boolean; message: string; code: ActionErrorCode | null }>;
+export type ResolvePending = (verb: 'approve' | 'deny', id: string) => Promise<ActionOutcome>;
 
 type GuildApiEnv = {
 	Variables: {
@@ -57,13 +52,13 @@ export function actionErrorStatus(code: ActionErrorCode | null): 400 | 403 | 409
 function parseGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
-	return isKnownGrade(grade) ? grade : null;
+	return isAssignableGrade(grade) ? grade : null;
 }
 
 function parseRemovableGrade(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const grade = Number(value);
-	return Number.isInteger(grade) && grade >= 1 && grade <= 99 ? grade : null;
+	return isStoredGrade(grade) ? grade : null;
 }
 
 function parseFiscalYear(value: string): number | null {
@@ -83,9 +78,11 @@ function promotionCampaignView(campaign: PromotionCampaign) {
 
 function pendingDecision(verb: 'approve' | 'deny') {
 	return async (c: Context<GuildApiEnv, `/pending/:id/${typeof verb}`>) => {
-		const { ok, message, code } = await c.get('resolvePending')(verb, c.req.param('id'));
-		if (!ok) return c.json({ ok, message }, actionErrorStatus(code));
-		return c.json({ ok, message });
+		const outcome = await c.get('resolvePending')(verb, c.req.param('id'));
+		if (outcome.status === 'error') {
+			return c.json({ ok: false, message: outcome.message }, actionErrorStatus(outcome.code));
+		}
+		return c.json({ ok: true, message: outcome.message });
 	};
 }
 
@@ -132,19 +129,20 @@ export const api = new Hono<GuildApiEnv>()
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
 
-			const { ok, message, code } = await c.get('runAction')('member.roles.set', { grade, roleId });
-			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-
-			return c.json({ settings: await c.get('guildStore').getSettings() });
+			const outcome = await c.get('runAction')('member.roles.set', { grade, roleId });
+			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+			const data = outcome.data as { settings: GuildSettings } | null;
+			return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
 		const grade = parseRemovableGrade(c.req.param('grade'));
 		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
-		const { ok, message, code } = await c.get('runAction')('member.roles.clear', { grade });
-		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ settings: await c.get('guildStore').getSettings() });
+		const outcome = await c.get('runAction')('member.roles.clear', { grade });
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		const data = outcome.data as { settings: GuildSettings } | null;
+		return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
 	})
 	.put(
 		'/settings/approval-channel',
@@ -157,15 +155,17 @@ export const api = new Hono<GuildApiEnv>()
 		}),
 		async (c) => {
 			const { channelId } = c.req.valid('json');
-			const { ok, message, code } = await c.get('runAction')('pending.channel.set', { channelId });
-			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-			return c.json({ settings: await c.get('guildStore').getSettings() });
+			const outcome = await c.get('runAction')('pending.channel.set', { channelId });
+			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+			const data = outcome.data as { settings: GuildSettings } | null;
+			return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
 		},
 	)
 	.delete('/settings/approval-channel', async (c) => {
-		const { ok, message, code } = await c.get('runAction')('pending.channel.clear', {});
-		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ settings: await c.get('guildStore').getSettings() });
+		const outcome = await c.get('runAction')('pending.channel.clear', {});
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		const data = outcome.data as { settings: GuildSettings } | null;
+		return c.json({ settings: data?.settings ?? (await c.get('guildStore').getSettings()) });
 	})
 	.get('/pending', async (c) => {
 		const rows = await c.get('guildStore').listPending('open');
@@ -266,7 +266,7 @@ export const api = new Hono<GuildApiEnv>()
 		validator('json', (value, c) => {
 			const grade = typeof value === 'object' && value !== null ? (value as { grade?: unknown }).grade : undefined;
 			if (grade === null) return { grade: null };
-			if (typeof grade !== 'number' || !isKnownGrade(grade)) {
+			if (typeof grade !== 'number' || !isAssignableGrade(grade)) {
 				return c.json({ error: 'grade must be one of 1-6, 10, or null' }, 400);
 			}
 			return { grade };
@@ -276,21 +276,22 @@ export const api = new Hono<GuildApiEnv>()
 			if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 			const { grade } = c.req.valid('json');
 
-			const { ok, message, code } = await c.get('runAction')('member.grade', {
+			const outcome = await c.get('runAction')('member.grade', {
 				user: discordId,
 				...(grade === null ? {} : { grade }),
 			});
-			if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-			return c.json({ member: await c.get('guildStore').getMember(discordId), message });
+			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+			const data = outcome.data as { member: Member | null } | null;
+			return c.json({ member: data?.member ?? (await c.get('guildStore').getMember(discordId)), message: outcome.message });
 		},
 	)
 	.post('/members/:discordId/reset', async (c) => {
 		const discordId = c.req.param('discordId');
 		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const { ok, message, pendingId, code } = await c.get('runAction')('member.reset', { user: discordId });
-		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ message, pendingId });
+		const outcome = await c.get('runAction')('member.reset', { user: discordId });
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
 	})
 	.post('/sync-roles', async (c) => {
 		const guildStore = c.get('guildStore');
@@ -326,17 +327,17 @@ export const api = new Hono<GuildApiEnv>()
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
 
-		const { ok, message, code } = await c.get('runAction')('year.snapshot', { fiscal_year: fiscalYear });
-		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ message });
+		const outcome = await c.get('runAction')('year.snapshot', { fiscal_year: fiscalYear });
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		return c.json({ message: outcome.message });
 	})
 	.post('/years/:fiscalYear/rollover', async (c) => {
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
 
-		const { ok, message, pendingId, code } = await c.get('runAction')('year.rollover', { fiscal_year: fiscalYear });
-		if (!ok) return c.json({ error: message }, actionErrorStatus(code));
-		return c.json({ message, pendingId });
+		const outcome = await c.get('runAction')('year.rollover', { fiscal_year: fiscalYear });
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
 	});
 
 export type ApiType = typeof api;

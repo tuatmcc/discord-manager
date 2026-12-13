@@ -1,13 +1,13 @@
 import type { PromotionCampaign, PromotionTarget } from '../domain/types';
 import { formatJst, promotionUpdateUrl } from '../domain/promotion';
-import { gradeLabel } from '../domain/grade';
+import { storedGradeLabel } from '../domain/grade';
 import { actionRow, container, linkButton, text, v2Message, type Component } from './components';
 
 export function promotionDmComponents(campaign: PromotionCampaign, target: PromotionTarget): Component[] {
 	const updateUrl = promotionUpdateUrl(campaign);
 	const lines = [`**MCC 学年更新（${campaign.fiscalYear}年度）**`];
 	if (target.gradeFrom !== null && target.gradeTo !== null) {
-		lines.push(`${gradeLabel(target.gradeFrom)}から${gradeLabel(target.gradeTo)}に更新しました。`);
+		lines.push(`${storedGradeLabel(target.gradeFrom)}から${storedGradeLabel(target.gradeTo)}に更新しました。`);
 	} else {
 		lines.push('学年を更新しました。');
 	}

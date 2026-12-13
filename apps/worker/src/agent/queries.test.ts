@@ -129,7 +129,7 @@ describe('Drizzle マイグレーション', () => {
 				.toArray()
 				.map((row) => row.hash);
 			expect(hashes[0]).toBe('legacy');
-			expect(hashes).toHaveLength(2);
+			expect(hashes).toHaveLength(3);
 		}));
 
 	it('旧 guild_settings の値を型付きの表へ移す', () =>

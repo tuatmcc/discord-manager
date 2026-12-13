@@ -71,6 +71,7 @@ function pendingAction(actionId: string, input: Record<string, unknown>, summary
 		id: 'pending-1',
 		actionId,
 		input,
+		inputSignature: null,
 		fields: [],
 		summary,
 		requestedBy: 'admin',
