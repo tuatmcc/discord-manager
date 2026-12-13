@@ -130,6 +130,12 @@ td {
 	max-width: 34rem;
 }
 
+.auth-message-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
 .last-updated {
 	position: fixed;
 	inset-block-end: clamp(0.75rem, 3vw, 2rem);

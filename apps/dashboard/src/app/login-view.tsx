@@ -37,12 +37,16 @@ function NoPermissionView({ sessionName }: { sessionName: string | null }) {
 	return (
 		<section id="auth-section" className="entry-card auth-message">
 			<h2>権限がありません</h2>
-			<p className="note">
-				{who}このサーバーの管理権限がありません。管理者に権限を付与してもらうか、別のアカウントでログインしてください。
-			</p>
-			<button type="button" className="button" onClick={() => void logout()}>
-				ログアウト
-			</button>
+			<p className="note">{who}このサーバーの管理権限がありません。ダッシュボードはサーバー管理または管理者権限を持つ人だけが使えます。</p>
+			<p className="note">入部申請や登録情報の更新は、管理権限がなくても入部フォームから行えます。</p>
+			<div className="auth-message-actions">
+				<a className="button primary" href="/apply">
+					入部フォームを開く
+				</a>
+				<button type="button" className="button" onClick={() => void logout()}>
+					ログアウト
+				</button>
+			</div>
 		</section>
 	);
 }
