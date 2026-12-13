@@ -81,6 +81,11 @@ td {
 	letter-spacing: -0.03em;
 }
 
+.bar h1 a {
+	color: inherit;
+	text-decoration: none;
+}
+
 .landing {
 	display: grid;
 	gap: 1.5rem;

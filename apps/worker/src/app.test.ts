@@ -559,6 +559,13 @@ describe('app', () => {
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
 		});
 
+		it('next が /dashboard ならダッシュボードへ戻す', async () => {
+			vi.stubGlobal('fetch', discordStub({ ownerId: 'u1' }));
+			const response = await callback(nonceA, stateCookie(nonceA, '/dashboard'));
+			expect(response.headers.get('location')).toBe('/dashboard');
+			expect(response.headers.get('set-cookie')).toContain('dm_session=');
+		});
+
 		it('オーナー / ADMINISTRATOR / MANAGE_GUILD を管理者として扱う', async () => {
 			const cases = [
 				{ label: 'オーナー', options: { ownerId: 'u1' } },
