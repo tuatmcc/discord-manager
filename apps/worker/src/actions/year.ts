@@ -3,7 +3,8 @@ import { defineAction } from './registry';
 import { container, separator, text } from '../discord/components';
 import type { PendingField } from '../domain/types';
 import type { ActionErrorCode, Reply } from './types';
-import { gradeLabel, promotionFiscalYearOf } from '../domain/grade';
+import { gradeLabel } from '../domain/grade';
+import { promotionFiscalYearOf } from '../domain/fiscal-year';
 import { formatJst, isPromotionTarget, nextPromotionGrade, PROMOTION_DEADLINE_MS } from '../domain/promotion';
 
 function reply(body: string): Reply {

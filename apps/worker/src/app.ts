@@ -95,7 +95,6 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 	c.set('runAction', (actionId, input) =>
 		dispatchActionForApi(
 			{
-				env: c.env,
 				guildId,
 				origin: new URL(c.req.url).origin,
 				actor,
@@ -117,7 +116,6 @@ app.use('/api/g/:guildId/*', async (c, next) => {
 		})();
 		return resolvePendingForApi(
 			{
-				env: c.env,
 				guildId,
 				origin: new URL(c.req.url).origin,
 				actor,

@@ -7,7 +7,8 @@ import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discor
 import type { ActionContext, Reply } from './types';
 import type { Member } from '../domain/types';
 import { describeRoleDrift, diffGradeRoles } from '../domain/role-sync';
-import { gradeLabel } from '../domain/grade';
+import { storedGradeLabel } from '../domain/grade';
+import { assignableGradeInput, storedGradeInput } from './grade-input';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
 
@@ -29,7 +30,7 @@ function blankToUndefined(value: unknown): unknown {
 }
 
 const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().trim().min(1).max(max).optional());
-const optionalGrade = z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(10).optional());
+const optionalGrade = z.preprocess(blankToUndefined, assignableGradeInput.optional());
 
 const registrationFields = {
 	username: z.string().optional(),
@@ -90,7 +91,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 }
 
 function describeMember(member: Member): string {
-	const grade = member.grade === null ? '学年不明' : gradeLabel(member.grade);
+	const grade = member.grade === null ? '学年不明' : storedGradeLabel(member.grade);
 	return `- <@${member.discordId}> ${grade} / ${member.status}`;
 }
 
@@ -126,7 +127,7 @@ export const memberList = defineAction({
 	description: '部員一覧を表示する（表示上限を超えたら grade / status で絞り込む）',
 	permission: 'admin',
 	input: z.object({
-		grade: z.coerce.number().int().min(1).max(10).optional(),
+		grade: storedGradeInput.optional(),
 		status: z.enum(['pending', 'active', 'left']).optional(),
 	}),
 	async run(ctx, input) {

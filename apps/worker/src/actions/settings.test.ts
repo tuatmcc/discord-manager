@@ -51,7 +51,6 @@ function context(
 		},
 	} as unknown as DiscordRest;
 	return {
-		env: {} as Env,
 		guildId: options.guildId ?? 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
 		guildStore: { setGradeRole, clearGradeRole, setApprovalChannel } as unknown as GuildStoreApi,

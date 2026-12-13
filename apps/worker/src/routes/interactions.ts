@@ -59,7 +59,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
 		stage('resolved', { actionId });
 
-		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
+		const reply = await dispatch({ guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
 		components = componentsFor(reply);
 		stage('action-ok', { actionId });
 	} catch (error) {
@@ -105,7 +105,7 @@ async function answerWithModal(
 	const guildStore = getGuildStore(env, guildId);
 	const resolved = resolveInteraction(interaction);
 	try {
-		const reply = await dispatch({ env, guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
+		const reply = await dispatch({ guildId, origin, actor: toActor(interaction), resolved, guildStore, rest });
 		console.log('stage', 'modal-answer', { interactionId: interaction.id, actionId, kind: reply.kind });
 		if (reply.kind === 'modal') {
 			return { type: InteractionResponseType.Modal, data: reply.modal };

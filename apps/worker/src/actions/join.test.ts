@@ -19,7 +19,6 @@ function flatten(nodes: unknown[]): AnyButton[] {
 
 function context(origin?: string): ActionContext {
 	return {
-		env: {} as Env,
 		guildId: 'g',
 		origin,
 		actor: { id: '111111111111111111', name: 'okazu', isAdmin: false },

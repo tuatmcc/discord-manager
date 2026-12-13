@@ -14,7 +14,6 @@ export type Actor = {
 };
 
 export type ActionContext = {
-	env: Env;
 	guildId: string;
 	origin?: string;
 	actor: Actor;
@@ -29,8 +28,8 @@ export type ActionContext = {
  * モーダルを開けないので、dispatcher ではなく interaction ハンドラが直接応答する。
  */
 export type Reply =
-	| { kind: 'reply'; components: APIMessageTopLevelComponent[] }
-	| { kind: 'error'; code: ActionErrorCode; components: APIMessageTopLevelComponent[] }
+	| { kind: 'reply'; components: APIMessageTopLevelComponent[]; data?: unknown }
+	| { kind: 'error'; code: ActionErrorCode; components: APIMessageTopLevelComponent[]; data?: unknown }
 	| { kind: 'modal'; modal: APIModalInteractionResponseCallbackData };
 
 /**

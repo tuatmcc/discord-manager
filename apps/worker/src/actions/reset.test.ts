@@ -47,7 +47,6 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 		return { roles: options.roles ?? ['r3', 'r9'] };
 	});
 	const ctx: ActionContext = {
-		env: {} as Env,
 		guildId: 'g',
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
 		guildStore,

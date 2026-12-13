@@ -90,7 +90,6 @@ function context(
 		recordAudit,
 	} as unknown as GuildStoreApi;
 	const ctx: ActionContext = {
-		env: {} as Env,
 		guildId: 'g',
 		origin: 'origin' in options ? options.origin : ORIGIN,
 		actor: { id: ACTOR, name: 'admin', isAdmin: true },
@@ -225,7 +224,6 @@ describe('year.rollover（実際の登録情報）', () => {
 				recordAudit: async () => {},
 			} as unknown as GuildStoreApi;
 			const ctx: ActionContext = {
-				env: {} as Env,
 				guildId: 'g',
 				origin: ORIGIN,
 				actor: { id: ACTOR, name: 'admin', isAdmin: true },

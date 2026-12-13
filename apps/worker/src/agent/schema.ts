@@ -85,6 +85,7 @@ export const pendingActions = sqliteTable(
 		id: text('id').primaryKey(),
 		actionId: text('action_id').notNull(),
 		inputJson: text('input_json').notNull(),
+		inputSignature: text('input_signature'),
 		fieldsJson: text('fields_json'),
 		summary: text('summary').notNull(),
 		requestedBy: text('requested_by').notNull(),
