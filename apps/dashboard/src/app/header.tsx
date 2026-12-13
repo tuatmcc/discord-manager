@@ -4,7 +4,9 @@ import { logout } from './auth';
 export function Header({ sessionName }: { sessionName: string | null }) {
 	return (
 		<header className="bar">
-			<h1>discord-manager</h1>
+			<h1>
+				<a href="/">discord-manager</a>
+			</h1>
 			{sessionName !== null ? (
 				<Popover.Root>
 					<Popover.Trigger className="menu-trigger" aria-label="その他の操作">

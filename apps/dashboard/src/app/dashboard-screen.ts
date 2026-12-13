@@ -7,7 +7,7 @@ export type DashboardScreen =
 	| { kind: 'no-permission'; name: string }
 	| { kind: 'dashboard'; name: string };
 
-export type LoginScreen = Extract<DashboardScreen, { kind: 'landing' | 'join-required' | 'no-permission' }>;
+export type LoginScreen = Extract<DashboardScreen, { kind: 'join-required' | 'no-permission' }>;
 
 export function dashboardScreenOf(auth: AuthMe | undefined, revoked: boolean): DashboardScreen {
 	if (revoked) return { kind: 'landing' };
