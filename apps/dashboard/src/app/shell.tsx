@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { dashboardScreenOf, type LoginScreen } from './dashboard-screen';
 import { authQuery } from '../api/queries';
 import { errorText } from '../api/error';
 import { RequireLoginProvider } from './auth';
@@ -49,19 +50,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 		if (auth.data?.authenticated === true && auth.dataUpdatedAt > revokedAt) setRevoked(false);
 	}, [revoked, revokedAt, auth.data, auth.dataUpdatedAt, auth.isFetching]);
 
-	const hasSession = !revoked && auth.data?.authenticated === true;
-	const canUseDashboard = hasSession && auth.data?.user?.canManage === true;
-	const showLogin = auth.data !== undefined && !canUseDashboard;
-	const sessionName = auth.data?.authenticated === true ? (auth.data.user?.name ?? '') : null;
+	const screen = dashboardScreenOf(auth.data, revoked);
+	const sessionName = 'name' in screen ? screen.name : null;
+	const loginScreen: LoginScreen | null =
+		screen.kind === 'landing' || screen.kind === 'join-required' || screen.kind === 'no-permission' ? screen : null;
 
 	return (
 		<RequireLoginProvider requireLogin={requireLogin}>
 			<main>
 				<Header sessionName={sessionName} />
 				<NoticeText notice={notice} />
-				{showLogin ? <LoginView signedIn={auth.data?.authenticated === true} sessionName={sessionName} /> : null}
-				{canUseDashboard ? children : null}
-				{canUseDashboard ? <LastUpdated /> : null}
+				{loginScreen === null ? null : <LoginView screen={loginScreen} />}
+				{screen.kind === 'dashboard' ? children : null}
+				{screen.kind === 'dashboard' ? <LastUpdated /> : null}
 			</main>
 		</RequireLoginProvider>
 	);
