@@ -59,7 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 			<main>
 				<Header sessionName={sessionName} />
 				<NoticeText notice={notice} />
-				{showLogin ? <LoginView /> : null}
+				{showLogin ? <LoginView signedIn={auth.data?.authenticated === true} sessionName={sessionName} /> : null}
 				{canUseDashboard ? children : null}
 				{canUseDashboard ? <LastUpdated /> : null}
 			</main>

@@ -1,4 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
+import { logout } from './auth';
 
 export function Header({ sessionName }: { sessionName: string | null }) {
 	return (
@@ -27,9 +28,4 @@ export function Header({ sessionName }: { sessionName: string | null }) {
 			) : null}
 		</header>
 	);
-}
-
-async function logout(): Promise<void> {
-	await fetch('/auth/logout', { method: 'POST', credentials: 'include' });
-	location.reload();
 }
