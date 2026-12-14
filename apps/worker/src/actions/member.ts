@@ -123,7 +123,6 @@ export const memberWhoami = defineAction({
 
 export const memberList = defineAction({
 	id: 'member.list',
-	llm: true,
 	description: '部員一覧を表示する（表示上限を超えたら grade / status で絞り込む）',
 	permission: 'admin',
 	input: z.object({
@@ -156,7 +155,6 @@ export const memberRegisterExecute = defineAction({
 
 export const memberRoles = defineAction({
 	id: 'member.roles.check',
-	llm: true,
 	description: '登録情報の学年と実際のロールのずれを確認する',
 	permission: 'admin',
 	input: z.object({ user: snowflake.optional() }),

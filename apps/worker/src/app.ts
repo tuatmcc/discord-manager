@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { api, type ResolvePending } from './api/router';
 import { applyApi } from './api/apply';
-import { getAssistant } from './assistant/client';
 import { readCookie } from './auth/session';
 import { getStore } from './store/client';
 import { interactions } from './routes/interactions';
@@ -12,7 +11,6 @@ import { discordRestFor, type DiscordRest } from './discord/rest';
 import { resolvePendingForApi, dispatchActionForApi } from './api/actions';
 import { logError } from './discord/errors';
 import type { RunAction } from './api/router';
-import type { AskAssistant } from './assistant/protocol';
 import type { StoreApi } from './store/contract';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
@@ -27,7 +25,6 @@ export const app = new Hono<{
 		origin: string;
 		rest: DiscordRest;
 		runAction: RunAction;
-		askAssistant: AskAssistant;
 		resolvePending: ResolvePending;
 	};
 }>();
@@ -86,7 +83,6 @@ app.use('/api/*', async (c, next) => {
 				input,
 			),
 		);
-		c.set('askAssistant', (message) => getAssistant(c.env, actor.id).ask(message));
 		c.set('resolvePending', (verb, id) => {
 			const executionCtx = (() => {
 				try {

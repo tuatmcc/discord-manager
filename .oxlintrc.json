@@ -141,10 +141,6 @@
 							{
 								"group": ["../**", "!../domain/**", "!../discord/**", "!../store/**", "!../lib/**", "!../../drizzle/**"],
 								"message": "登録情報の実装はドメイン、Discord、登録情報の契約、共通関数を参照できます。"
-							},
-							{
-								"regex": "^(agents|@earendil-works)(/|$)",
-								"message": "LLM は assistant に置きます。"
 							}
 						]
 					}
@@ -186,23 +182,6 @@
 			}
 		},
 		{
-			"files": ["apps/worker/src/assistant/**/*.ts"],
-			"excludeFiles": ["**/*.test.ts"],
-			"rules": {
-				"no-restricted-imports": [
-					"error",
-					{
-						"patterns": [
-							{
-								"group": ["../**", "!../actions", "!../actions/**", "!../discord/**", "!../domain/**", "!../store/**", "!../lib/**"],
-								"message": "アシスタントは操作層、登録情報の契約、Discord の入出力を参照できます。"
-							}
-						]
-					}
-				]
-			}
-		},
-		{
 			"files": ["apps/worker/src/api/**/*.ts"],
 			"excludeFiles": ["**/*.test.ts"],
 			"rules": {
@@ -215,7 +194,6 @@
 									"../**",
 									"!../actions/**",
 									"!../apply/**",
-									"!../assistant/**",
 									"!../auth/**",
 									"!../discord/**",
 									"!../domain/**",

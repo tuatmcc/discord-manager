@@ -21,9 +21,6 @@ const worker = defineWorker({
 		Store: exports.durableObject({
 			storage: 'sqlite',
 		}),
-		Assistant: exports.durableObject({
-			storage: 'sqlite',
-		}),
 	},
 });
 
@@ -49,13 +46,6 @@ export default defineConfig({
 				worker,
 				exportName: 'Store',
 			}),
-			ASSISTANT: bindings.durableObject({
-				worker,
-				exportName: 'Assistant',
-			}),
-			AI: bindings.ai(),
-			// 既定は Free プランでも使えるモデル。Paid 専用のモデルを既定にしない。
-			ASSISTANT_MODEL: bindings.text('@cf/zai-org/glm-4.7-flash'),
 			ASSETS: bindings.assets(),
 		},
 	},

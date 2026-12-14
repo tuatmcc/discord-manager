@@ -11,7 +11,6 @@ export type MemberView = InferResponseType<ApiClient['members']['$get'], 200>['m
 export type MemberDetail = InferResponseType<ApiClient['members'][':discordId']['$get'], 200>;
 export type PendingAction = InferResponseType<ApiClient['pending']['$get'], 200>['pending'][number];
 export type RolloverStatus = InferResponseType<ApiClient['years'][':fiscalYear']['rollover']['$get'], 200>;
-export type AssistantActionRecord = InferResponseType<ApiClient['assistant']['$post'], 200>['actions'][number];
 export type RoleQueue = InferResponseType<ApiClient['role-queue']['$get'], 200>;
 export type ApplyState = InferResponseType<typeof applyApi.$get, 200>;
 

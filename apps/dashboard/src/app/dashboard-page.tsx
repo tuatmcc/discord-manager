@@ -5,7 +5,6 @@ import { ApiError, errorText, isAuthError } from '../api/error';
 import { membersQuery, pendingQuery, roleQueueQuery, rolesQuery, settingsQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
 import { useNotice } from './notice';
-import { AssistantSection } from '../features/assistant/assistant-section';
 import { MembersSection } from '../features/members/members-section';
 import { PendingSection } from '../features/pending/pending-section';
 import { QueueSection } from '../features/queue/queue-section';
@@ -79,9 +78,6 @@ export function DashboardPage() {
 				<Tabs.Tab className="tabs-tab" value="members">
 					部員
 				</Tabs.Tab>
-				<Tabs.Tab className="tabs-tab" value="assistant">
-					アシスタント
-				</Tabs.Tab>
 				<Tabs.Tab className="tabs-tab" value="settings">
 					設定
 				</Tabs.Tab>
@@ -103,9 +99,6 @@ export function DashboardPage() {
 					onSelectedIdChange={setSelectedMemberId}
 					onPendingCreated={openPending}
 				/>
-			</Tabs.Panel>
-			<Tabs.Panel className="tabs-panel" value="assistant">
-				<AssistantSection />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="settings">
 				<SettingsSection />
