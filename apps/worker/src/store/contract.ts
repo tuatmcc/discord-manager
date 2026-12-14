@@ -11,7 +11,6 @@ import type {
 	PendingAction,
 	PendingActionView,
 	PendingState,
-	YearRecord,
 } from '../domain/types';
 
 export type GradeRoleUpdate = { settings: Settings; conflictGrade: number | null };
@@ -93,11 +92,6 @@ export type PromotionStore = {
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
 };
 
-/** 年度ごとの履歴。一括進級で記録する。owned。 */
-export type YearStore = {
-	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
-};
-
 /** 承認待ち。owned。入力スナップショットなので個人情報の扱いに注意する。 */
 export type ApprovalStore = {
 	createPending(input: {
@@ -139,7 +133,7 @@ export type AuditStore = {
  * この型を `Store` に `implements` させることで、契約と実装の乖離をコンパイル時に検出する。
  */
 export type StoreApi = Awaitable<
-	MemberStore & SettingsStore & RoleSyncStore & MemberResetStore & PromotionStore & YearStore & ApprovalStore & AuditStore
+	MemberStore & SettingsStore & RoleSyncStore & MemberResetStore & PromotionStore & ApprovalStore & AuditStore
 >;
 
 type Awaitable<T> = {

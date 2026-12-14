@@ -5,7 +5,7 @@ import type { PendingField } from '../domain/types';
 import type { ActionErrorCode, Reply } from './types';
 import { gradeLabel } from '../domain/grade';
 import { promotionFiscalYearOf } from '../domain/fiscal-year';
-import { formatJst, isPromotionTarget, nextPromotionGrade, PROMOTION_DEADLINE_MS } from '../domain/promotion';
+import { formatJst, isPromotionTarget, promotionPreview, PROMOTION_DEADLINE_MS } from '../domain/promotion';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(body)]), separator()] };
@@ -43,24 +43,20 @@ export const yearRollover = defineAction({
 			);
 		}
 
-		const targets = (await ctx.store.listMembers({ status: 'active' })).filter((member) => isPromotionTarget(member.grade));
+		const activeMembers = await ctx.store.listMembers({ status: 'active' });
+		const targets = activeMembers.filter((member) => isPromotionTarget(member.grade));
 		if (targets.length === 0) {
 			return errorReply('invalid', '対象者がいません（学部1〜修士2の在籍者が対象です。OB・OG と学年不明は対象外です）。');
 		}
 
-		const transitions = new Map<string, number>();
-		for (const member of targets) {
-			if (member.grade === null) continue;
-			const to = nextPromotionGrade(member.grade);
-			if (to === null) continue;
-			const label = `${gradeLabel(member.grade)} → ${gradeLabel(to)}`;
-			transitions.set(label, (transitions.get(label) ?? 0) + 1);
-		}
+		const transitions = promotionPreview(activeMembers).transitions.map(
+			(transition) => `${gradeLabel(transition.from)} → ${gradeLabel(transition.to)}: ${transition.count} 名`,
+		);
 
 		const fields: PendingField[] = [
 			{ label: '対象年度', value: `${fiscalYear}年度` },
 			{ label: '対象者', value: `${targets.length} 名（学部1〜修士2の在籍者）` },
-			{ label: '進める学年', value: [...transitions].map(([label, count]) => `${label}: ${count} 名`).join(' / '), emphasis: true },
+			{ label: '進める学年', value: transitions.join(' / '), emphasis: true },
 			{ label: '更新の受付期間', value: '承認から2週間' },
 			{ label: 'DM', value: '学年を進めた人に順次送信する（更新リンク付き）' },
 			{ label: 'DM を送信できない人', value: '管理者の承認待ちに追加する' },

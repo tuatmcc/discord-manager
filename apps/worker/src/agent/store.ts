@@ -43,7 +43,6 @@ import type {
 	PendingAction,
 	PendingActionView,
 	PendingState,
-	YearRecord,
 } from '../domain/types';
 import { newId } from '../lib/id';
 
@@ -391,10 +390,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		}
 		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
 		return campaign.deadlineAt - now;
-	}
-
-	listYearRecords(fiscalYear: number): YearRecord[] {
-		return queries.listYearRecords(this.db, fiscalYear);
 	}
 
 	createPending(input: {

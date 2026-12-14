@@ -380,9 +380,42 @@ h3 {
 	margin: 0;
 }
 
-#pending td {
+#pending td,
+#promotion-targets td {
 	vertical-align: top;
 	padding: 0.4rem 0.6rem;
+}
+
+.summary-link {
+	font: inherit;
+	font-weight: 600;
+	color: var(--color-accent);
+	background: transparent;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+
+.summary-link:hover {
+	text-decoration: underline;
+}
+
+#member-search {
+	box-sizing: border-box;
+	margin-top: 0.25rem;
+	padding: 0.5rem;
+	font: inherit;
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: inherit;
+	min-width: 14rem;
+}
+
+#promotion-targets button {
+	font: inherit;
+	padding: 0.2rem 0.7rem;
+	cursor: pointer;
 }
 
 #jobs td {
