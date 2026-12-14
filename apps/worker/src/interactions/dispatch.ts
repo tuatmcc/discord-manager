@@ -9,7 +9,7 @@ const DASHBOARD_ONLY_ACTIONS = new Map([
 	['member.roles.show', '学年ロールの対応は、ダッシュボードの「学年ロール」で確認できます。'],
 	['member.grade', '学年の変更は、ダッシュボードの部員詳細から行えます。'],
 	['member.sync_roles', 'ロールの再同期は、ダッシュボードのロール同期にある「全員を再同期」から実行できます。'],
-	['year.rollover', '一括進級は、ダッシュボードの「年度」から始められます。'],
+	['year.rollover', '一括進級は、ダッシュボードの概要にある「年次更新」から始められます。'],
 ]);
 
 type InteractionDispatchArgs = ActionExecutionContext & { resolved: ResolvedInteraction };

@@ -21,10 +21,12 @@ export function MemberDetailPanel({
 	discordId,
 	members,
 	onClose,
+	onPendingCreated,
 }: {
 	discordId: string;
 	members: readonly { discordId: string; displayName: string }[];
 	onClose: () => void;
+	onPendingCreated: () => void;
 }) {
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
@@ -94,6 +96,7 @@ export function MemberDetailPanel({
 			showNotice(
 				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。概要の「承認待ち」で承認してください。',
 			);
+			if (typeof body.pendingId === 'string') onPendingCreated();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
 		onError: (error) => showNotice(errorText(error), true),
@@ -179,7 +182,6 @@ export function MemberDetailPanel({
 						</button>
 					</div>
 					<h3>個人情報</h3>
-					<p className="note">個人情報はマスクした値だけを表示します。生の値は API から返されません。</p>
 					<dl id="detail-profile">
 						{Object.entries(detail.profile).length === 0 ? (
 							<>
@@ -193,24 +195,27 @@ export function MemberDetailPanel({
 							])
 						)}
 					</dl>
-					<h3>年度履歴</h3>
+					<h3>一括進級の履歴</h3>
+					<p className="note">一括進級で記録されます。手動の学年変更では記録されません。</p>
 					<table id="detail-history">
 						<thead>
 							<tr>
 								<th>年度</th>
 								<th>学年</th>
 								<th>備考</th>
+								<th>記録</th>
 							</tr>
 						</thead>
 						<tbody>
 							{detail.history.length === 0 ? (
-								<EmptyRow colSpan={3}>年度の履歴はまだありません。</EmptyRow>
+								<EmptyRow colSpan={4}>一括進級の履歴はまだありません。</EmptyRow>
 							) : (
 								detail.history.map((record) => (
 									<tr key={`${record.fiscalYear}:${record.recordedAt}`}>
 										<td>{String(record.fiscalYear)}</td>
 										<td>{gradeText(record.grade)}</td>
 										<td>{record.note ?? '-'}</td>
+										<td>{formatJst(record.recordedAt)}</td>
 									</tr>
 								))
 							)}

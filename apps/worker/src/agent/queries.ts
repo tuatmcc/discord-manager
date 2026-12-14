@@ -205,15 +205,6 @@ export function clearGradeRole(db: Database, grade: number): void {
 	db.delete(tables.gradeRoles).where(eq(tables.gradeRoles.grade, grade)).run();
 }
 
-export function listYearRecords(db: Database, fiscalYear: number): YearRecord[] {
-	return db
-		.select()
-		.from(tables.memberYearRecords)
-		.where(eq(tables.memberYearRecords.fiscalYear, fiscalYear))
-		.orderBy(sql`${tables.memberYearRecords.grade} NULLS LAST`, asc(tables.memberYearRecords.discordId))
-		.all();
-}
-
 export function getMemberHistory(db: Database, discordId: string): YearRecord[] {
 	return db
 		.select()

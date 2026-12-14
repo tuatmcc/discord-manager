@@ -240,7 +240,7 @@ describe('year.rollover（実際の登録情報）', () => {
 			expect(replyText(result)).toContain('2026年度の一括進級が実行中');
 			expect(queries.getPromotionCampaign(db, 2027)).toBeNull();
 			expect(queries.getMember(db, TARGET)?.grade).toBe(3);
-			expect(queries.listYearRecords(db, 2026).find((record) => record.discordId === TARGET)?.grade).toBe(3);
+			expect(queries.getMemberHistory(db, TARGET).find((record) => record.fiscalYear === 2026)?.grade).toBe(3);
 			expect(queries.listPromotionTargets(db, 2026).find((target) => target.discordId === TARGET)).toMatchObject({
 				gradeFrom: 2,
 				gradeTo: 3,

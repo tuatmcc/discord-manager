@@ -542,15 +542,76 @@ describe('GET /years/:fiscalYear/rollover', () => {
 	it('実行中のキャンペーンと、その年度のキャンペーンを返す', async () => {
 		const open = { fiscalYear: 2026, startedAt: 1, deadlineAt: 2, closedAt: null, origin: 'https://example.com' };
 		const campaign = { fiscalYear: 2027, startedAt: 3, deadlineAt: 4, closedAt: null, origin: 'https://example.com' };
+		const target = {
+			fiscalYear: 2027,
+			discordId: DISCORD_ID,
+			gradeFrom: 3,
+			gradeTo: 4,
+			dmState: 'sent' as const,
+			dmError: null,
+			answeredAt: 5,
+			choice: 'auto' as const,
+			note: null,
+		};
 		const response = await testApp(mockRunAction(), {
 			getOpenPromotionCampaign: async () => open,
 			getPromotionCampaign: async () => campaign,
+			listPromotionTargets: async () => [target],
 		}).request(`/years/2027/rollover`);
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({
 			open: { fiscalYear: 2026, startedAt: 1, deadlineAt: 2, closedAt: null },
 			campaign: { fiscalYear: 2027, startedAt: 3, deadlineAt: 4, closedAt: null },
+			previewTargets: [],
+			transitions: [],
+			excludedCount: 0,
+			targets: [
+				{
+					discordId: DISCORD_ID,
+					gradeFrom: 3,
+					gradeTo: 4,
+					dmState: 'sent',
+					dmError: null,
+					answeredAt: 5,
+					choice: 'auto',
+					note: null,
+				},
+			],
+		});
+	});
+
+	it('キャンペーンがなければ、在籍者の進級プレビューと対象外人数を返す', async () => {
+		const response = await testApp(mockRunAction(), {
+			getOpenPromotionCampaign: async () => null,
+			getPromotionCampaign: async () => null,
+			listMembers: async () => [
+				member,
+				{ ...member, discordId: '222222222222222222', grade: 10 },
+				{ ...member, discordId: '333333333333333333', grade: null },
+			],
+		}).request(`/years/2027/rollover`);
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({
+			open: null,
+			campaign: null,
+			previewTargets: [{ discordId: DISCORD_ID, gradeFrom: 3, gradeTo: 4 }],
+			transitions: [{ from: 3, to: 4, count: 1 }],
+			excludedCount: 2,
+			targets: [],
+		});
+	});
+
+	it('部員詳細は個人情報をそのまま返し、キャッシュさせない', async () => {
+		const response = await testApp(mockRunAction(), {
+			getMemberDetail: async () => ({ member, profile: { full_name: '山田太郎', student_id: '12345678' }, history: [] }),
+		}).request(`/members/${DISCORD_ID}`);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toContain('no-store');
+		await expect(response.json()).resolves.toMatchObject({
+			profile: { full_name: '山田太郎', student_id: '12345678' },
 		});
 	});
 

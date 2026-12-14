@@ -11,7 +11,8 @@ import { PendingSection } from '../features/pending/pending-section';
 import { QueueSection } from '../features/queue/queue-section';
 import { SettingsSection } from '../features/settings/settings-section';
 import { SummarySection } from '../features/summary/summary-section';
-import { YearSection } from '../features/year/year-section';
+import type { MemberFilter } from '../features/members/members-filter';
+import { RolloverSection } from '../features/summary/rollover-section';
 
 export function DashboardPage() {
 	const { notice, showNotice } = useNotice();
@@ -50,9 +51,22 @@ export function DashboardPage() {
 
 	const pendingCount = pending.data?.length ?? 0;
 	const [tab, setTab] = useState('overview');
+	const [memberFilter, setMemberFilter] = useState<MemberFilter>({ status: '', grade: '' });
+	const [memberSearch, setMemberSearch] = useState('');
+	const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 	const openPending = useCallback(() => {
 		setTab('overview');
 		requestAnimationFrame(() => document.getElementById('pending-section')?.scrollIntoView({ block: 'start' }));
+	}, []);
+	const openMembers = useCallback((filter: MemberFilter) => {
+		setMemberFilter(filter);
+		setSelectedMemberId(null);
+		setTab('members');
+	}, []);
+	const openMemberDetail = useCallback((discordId: string) => {
+		setSelectedMemberId(discordId);
+		setTab('members');
+		requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('member-detail')?.scrollIntoView({ block: 'start' })));
 	}, []);
 
 	return (
@@ -65,9 +79,6 @@ export function DashboardPage() {
 				<Tabs.Tab className="tabs-tab" value="members">
 					部員
 				</Tabs.Tab>
-				<Tabs.Tab className="tabs-tab" value="year">
-					年度管理
-				</Tabs.Tab>
 				<Tabs.Tab className="tabs-tab" value="assistant">
 					アシスタント
 				</Tabs.Tab>
@@ -78,14 +89,20 @@ export function DashboardPage() {
 			</Tabs.List>
 
 			<Tabs.Panel className="tabs-panel" value="overview">
-				<SummarySection />
+				<SummarySection onOpenMembers={openMembers} onOpenPending={openPending} />
 				<PendingSection />
+				<RolloverSection onPendingCreated={openPending} onOpenMember={openMemberDetail} />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="members">
-				<MembersSection />
-			</Tabs.Panel>
-			<Tabs.Panel className="tabs-panel" value="year">
-				<YearSection onPendingCreated={openPending} />
+				<MembersSection
+					filter={memberFilter}
+					onFilterChange={setMemberFilter}
+					search={memberSearch}
+					onSearchChange={setMemberSearch}
+					selectedId={selectedMemberId}
+					onSelectedIdChange={setSelectedMemberId}
+					onPendingCreated={openPending}
+				/>
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="assistant">
 				<AssistantSection />

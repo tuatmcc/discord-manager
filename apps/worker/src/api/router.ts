@@ -4,7 +4,7 @@ import type { StoreApi } from '../store/contract';
 import type { Settings, Member, PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
 import { isAssignableGrade, isStoredGrade } from '../domain/grade';
-import { maskProfile } from '../domain/privacy';
+import { promotionPreview } from '../domain/promotion';
 import { staleGradeRoles } from '../domain/role-sync';
 import { assignableRoles } from '../discord/roles';
 import { approvalChannels } from '../discord/channels';
@@ -305,26 +305,46 @@ export const api = new Hono<ApiEnv>()
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('store').getMemberDetail(c.req.param('discordId'));
 		if (!detail) return c.json({ error: 'not found' }, 404);
+		c.header('Cache-Control', 'private, no-store');
 		return c.json({
 			member: detail.member,
-			profile: maskProfile(detail.profile),
+			profile: detail.profile,
 			history: detail.history,
 		});
-	})
-	.get('/years/:fiscalYear', async (c) => {
-		const fiscalYear = Number(c.req.param('fiscalYear'));
-		if (!Number.isInteger(fiscalYear)) return c.json({ error: 'fiscalYear must be an integer' }, 400);
-		const records = await c.get('store').listYearRecords(fiscalYear);
-		return c.json({ fiscalYear, records });
 	})
 	.get('/years/:fiscalYear/rollover', async (c) => {
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
 		const store = c.get('store');
 		const [open, campaign] = await Promise.all([store.getOpenPromotionCampaign(), store.getPromotionCampaign(fiscalYear)]);
+		if (campaign !== null) {
+			const targets = await store.listPromotionTargets(fiscalYear);
+			return c.json({
+				open: open === null ? null : promotionCampaignView(open),
+				campaign: promotionCampaignView(campaign),
+				previewTargets: [],
+				transitions: [],
+				excludedCount: 0,
+				targets: targets.map((target) => ({
+					discordId: target.discordId,
+					gradeFrom: target.gradeFrom,
+					gradeTo: target.gradeTo,
+					dmState: target.dmState,
+					dmError: target.dmError,
+					answeredAt: target.answeredAt,
+					choice: target.choice,
+					note: target.note,
+				})),
+			});
+		}
+		const preview = promotionPreview(await store.listMembers({ status: 'active' }));
 		return c.json({
 			open: open === null ? null : promotionCampaignView(open),
-			campaign: campaign === null ? null : promotionCampaignView(campaign),
+			campaign: null,
+			previewTargets: preview.targets,
+			transitions: preview.transitions,
+			excludedCount: preview.excludedCount,
+			targets: [],
 		});
 	})
 	.post('/years/:fiscalYear/rollover', async (c) => {

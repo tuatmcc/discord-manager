@@ -18,7 +18,6 @@ import {
 	getProfile,
 	listDashboardMembers,
 	listMembers,
-	listYearRecords,
 	markMemberLeft,
 	markMemberPresent,
 	readSettings,
@@ -331,7 +330,7 @@ describe('年度ごとの履歴', () => {
 			upsertYearRecord(db, record({ grade: 2 }));
 			upsertYearRecord(db, record({ grade: 3 }));
 
-			const rows = listYearRecords(db, 2026);
+			const rows = getMemberHistory(db, 'u1');
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.grade).toBe(3);
 		}));
@@ -340,7 +339,7 @@ describe('年度ごとの履歴', () => {
 		withTestDatabase((db) => {
 			upsertYearRecord(db, record({ note: '初回' }));
 			upsertYearRecord(db, record({ grade: 4 }));
-			expect(listYearRecords(db, 2026)[0]?.note).toBe('初回');
+			expect(getMemberHistory(db, 'u1')[0]?.note).toBe('初回');
 		}));
 
 	it('人の履歴を年度の新しい順で返す', () =>
@@ -474,7 +473,7 @@ describe('一括進級（キャンペーン）', () => {
 			expect(getMember(db, 'u1')?.grade).toBe(3);
 			expect(getMember(db, 'u2')?.grade).toBe(10);
 			expect(getMember(db, 'u3')?.grade).toBe(10);
-			expect(listYearRecords(db, 2026).find((record) => record.discordId === 'u2')?.note).toBe('卒業');
+			expect(getMemberHistory(db, 'u2').find((record) => record.fiscalYear === 2026)?.note).toBe('卒業');
 			expect(first.campaign.origin).toBe(ORIGIN);
 
 			const second = startPromotionCampaign(db, { fiscalYear: 2027, startedAt: 2, deadlineAt: 2_000, origin: ORIGIN });

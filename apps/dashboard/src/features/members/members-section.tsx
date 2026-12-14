@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import type { MemberView } from '../../api';
 import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
@@ -10,6 +10,7 @@ import { departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
+import type { MemberFilter } from './members-filter';
 
 function memberTimestamp(member: MemberView): string {
 	if (member.approvedAt !== null) return `承認 ${formatJst(member.approvedAt)}`;
@@ -17,28 +18,45 @@ function memberTimestamp(member: MemberView): string {
 	return '-';
 }
 
-export function MembersSection() {
+export function MembersSection({
+	filter,
+	onFilterChange,
+	search,
+	onSearchChange,
+	selectedId,
+	onSelectedIdChange,
+	onPendingCreated,
+}: {
+	filter: MemberFilter;
+	onFilterChange: (filter: MemberFilter) => void;
+	search: string;
+	onSearchChange: (value: string) => void;
+	selectedId: string | null;
+	onSelectedIdChange: (discordId: string | null) => void;
+	onPendingCreated: () => void;
+}) {
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
 	const membersResult = useQuery(membersQuery);
 	const members = membersResult.data;
-	const [status, setStatus] = useState('');
-	const [grade, setGrade] = useState('');
-	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const status = filter.status;
+	const grade = filter.grade;
+	const setStatus = (value: string) => onFilterChange({ ...filter, status: value });
+	const setGrade = (value: string) => onFilterChange({ ...filter, grade: value });
 
 	useEffect(() => {
 		if (members === undefined || selectedId === null) return;
-		if (!members.some((member) => member.discordId === selectedId)) setSelectedId(null);
-	}, [members, selectedId]);
+		if (!members.some((member) => member.discordId === selectedId)) onSelectedIdChange(null);
+	}, [members, selectedId, onSelectedIdChange]);
 
 	useEffect(() => {
 		if (grade === '') return;
 		const valid = gradeChoices(members ?? []).some((choice) => (choice === null ? 'null' : String(choice)) === grade);
-		if (!valid) setGrade('');
-	}, [grade, members]);
+		if (!valid) onFilterChange({ ...filter, grade: '' });
+	}, [grade, members, filter, onFilterChange]);
 
-	const closeDetail = useCallback(() => setSelectedId(null), []);
+	const closeDetail = useCallback(() => onSelectedIdChange(null), [onSelectedIdChange]);
 
 	const sync = useMutation({
 		mutationFn: async () => {
@@ -61,11 +79,16 @@ export function MembersSection() {
 		onError: (error) => showNotice(errorText(error), true),
 	});
 
+	const query = search.trim().toLowerCase();
 	const filtered = (members ?? []).filter((member) => {
 		if (status !== '' && member.status !== status) return false;
-		if (grade === '') return true;
-		if (grade === 'null') return member.grade === null;
-		return member.grade === Number(grade);
+		if (grade !== '') {
+			if (grade === 'null' ? member.grade !== null : member.grade !== Number(grade)) return false;
+		}
+		if (query === '') return true;
+		return [member.displayName, member.username ?? '', member.fullName ?? '', member.department ?? ''].some((value) =>
+			value.toLowerCase().includes(query),
+		);
 	});
 
 	return (
@@ -73,6 +96,16 @@ export function MembersSection() {
 			<section>
 				<h2>部員</h2>
 				<div className="filters">
+					<label>
+						検索
+						<input
+							id="member-search"
+							type="search"
+							value={search}
+							placeholder="表示名・本名など"
+							onChange={(event) => onSearchChange(event.target.value)}
+						/>
+					</label>
 					<label>
 						状態
 						<Select
@@ -132,7 +165,7 @@ export function MembersSection() {
 							<small className="member-status">
 								{statusText(member.status)} · {memberTimestamp(member)}
 							</small>
-							<button type="button" aria-label={`${member.displayName} の詳細`} onClick={() => setSelectedId(member.discordId)}>
+							<button type="button" aria-label={`${member.displayName} の詳細`} onClick={() => onSelectedIdChange(member.discordId)}>
 								詳細
 							</button>
 						</li>
@@ -141,7 +174,13 @@ export function MembersSection() {
 			</section>
 			<section id="member-detail" hidden={selectedId === null}>
 				{selectedId === null ? null : (
-					<MemberDetailPanel key={selectedId} discordId={selectedId} members={members ?? []} onClose={closeDetail} />
+					<MemberDetailPanel
+						key={selectedId}
+						discordId={selectedId}
+						members={members ?? []}
+						onClose={closeDetail}
+						onPendingCreated={onPendingCreated}
+					/>
 				)}
 			</section>
 		</>

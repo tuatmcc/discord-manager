@@ -12,5 +12,4 @@ export type {
 	MissingGradeRole,
 	PendingAction,
 	RoleQueue,
-	YearRecord,
 } from './types';

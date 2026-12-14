@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatJst, isPromotionTarget, nextPromotionGrade, PROMOTION_DEADLINE_MS, promotionNote, promotionUpdateUrl } from './promotion';
+import {
+	formatJst,
+	isPromotionTarget,
+	nextPromotionGrade,
+	PROMOTION_DEADLINE_MS,
+	promotionNote,
+	promotionPreview,
+	promotionUpdateUrl,
+} from './promotion';
 
 describe('進級の対象', () => {
 	it('学部1〜修士2だけが対象（OB・OG・学年不明は対象外）', () => {
@@ -35,6 +43,28 @@ describe('機械的に進める学年', () => {
 		expect(promotionNote(4, 5)).toBe('大学院に進学');
 		expect(promotionNote(2, 3)).toBeNull();
 		expect(promotionNote(5, 6)).toBeNull();
+	});
+});
+
+describe('promotionPreview', () => {
+	it('対象と遷移内訳を出し、対象外を数える', () => {
+		const preview = promotionPreview([
+			{ discordId: 'a', grade: 1 },
+			{ discordId: 'b', grade: 1 },
+			{ discordId: 'c', grade: 6 },
+			{ discordId: 'd', grade: 10 },
+			{ discordId: 'e', grade: null },
+		]);
+		expect(preview.targets).toEqual([
+			{ discordId: 'a', gradeFrom: 1, gradeTo: 2 },
+			{ discordId: 'b', gradeFrom: 1, gradeTo: 2 },
+			{ discordId: 'c', gradeFrom: 6, gradeTo: 10 },
+		]);
+		expect(preview.excludedCount).toBe(2);
+		expect(preview.transitions).toEqual([
+			{ from: 1, to: 2, count: 2 },
+			{ from: 6, to: 10, count: 1 },
+		]);
 	});
 });
 

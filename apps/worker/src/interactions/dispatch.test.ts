@@ -138,9 +138,6 @@ function fakeStore(): StoreApi {
 				},
 			};
 		},
-		async listYearRecords() {
-			return [];
-		},
 		async createPending(input: {
 			actionId: string;
 			input: Record<string, unknown>;

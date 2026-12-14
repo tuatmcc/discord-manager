@@ -1,18 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from './client';
 import { readJson } from './error';
-import type {
-	AuthMe,
-	Channel,
-	MemberDetail,
-	MemberView,
-	PendingAction,
-	RoleQueue,
-	Roles,
-	RolloverStatus,
-	Settings,
-	YearRecord,
-} from './types';
+import type { AuthMe, Channel, MemberDetail, MemberView, PendingAction, RoleQueue, Roles, RolloverStatus, Settings } from './types';
 
 export const authQuery = queryOptions({
 	queryKey: ['auth'],
@@ -33,8 +22,7 @@ export const queryKeys = {
 	settings: () => ['dashboard', 'settings'] as const,
 	pending: () => ['dashboard', 'pending'] as const,
 	roleQueue: () => ['dashboard', 'role-queue'] as const,
-	year: (fiscalYear: number) => ['dashboard', 'year', fiscalYear] as const,
-	rollover: (fiscalYear: number) => ['dashboard', 'year', fiscalYear, 'rollover'] as const,
+	rollover: (fiscalYear: number) => ['dashboard', 'rollover', fiscalYear] as const,
 };
 
 export const rolesQuery = queryOptions({
@@ -89,19 +77,6 @@ export const roleQueueQuery = queryOptions({
 	queryFn: async (): Promise<RoleQueue> => readJson<RoleQueue>(await api['role-queue'].$get(), 'ロール同期キューを取得できませんでした'),
 });
 
-export function yearQuery(fiscalYear: number) {
-	return queryOptions({
-		queryKey: queryKeys.year(fiscalYear),
-		queryFn: async (): Promise<YearRecord[]> => {
-			const body = await readJson<{ records: YearRecord[] }>(
-				await api.years[':fiscalYear'].$get({ param: { fiscalYear: String(fiscalYear) } }),
-				'年度を取得できませんでした',
-			);
-			return body.records;
-		},
-	});
-}
-
 export function rolloverStatusQuery(fiscalYear: number) {
 	return queryOptions({
 		queryKey: queryKeys.rollover(fiscalYear),
@@ -110,5 +85,6 @@ export function rolloverStatusQuery(fiscalYear: number) {
 				await api.years[':fiscalYear'].rollover.$get({ param: { fiscalYear: String(fiscalYear) } }),
 				'一括進級の状態を取得できませんでした',
 			),
+		staleTime: 30_000,
 	});
 }
