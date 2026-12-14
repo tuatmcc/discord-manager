@@ -169,6 +169,9 @@ function fakeStore(): StoreApi {
 		async listPending() {
 			return [...pending.values()];
 		},
+		async listPendingDetails() {
+			return [...pending.values()];
+		},
 		async resolvePending(id, state, resolvedBy) {
 			const row = pending.get(id);
 			if (row?.state !== 'open') return false;

@@ -1,9 +1,10 @@
 import type { PendingAction } from '../../api';
-import { compactTime } from '../../format';
+import { compactTime, profileLabel } from '../../format';
 
 const KIND_LABEL = '申請の種類';
 const NAME_LABEL = '表示名';
 const REQUESTER_LABEL = '申請者';
+const LEGACY_PROFILE_LABEL = '個人情報';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -17,6 +18,8 @@ export type PendingDisplay = {
 	/** `@` 付きの Discord ユーザー ID。分からなければ null。 */
 	requester: string | null;
 	fields: { label: string; value: string; emphasis: boolean }[];
+	/** 申請された個人情報。承認判断のためダッシュボードだけで表示する。 */
+	profile: { label: string; value: string }[];
 	/** 項目に含まれない補足（承認時の注意など）。 */
 	notes: string[];
 };
@@ -40,10 +43,16 @@ export function pendingDisplay(pending: PendingAction): PendingDisplay {
 		.map(readableText)
 		.filter((line) => line !== '');
 	const fieldLines = new Set(pending.fields.map((field) => readableText(`${field.label}: ${field.value}`)));
-	const definedFields = pending.fields.filter(
-		(field) => field.label !== KIND_LABEL && field.label !== NAME_LABEL && field.label !== REQUESTER_LABEL,
-	);
 	const requester = fieldValue(pending, REQUESTER_LABEL);
+	// 旧形式の入部申請は「個人情報」項目に項目名だけを持つ。実値の表示に置き換える。
+	const hasProfile = Object.keys(pending.profile).length > 0;
+	const definedFields = pending.fields.filter(
+		(field) =>
+			field.label !== KIND_LABEL &&
+			field.label !== NAME_LABEL &&
+			field.label !== REQUESTER_LABEL &&
+			!(hasProfile && field.label === LEGACY_PROFILE_LABEL),
+	);
 
 	return {
 		kind: fieldValue(pending, KIND_LABEL),
@@ -54,6 +63,7 @@ export function pendingDisplay(pending: PendingAction): PendingDisplay {
 			value: readableText(field.value),
 			emphasis: field.emphasis === true,
 		})),
+		profile: Object.entries(pending.profile).map(([key, value]) => ({ label: profileLabel(key), value })),
 		notes: summaryLines.slice(1).filter((line) => !fieldLines.has(line)),
 	};
 }

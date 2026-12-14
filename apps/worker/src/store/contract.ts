@@ -105,6 +105,8 @@ export type ApprovalStore = {
 	}): Promise<PendingAction>;
 	getPending(id: string): Promise<PendingAction | null>;
 	listPending(state?: string): Promise<PendingActionView[]>;
+	/** 入力スナップショットを含む承認待ち。管理者が内容を確認するダッシュボードだけに使う。 */
+	listPendingDetails(state?: string): Promise<PendingAction[]>;
 	/** 状態を問わず、新しい順。 */
 	listApplyPending(discordId: string): Promise<PendingActionView[]>;
 	/** 入部申請の承認待ちを原子的に作る（開いている申請や既存部員があれば作らない）。 */

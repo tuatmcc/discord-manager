@@ -77,11 +77,13 @@ function putGrade(app: ReturnType<typeof testApp>, grade: unknown) {
 }
 
 describe('GET /pending', () => {
-	it('旧バージョンの登録情報が申請の入力を返しても応答に含めない', async () => {
+	it('承認待ちの入力から個人情報の実値だけを profile として返す', async () => {
 		const field = { label: '本名', value: '入力あり', emphasis: true };
 		const row = {
 			id: 'pa_apply',
 			actionId: 'member.register.execute',
+			input: { user: DISCORD_ID, full_name: '岡図 太郎', profile: { full_name: 'サンプル太郎', student_id: '12345678' } },
+			inputSignature: null,
 			summary: '入部申請',
 			requestedBy: DISCORD_ID,
 			requestedAt: 1,
@@ -89,20 +91,32 @@ describe('GET /pending', () => {
 			state: 'open' as const,
 			resolvedBy: null,
 			resolvedAt: null,
-		};
-		const legacyRow = {
-			...row,
-			input: { profile: { fullName: 'サンプル太郎', studentId: '12345678' } },
 			fields: [{ ...field, rawValue: 'サンプル太郎' }],
 		};
-		const listPending = vi.fn<StoreApi['listPending']>(async () => [legacyRow]);
-		const app = testApp(mockRunAction(), { listPending });
+		const listPendingDetails = vi.fn<StoreApi['listPendingDetails']>(async () => [row]);
+		const app = testApp(mockRunAction(), { listPendingDetails });
 
 		const response = await app.request(`/pending`);
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ pending: [{ ...row, fields: [field] }] });
-		expect(listPending).toHaveBeenCalledWith('open');
+		await expect(response.json()).resolves.toEqual({
+			pending: [
+				{
+					id: 'pa_apply',
+					actionId: 'member.register.execute',
+					fields: [field],
+					profile: { full_name: 'サンプル太郎', student_id: '12345678' },
+					summary: '入部申請',
+					requestedBy: DISCORD_ID,
+					requestedAt: 1,
+					expiresAt: 2,
+					state: 'open',
+					resolvedBy: null,
+					resolvedAt: null,
+				},
+			],
+		});
+		expect(listPendingDetails).toHaveBeenCalledWith('open');
 	});
 });
 
