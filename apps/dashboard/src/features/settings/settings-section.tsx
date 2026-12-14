@@ -13,6 +13,7 @@ import { DataTable } from '../../ui/data-table';
 import { Section } from '../../ui/section';
 import { Select } from '../../ui/select';
 import { UnsavedChangesBar } from '../../ui/unsaved-changes-bar';
+import { RolloverSection } from './rollover-section';
 
 type SettingsChanges = {
 	approvalChannelId: string | null;
@@ -20,7 +21,13 @@ type SettingsChanges = {
 	autoRollover: boolean | null;
 };
 
-export function SettingsSection() {
+export function SettingsSection({
+	onPendingCreated,
+	onOpenMember,
+}: {
+	onPendingCreated: () => void;
+	onOpenMember: (discordId: string) => void;
+}) {
 	const settings = useQuery(settingsQuery).data;
 	const rolesData = useQuery(rolesQuery).data;
 	const roles = rolesData?.roles;
@@ -148,7 +155,7 @@ export function SettingsSection() {
 			)}
 			<h3>自動更新</h3>
 			<p className="note">
-				オンにすると、年度開始月の1日に一括進級の承認待ちを自動で追加します。実際の進級は管理者が承認したときだけ行います。年度の途中でオンにしても、その場では追加されず、次に年度開始月の1日になったときにだけ追加します。
+				オンにすると、年度開始月の1日に一括進級の承認待ちを自動で追加します。実際の進級は管理者が承認したときだけ行います。年度の途中でオンにしても、その場では追加されず、次に年度開始月の1日になったときにだけ追加します。今すぐ始めたい場合は、下の手動ボタンからでも追加できます。
 			</p>
 			{settings === undefined ? null : (
 				<label className="check">
@@ -161,6 +168,7 @@ export function SettingsSection() {
 					自動で更新する（年度開始月に承認待ちを自動作成）
 				</label>
 			)}
+			<RolloverSection onPendingCreated={onPendingCreated} onOpenMember={onOpenMember} />
 			<UnsavedChangesBar
 				count={pendingCount}
 				saving={save.isPending}

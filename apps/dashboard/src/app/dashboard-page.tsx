@@ -11,7 +11,6 @@ import { QueueSection } from '../features/queue/queue-section';
 import { SettingsSection } from '../features/settings/settings-section';
 import { SummarySection } from '../features/summary/summary-section';
 import type { MemberFilter } from '../features/members/members-filter';
-import { RolloverSection } from '../features/settings/rollover-section';
 
 export function DashboardPage() {
 	const { notice, showNotice } = useNotice();
@@ -100,8 +99,7 @@ export function DashboardPage() {
 				/>
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="settings">
-				<SettingsSection />
-				<RolloverSection onPendingCreated={openPending} onOpenMember={openMemberDetail} />
+				<SettingsSection onPendingCreated={openPending} onOpenMember={openMemberDetail} />
 				<QueueSection />
 			</Tabs.Panel>
 		</Tabs.Root>
