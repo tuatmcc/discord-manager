@@ -11,7 +11,6 @@ import { MembersSection } from '../features/members/members-section';
 import { PendingSection } from '../features/pending/pending-section';
 import { QueueSection } from '../features/queue/queue-section';
 import { SettingsSection } from '../features/settings/settings-section';
-import { SummarySection } from '../features/summary/summary-section';
 import type { MemberFilter } from '../features/members/members-filter';
 
 export function DashboardPage() {
@@ -65,14 +64,6 @@ export function DashboardPage() {
 		navigateToTab('overview');
 		requestAnimationFrame(() => document.getElementById('pending-section')?.scrollIntoView({ block: 'start' }));
 	}, [navigateToTab]);
-	const openMembers = useCallback(
-		(filter: MemberFilter) => {
-			setMemberFilter(filter);
-			setSelectedMemberId(null);
-			navigateToTab('members');
-		},
-		[navigateToTab],
-	);
 	const openMemberDetail = useCallback(
 		(discordId: string) => {
 			setSelectedMemberId(discordId);
@@ -101,7 +92,6 @@ export function DashboardPage() {
 			</Tabs.List>
 
 			<Tabs.Panel className="tabs-panel" value="overview">
-				<SummarySection onOpenMembers={openMembers} onOpenPending={openPending} />
 				<PendingSection />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="members">

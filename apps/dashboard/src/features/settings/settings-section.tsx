@@ -6,7 +6,6 @@ import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error
 import { channelsQuery, queryKeys, rolesQuery, rolesQueryKey, settingsQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useNotice } from '../../app/notice';
-import { DescriptionList } from '../../components/description-list';
 import { gradeText } from '../../format';
 import { gradeRoleChangeConflict, gradeRoleOptions, gradeRoleRowGrades, roleLabel } from '../../grade-roles';
 import { DataTable } from '../../ui/data-table';
@@ -129,10 +128,6 @@ export function SettingsSection({
 
 	return (
 		<Section title="設定">
-			<DescriptionList
-				id="settings"
-				rows={settings === undefined ? [] : [{ label: '年度開始月', value: `${settings.fiscalStartMonth}月` }]}
-			/>
 			<h3>承認依頼</h3>
 			<p className="note">
 				承認待ちの申請が作成されたとき、ここで選んだチャンネルに承認・却下ボタン付きのメッセージを送信します。入部申請だけでなく、一括進級や登録リセットの承認依頼も送信します。（未設定）の場合は送信しません。

@@ -5,7 +5,6 @@ import { authQuery } from '../api/queries';
 import { RequireLoginProvider } from './auth';
 import { DashboardPage } from './dashboard-page';
 import { dashboardScreenOf } from './dashboard-screen';
-import { LastUpdated } from './last-updated';
 import { LoginView } from './login-view';
 
 export function DashboardRoute() {
@@ -25,7 +24,6 @@ export function DashboardRoute() {
 	return (
 		<RequireLoginProvider requireLogin={requireLogin}>
 			<DashboardPage />
-			<LastUpdated />
 		</RequireLoginProvider>
 	);
 }
