@@ -34,8 +34,12 @@ export function fakeDiscordReply(method: string, path: string, fixture: FakeDisc
 		if (/^\/users\/@me\/channels$/.test(pathname)) return { status: 200, body: { id: 'sim-dm-channel' } };
 	}
 
-	if (method === 'PATCH' && /^\/webhooks\/[^/]+\/[^/]+\/messages\/(?:@|%40)original$/.test(pathname)) {
-		return { status: 200, body: { id: 'sim-message' } };
+	if (method === 'PATCH') {
+		if (/^\/webhooks\/[^/]+\/[^/]+\/messages\/(?:@|%40)original$/.test(pathname)) {
+			return { status: 200, body: { id: 'sim-message' } };
+		}
+		const channelMessage = /^\/channels\/[^/]+\/messages\/([^/]+)$/.exec(pathname);
+		if (channelMessage) return { status: 200, body: { id: channelMessage[1] } };
 	}
 
 	return { status: 404, body: { message: `fake discord: unknown route ${method} ${pathname}`, code: 0 } };

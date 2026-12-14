@@ -30,6 +30,13 @@ async function notifiedText(item: PendingAction): Promise<string> {
 }
 
 describe('承認依頼の通知', () => {
+	it('送信したメッセージの id を返す', async () => {
+		const sendMessage = vi.fn<DiscordRest['sendMessage']>(async () => ({ id: 'm1' }));
+		const result = await notifyPendingApproval({ channelId: 'c1', rest: { sendMessage } as unknown as DiscordRest, pending: pending({}) });
+
+		expect(result).toEqual({ id: 'm1' });
+	});
+
 	it('入部申請は旧形式の個人情報の項目名を送らない', async () => {
 		const text = await notifiedText(
 			pending({

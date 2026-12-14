@@ -138,6 +138,10 @@ export class DiscordRest {
 	sendMessage(channelId: string, body: unknown): Promise<{ id: string }> {
 		return this.request('POST', Routes.channelMessages(channelId), body);
 	}
+
+	editMessage(channelId: string, messageId: string, body: unknown): Promise<{ id: string }> {
+		return this.request('PATCH', Routes.channelMessage(channelId, messageId), body);
+	}
 }
 
 type RestEnv = {

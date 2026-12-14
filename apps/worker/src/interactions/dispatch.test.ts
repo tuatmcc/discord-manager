@@ -18,6 +18,7 @@ function fakeStore(): StoreApi {
 	const members = new Map<string, Member>();
 	const profiles = new Map<string, Record<string, string | null>>();
 	const pending = new Map<string, PendingAction>();
+	const approvalMessages: { pendingId: string; channelId: string; messageId: string }[] = [];
 	const audits: AuditEntry[] = [];
 	const settings = defaultSettings();
 
@@ -183,6 +184,14 @@ function fakeStore(): StoreApi {
 			pending.set(id, next);
 			return true;
 		},
+		async recordPendingApprovalMessage(pendingId, message) {
+			approvalMessages.push({ pendingId, ...message });
+		},
+		async listPendingApprovalMessages(pendingId) {
+			return approvalMessages
+				.filter((message) => message.pendingId === pendingId)
+				.map((message) => ({ channelId: message.channelId, messageId: message.messageId }));
+		},
 		async recordAudit(entry) {
 			audits.push(entry);
 		},
@@ -215,6 +224,52 @@ describe('API からの承認', () => {
 		expect(run).toHaveBeenCalledTimes(first === 'approve' ? 1 : 0);
 		const audits = await store.listAudit();
 		expect(audits.map((entry) => entry.action)).toEqual(first === 'approve' ? ['pending.approve', actionId] : ['pending.deny']);
+	});
+
+	it.each([
+		['approve', '承認済み'],
+		['deny', '却下済み'],
+	] as const)('ダッシュボードから%sすると通知した全メッセージを決着状態へ同期する', async (verb, title) => {
+		const store = fakeStore();
+		const actionId = `test.syncApprovalMessages.${verb}`;
+		defineAction({
+			id: actionId,
+			description: 'test',
+			permission: 'member',
+			input: z.object({}),
+			async run() {
+				return { kind: 'reply', components: [] };
+			},
+		});
+		const created = await store.createPending({
+			actionId,
+			input: { profile: { full_name: '岡図 太郎' } },
+			fields: [
+				{ label: '表示名', value: 'OKAZU' },
+				{ label: '個人情報', value: '本名' },
+			],
+			summary: '申請',
+			requestedBy: member.id,
+		});
+		await store.recordPendingApprovalMessage(created.id, { channelId: 'c1', messageId: 'm1' });
+		await store.recordPendingApprovalMessage(created.id, { channelId: 'c2', messageId: 'm2' });
+		const editMessage = vi.fn<DiscordRest['editMessage']>(async (_channelId, messageId) => ({ id: messageId }));
+		const rest = Object.assign({}, testRest, { editMessage }) as unknown as DiscordRest;
+
+		const result = await resolvePendingForApi({ actor: admin, store, rest }, verb, created.id);
+
+		expect(result.status).toBe('done');
+		expect(editMessage.mock.calls.map(([channelId, messageId]) => [channelId, messageId])).toEqual([
+			['c1', 'm1'],
+			['c2', 'm2'],
+		]);
+		const body = editMessage.mock.calls[0]?.[2] as { components: Parameters<typeof plainText>[0] };
+		const text = plainText(body.components);
+		expect(text).toContain(`**${title}**`);
+		expect(text).toContain('**表示名**\nOKAZU');
+		expect(text).not.toContain('承認すると実行します');
+		expect(text).not.toContain('個人情報');
+		expect(text).not.toContain('本名');
 	});
 
 	it('background な action は defer があれば承認だけ返し、裏で実行する', async () => {
@@ -314,6 +369,7 @@ describe('API からの承認', () => {
 });
 
 const testRest = {
+	editMessage: async (_channelId: string, messageId: string) => ({ id: messageId }),
 	getMember: async () => ({ roles: [] }),
 	getGuildRoles: async () => [{ id: '123456789012345678', name: 'grade', managed: false }],
 	removeMemberRole: async () => undefined,

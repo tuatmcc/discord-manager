@@ -15,6 +15,13 @@
 			"when": 1797248610224,
 			"tag": "0001_flawless_silver_surfer",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1797288550921,
+			"tag": "0002_fearless_korvac",
+			"breakpoints": true
 		}
 	]
 }

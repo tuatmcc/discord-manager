@@ -93,6 +93,9 @@ export type PromotionStore = {
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
 };
 
+/** 承認依頼を通知した Discord メッセージ。決着時に最新状態へ同期する対象。 */
+export type PendingApprovalMessage = { channelId: string; messageId: string };
+
 /** 承認待ち。owned。入力スナップショットなので個人情報の扱いに注意する。 */
 export type ApprovalStore = {
 	createPending(input: {
@@ -121,6 +124,9 @@ export type ApprovalStore = {
 		requestedBy: string;
 	}): Promise<{ created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingActionView }>;
 	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): Promise<boolean>;
+	/** 承認依頼を通知したメッセージを記録する。再送で増えた分も含め、全件が同期対象になる。 */
+	recordPendingApprovalMessage(pendingId: string, message: PendingApprovalMessage): Promise<void>;
+	listPendingApprovalMessages(pendingId: string): Promise<PendingApprovalMessage[]>;
 };
 
 /** 監査ログ。owned。 */

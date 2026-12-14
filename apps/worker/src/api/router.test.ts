@@ -134,12 +134,14 @@ describe('POST /pending/:id/notify', () => {
 	};
 
 	it('通知先チャンネルに承認依頼を送り直す', async () => {
-		const sendMessage = vi.fn(async () => ({}));
+		const sendMessage = vi.fn(async () => ({ id: 'm-resent' }));
+		const recordPendingApprovalMessage = vi.fn<StoreApi['recordPendingApprovalMessage']>(async () => undefined);
 		const response = await testApp(
 			mockRunAction(),
 			{
 				getPending: async () => pending,
 				getSettings: async () => ({ ...settings, approvalChannelId: '999999999999999999' }),
+				recordPendingApprovalMessage,
 			},
 			{ sendMessage },
 		).request(`/pending/${pending.id}/notify`, { method: 'POST' });
@@ -147,6 +149,10 @@ describe('POST /pending/:id/notify', () => {
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ ok: true, message: '承認依頼を送り直しました。' });
 		expect(sendMessage).toHaveBeenCalledWith('999999999999999999', expect.anything());
+		expect(recordPendingApprovalMessage).toHaveBeenCalledWith(pending.id, {
+			channelId: '999999999999999999',
+			messageId: 'm-resent',
+		});
 	});
 
 	it('通知先が未設定なら 400 で送らない', async () => {

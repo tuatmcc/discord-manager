@@ -218,12 +218,13 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 	try {
 		const channelId = (await store.getSettings()).approvalChannelId;
 		if (channelId !== null) {
-			await notifyPendingApproval({
+			const message = await notifyPendingApproval({
 				channelId,
 				rest,
 				pending: created.pending,
 				footer: '承認すると登録され、学年ロールが付きます。',
 			});
+			await store.recordPendingApprovalMessage(created.pending.id, { channelId, messageId: message.id });
 		}
 	} catch (error) {
 		logError('apply: failed to notify approval channel', error, { pendingId: created.pending.id });

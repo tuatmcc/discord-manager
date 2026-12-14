@@ -52,6 +52,7 @@ describe('スキーマ', () => {
 				'member_year_records',
 				'members',
 				'pending_actions',
+				'pending_approval_messages',
 				'promotion_campaigns',
 				'promotion_targets',
 				'role_jobs',

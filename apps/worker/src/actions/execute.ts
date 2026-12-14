@@ -1,13 +1,13 @@
 import './index';
 import { actionInputSignature, getAction, isPendingExecutable } from './registry';
 import type { ActionContext, ActionErrorCode, Reply } from './types';
-import type { PendingAction, PendingField } from '../domain/types';
+import type { PendingAction, PendingField, PendingState } from '../domain/types';
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
 import { logError } from '../discord/errors';
-import { container, text, textButton, truncate } from '../discord/components';
+import { container, text, textButton, truncate, v2Message } from '../discord/components';
 import { isStoredGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
-import { notifyPendingApproval } from '../discord/pending-notification';
+import { notifyPendingApproval, visiblePendingFields } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -47,7 +47,8 @@ function freezeInput(value: unknown): Record<string, unknown> {
 }
 
 function pendingFieldsOrSummary(pending: PendingAction): PendingField[] {
-	return pending.fields.length > 0 ? pending.fields : [{ label: '内容', value: pending.summary }];
+	const fields = visiblePendingFields(pending);
+	return fields.length > 0 ? fields : [{ label: '内容', value: pending.summary }];
 }
 
 function pendingView(args: { pending: PendingAction; canApprove: boolean; title?: string; footer?: string }): ReplyView {
@@ -132,7 +133,10 @@ async function runActionById(
 		});
 		try {
 			const channelId = (await args.store.getSettings()).approvalChannelId;
-			if (channelId !== null) await notifyPendingApproval({ channelId, rest: args.rest, pending });
+			if (channelId !== null) {
+				const message = await notifyPendingApproval({ channelId, rest: args.rest, pending });
+				await args.store.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
+			}
 		} catch (error) {
 			logError('pending notification failed', error, { pendingId: pending.id });
 		}
@@ -147,6 +151,38 @@ const PENDING_STATE_LABELS: Record<string, string> = {
 	denied: '却下済み',
 	expired: '期限切れ',
 };
+
+/**
+ * 承認チャンネルへ通知した全メッセージを決着状態へ同期する（ダッシュボード・Discordボタンのどちらから決着しても）。
+ * 同期に失敗しても決着自体は取り消さない。
+ */
+async function syncApprovalMessages(
+	args: ActionExecutionContext,
+	pending: PendingAction,
+	state: Exclude<PendingState, 'open'>,
+	footer: string,
+): Promise<void> {
+	let messages;
+	try {
+		messages = await args.store.listPendingApprovalMessages(pending.id);
+	} catch (error) {
+		logError('failed to list approval messages', error, { pendingId: pending.id });
+		return;
+	}
+	if (messages.length === 0) return;
+	const body = v2Message(pendingView({ pending, canApprove: false, title: PENDING_STATE_LABELS[state], footer }).components);
+	for (const message of messages) {
+		try {
+			await args.rest.editMessage(message.channelId, message.messageId, body);
+		} catch (error) {
+			logError('failed to sync approval message', error, {
+				pendingId: pending.id,
+				channelId: message.channelId,
+				messageId: message.messageId,
+			});
+		}
+	}
+}
 
 function pendingUnusableReason(pending: PendingAction, action: ReturnType<typeof getAction>): string | null {
 	if (!action) return 'この申請の操作は提供を終了しました。もう一度申請してください。';
@@ -174,6 +210,13 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 	if (!(await args.store.resolvePending(pendingId, state, args.actor.id))) {
 		return errorNotice('conflict', 'この申請はすでに処理されています。');
 	}
+	const resolvedFooter =
+		state === 'expired'
+			? (unusable ?? 'この申請は期限切れです。もう一度申請からやり直してください。')
+			: state === 'denied'
+				? `却下した人: <@${args.actor.id}>`
+				: `承認した人: <@${args.actor.id}>`;
+	await syncApprovalMessages(args, pending, state, resolvedFooter);
 
 	if (state === 'expired') {
 		if (unusable !== null) {

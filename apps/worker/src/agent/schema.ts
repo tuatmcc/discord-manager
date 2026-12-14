@@ -7,8 +7,8 @@ import type { RoleOp, RoleQueueState } from '../domain/role-job';
  * 置き場所を選ぶ。
  *
  * - owned: このシステムが正。`config`, `grade_roles`, `members.grade`,
- *   `member_profile_fields`, `member_year_records`, `pending_actions`, `audit_log`,
- *   `promotion_*`。
+ *   `member_profile_fields`, `member_year_records`, `pending_actions`,
+ *   `pending_approval_messages`, `audit_log`, `promotion_*`。
  * - mirrored: 外部が正で、写しを持つ。`members.status` と `members.username` は
  *   Discord の在籍・ユーザー名が正。外部で消えたらここも消す。
  * - outbox: 外部への反映待ち。`role_jobs`, `role_resync_jobs`。正ではなく、まだ
@@ -91,6 +91,22 @@ export const pendingActions = sqliteTable(
 		resolvedAt: integer('resolved_at'),
 	},
 	(table) => [index('idx_pending_state').on(table.state)],
+);
+
+/**
+ * 承認依頼を通知した Discord メッセージ。1つの申請に複数回通知（再送を含む）できるため、
+ * 申請とは 1 対多。決着時に全件を最新状態へ同期するために紐づけを保持する。
+ */
+export const pendingApprovalMessages = sqliteTable(
+	'pending_approval_messages',
+	{
+		pendingId: text('pending_id')
+			.notNull()
+			.references(() => pendingActions.id, { onDelete: 'cascade' }),
+		channelId: text('channel_id').notNull(),
+		messageId: text('message_id').primaryKey(),
+	},
+	(table) => [index('idx_pending_approval_messages_pending').on(table.pendingId)],
 );
 
 export const auditLog = sqliteTable(
