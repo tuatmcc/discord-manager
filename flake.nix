@@ -25,6 +25,7 @@
             printf 'nodejs %s\npnpm %s\n' \
               '${pkgs.nodejs-slim_24.version}' \
               '${pkgs.pnpm.version}' > .tool-versions
+            git config core.hooksPath .githooks 2>/dev/null || true
           '';
         };
       };

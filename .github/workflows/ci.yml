@@ -1,17 +1,16 @@
 name: CI
 
 on:
-  pull_request:
   push:
     branches: [main]
 
 permissions:
   contents: read
 
-# PR では同じブランチの古い実行を打ち切る。main はデプロイを直列に流すため打ち切らない。
+# trunk 運用では main への push だけで CI を回す。デプロイを直列に流すため実行は打ち切らない。
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -56,8 +55,7 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # main への push だけデプロイする。secrets はこのステップにだけ渡すので、
-      # PR の実行ではステップごとスキップされ、PR のコードからは参照できない。
+      # main への push だけデプロイする。secrets はこのステップにだけ渡す。
       - name: Deploy
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

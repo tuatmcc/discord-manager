@@ -14,6 +14,8 @@ pnpm dev                                                  # http://127.0.0.1:878
 
 `apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` と `DISCORD_GUILD_ID` を書き換える。
 
+開発は `main` を trunk として直接 commit する。push の前に品質ゲートを通すため、nix を使わない環境では `git config core.hooksPath .githooks` を実行して pre-push hook を有効化する。
+
 ## Discord 側
 
 1. Developer Portal でアプリを作成し、Public Key と Bot Token を用意する
