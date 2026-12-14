@@ -93,9 +93,8 @@ export type PromotionStore = {
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
 };
 
-/** 年度ごとの履歴。owned なスナップショット。 */
+/** 年度ごとの履歴。一括進級で記録する。owned。 */
 export type YearStore = {
-	snapshotYear(fiscalYear?: number): Promise<{ fiscalYear: number; count: number }>;
 	listYearRecords(fiscalYear: number): Promise<YearRecord[]>;
 };
 

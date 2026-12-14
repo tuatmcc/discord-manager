@@ -63,7 +63,7 @@ describe('app', () => {
 
 	it('app を読み込むだけで action が registry に載る（本番バンドルの登録漏れ防止）', () => {
 		expect(getAction('member.whoami')).toBeDefined();
-		expect(getAction('year.snapshot')).toBeDefined();
+		expect(getAction('year.rollover')).toBeDefined();
 	});
 
 	it('/apply は入部フォームの HTML を返す', async () => {

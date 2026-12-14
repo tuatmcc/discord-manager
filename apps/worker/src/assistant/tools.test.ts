@@ -24,7 +24,6 @@ const EXPOSED = [
 	'member.roles.clear',
 	'member.pending',
 	'member.reset',
-	'year.snapshot',
 	'year.rollover',
 ];
 

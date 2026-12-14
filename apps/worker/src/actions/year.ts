@@ -17,18 +17,6 @@ function errorReply(code: ActionErrorCode, body: string): Reply {
 
 const fiscalYearInput = z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100).optional() });
 
-export const yearSnapshot = defineAction({
-	id: 'year.snapshot',
-	llm: true,
-	description: '今年度の学年を履歴に記録する',
-	permission: 'admin',
-	input: fiscalYearInput,
-	async run(ctx, input) {
-		const result = await ctx.store.snapshotYear(input.fiscal_year);
-		return reply(`**${result.fiscalYear}年度**のスナップショットを記録しました（${result.count} 件）。`);
-	},
-});
-
 export const yearRollover = defineAction({
 	id: 'year.rollover',
 	llm: true,
