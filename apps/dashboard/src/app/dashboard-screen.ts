@@ -2,17 +2,17 @@ import type { AuthMe } from '../api/types';
 
 export type DashboardScreen =
 	| { kind: 'loading' }
-	| { kind: 'landing' }
+	| { kind: 'login' }
 	| { kind: 'join-required'; name: string }
 	| { kind: 'no-permission'; name: string }
 	| { kind: 'dashboard'; name: string };
 
-export type LoginScreen = Extract<DashboardScreen, { kind: 'join-required' | 'no-permission' }>;
+export type LoginScreen = Extract<DashboardScreen, { kind: 'login' | 'join-required' | 'no-permission' }>;
 
 export function dashboardScreenOf(auth: AuthMe | undefined, revoked: boolean): DashboardScreen {
-	if (revoked) return { kind: 'landing' };
+	if (revoked) return { kind: 'login' };
 	if (auth === undefined) return { kind: 'loading' };
-	if (!auth.authenticated) return { kind: 'landing' };
+	if (!auth.authenticated) return { kind: 'login' };
 
 	const name = auth.user?.name ?? '';
 	if (auth.user?.canManage === true) return { kind: 'dashboard', name };

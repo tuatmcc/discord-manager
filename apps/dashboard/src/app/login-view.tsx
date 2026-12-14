@@ -1,6 +1,27 @@
 import type { LoginScreen } from './dashboard-screen';
 
-export function LoginView({ screen }: { screen: LoginScreen }) {
+export function LoginView({ screen, next }: { screen: LoginScreen; next: string }) {
+	if (screen.kind === 'login') {
+		return (
+			<section id="auth-section" className="entry-card auth-message">
+				<h2>MCC 部員管理</h2>
+				<p className="note">
+					Discord
+					サーバーの部員情報・学年ロール・入部申請を管理するページです。ログインすると、承認待ちの処理、部員情報の編集、年度の一括進級ができます。
+				</p>
+				<p className="note">サーバー管理または管理者権限を持つ人だけがログインできます。</p>
+				<div className="auth-message-actions">
+					<a className="button primary" href={`/auth/login?next=${encodeURIComponent(next)}`}>
+						Discord でログイン
+					</a>
+					<a className="button" href="/apply">
+						入部フォームを開く
+					</a>
+				</div>
+			</section>
+		);
+	}
+
 	const who = screen.name === '' ? '' : `${screen.name} でログインしていますが、`;
 	const joinRequired = screen.kind === 'join-required';
 	return (

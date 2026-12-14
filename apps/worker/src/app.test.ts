@@ -559,10 +559,10 @@ describe('app', () => {
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
 		});
 
-		it('next が /dashboard ならダッシュボードへ戻す', async () => {
+		it('next が /settings なら設定ページへ戻す', async () => {
 			vi.stubGlobal('fetch', discordStub({ ownerId: 'u1' }));
-			const response = await callback(nonceA, stateCookie(nonceA, '/dashboard'));
-			expect(response.headers.get('location')).toBe('/dashboard');
+			const response = await callback(nonceA, stateCookie(nonceA, '/settings'));
+			expect(response.headers.get('location')).toBe('/settings');
 			expect(response.headers.get('set-cookie')).toContain('dm_session=');
 		});
 

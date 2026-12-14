@@ -86,26 +86,28 @@ td {
 	text-decoration: none;
 }
 
-.landing {
-	display: grid;
-	gap: 1.5rem;
-	padding-top: 1rem;
+.bar nav {
+	display: flex;
+	gap: 0.25rem;
+	margin-inline-start: 1rem;
 }
 
-.landing-intro h2 {
-	margin: 0 0 0.5rem;
-	font-size: clamp(1.4rem, 5vw, 1.9rem);
-	letter-spacing: -0.02em;
+.bar nav a {
+	padding: 0.4rem 0.7rem;
+	border-radius: var(--radius-sm);
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	text-decoration: none;
 }
 
-.landing-intro .note {
-	margin: 0;
+.bar nav a:hover {
+	background: var(--color-highlight);
 }
 
-.entry-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-	gap: 1rem;
+.bar nav a.is-active {
+	background: var(--color-highlight);
+	color: var(--color-fg-strong);
+	font-weight: 600;
 }
 
 .entry-card {

@@ -16,14 +16,14 @@ const personas = {
 } satisfies Record<string, AuthMe>;
 
 describe('dashboardScreenOf', () => {
-	it('取得前は loading、revoked はそれより優先して landing', () => {
+	it('取得前は loading、revoked はそれより優先して login', () => {
 		expect(dashboardScreenOf(undefined, false)).toEqual({ kind: 'loading' });
-		expect(dashboardScreenOf(undefined, true)).toEqual({ kind: 'landing' });
-		expect(dashboardScreenOf(personas.admin, true)).toEqual({ kind: 'landing' });
+		expect(dashboardScreenOf(undefined, true)).toEqual({ kind: 'login' });
+		expect(dashboardScreenOf(personas.admin, true)).toEqual({ kind: 'login' });
 	});
 
 	it('想定ユーザーごとの画面', () => {
-		expect(dashboardScreenOf(personas.guest, false)).toEqual({ kind: 'landing' });
+		expect(dashboardScreenOf(personas.guest, false)).toEqual({ kind: 'login' });
 		expect(dashboardScreenOf(personas.outsider, false)).toEqual({ kind: 'join-required', name: 'hanako' });
 		expect(dashboardScreenOf(personas.member, false)).toEqual({ kind: 'no-permission', name: 'hanako' });
 		expect(dashboardScreenOf(personas.admin, false)).toEqual({ kind: 'dashboard', name: 'hanako' });

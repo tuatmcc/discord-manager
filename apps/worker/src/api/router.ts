@@ -219,7 +219,7 @@ export const api = new Hono<ApiEnv>()
 
 		const channelId = (await store.getSettings()).approvalChannelId;
 		if (channelId === null) {
-			return c.json({ error: '承認依頼の通知先が設定されていません。設定タブでチャンネルを選んでください。' }, 400);
+			return c.json({ error: '承認依頼の通知先が設定されていません。設定ページでチャンネルを選んでください。' }, 400);
 		}
 		try {
 			await notifyPendingApproval({ channelId, rest: c.get('rest'), pending });
