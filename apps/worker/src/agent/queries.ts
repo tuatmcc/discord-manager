@@ -165,7 +165,7 @@ export function setProfileField(db: Database, discordId: string, key: string, va
 }
 
 export function defaultSettings(): Settings {
-	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null };
+	return { fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, gradeRoleIds: {}, approvalChannelId: null, autoRollover: false };
 }
 
 export function readSettings(db: Database): Settings {
@@ -179,6 +179,7 @@ export function readSettings(db: Database): Settings {
 		fiscalStartMonth: month !== undefined && Number.isInteger(month) && month >= 1 && month <= 12 ? month : DEFAULT_FISCAL_START_MONTH,
 		gradeRoleIds,
 		approvalChannelId: /^\d{17,20}$/.test(channelId ?? '') ? channelId : null,
+		autoRollover: config?.autoRollover === 1,
 	};
 }
 
@@ -186,6 +187,14 @@ export function setApprovalChannel(db: Database, channelId: string | null): Sett
 	db.insert(tables.config)
 		.values({ id: 1, fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, approvalChannelId: channelId })
 		.onConflictDoUpdate({ target: tables.config.id, set: { approvalChannelId: channelId } })
+		.run();
+	return readSettings(db);
+}
+
+export function setAutoRollover(db: Database, enabled: boolean): Settings {
+	db.insert(tables.config)
+		.values({ id: 1, fiscalStartMonth: DEFAULT_FISCAL_START_MONTH, approvalChannelId: null, autoRollover: enabled ? 1 : 0 })
+		.onConflictDoUpdate({ target: tables.config.id, set: { autoRollover: enabled ? 1 : 0 } })
 		.run();
 	return readSettings(db);
 }

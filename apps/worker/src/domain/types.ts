@@ -52,6 +52,8 @@ export type Settings = {
 	gradeRoleIds: Record<number, string>;
 	/** 承認待ちを送るチャンネル。null なら送らない。 */
 	approvalChannelId: string | null;
+	/** 年度開始月に、日次処理で一括進級の承認待ちを自動作成するかどうか。進級自体は承認時のみ。 */
+	autoRollover: boolean;
 };
 
 export type YearRecord = {

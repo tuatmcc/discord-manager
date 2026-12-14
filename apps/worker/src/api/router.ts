@@ -174,6 +174,24 @@ export const api = new Hono<ApiEnv>()
 		const { settings } = outcome.data as { settings: Settings };
 		return c.json({ settings });
 	})
+	.put(
+		'/settings/auto-rollover',
+		validator('json', (value, c) => {
+			const autoRollover = typeof value === 'object' && value !== null ? (value as { autoRollover?: unknown }).autoRollover : undefined;
+			if (typeof autoRollover !== 'boolean') {
+				return c.json({ error: 'autoRollover must be a boolean' }, 400);
+			}
+			return { autoRollover };
+		}),
+		async (c) => {
+			const { autoRollover } = c.req.valid('json');
+			const outcome = await c.get('runAction')('settings.autoRollover.set', { autoRollover });
+			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
+			const { settings } = outcome.data as { settings: Settings };
+			return c.json({ settings });
+		},
+	)
 	.get('/pending', async (c) => {
 		const rows = await c.get('store').listPendingDetails('open');
 		const pending = rows.map((row) => ({

@@ -66,6 +66,7 @@ export const config = sqliteTable('config', {
 	id: integer('id').primaryKey(),
 	fiscalStartMonth: integer('fiscal_start_month').notNull(),
 	approvalChannelId: text('approval_channel_id'),
+	autoRollover: integer('auto_rollover').notNull().default(0),
 });
 
 export const gradeRoles = sqliteTable('grade_roles', {

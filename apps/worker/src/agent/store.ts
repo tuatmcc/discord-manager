@@ -186,6 +186,10 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		return queries.setApprovalChannel(this.db, channelId);
 	}
 
+	setAutoRollover(enabled: boolean): Settings {
+		return queries.setAutoRollover(this.db, enabled);
+	}
+
 	private async scheduleAlarm(delayMs: number): Promise<void> {
 		const now = Date.now();
 		const at = now + Math.max(0, delayMs);

@@ -28,6 +28,7 @@ import {
 	upsertMember,
 	upsertYearRecord,
 	setApprovalChannel,
+	setAutoRollover,
 } from './queries';
 import type { TestDatabase } from '../testing/test-database';
 import { withTestDatabase } from '../testing/test-database';
@@ -227,6 +228,7 @@ describe('サーバー設定', () => {
 				fiscalStartMonth: 5,
 				gradeRoleIds: { 1: 'r1', 2: 'r2' },
 				approvalChannelId: null,
+				autoRollover: false,
 			});
 		}));
 
@@ -236,6 +238,15 @@ describe('サーバー設定', () => {
 			expect(readSettings(db).approvalChannelId).toBe('123456789012345678');
 
 			expect(setApprovalChannel(db, null).approvalChannelId).toBeNull();
+		}));
+
+	it('自動更新フラグを保存して読み出せる', () =>
+		withTestDatabase((db) => {
+			expect(setAutoRollover(db, true).autoRollover).toBe(true);
+			expect(readSettings(db).autoRollover).toBe(true);
+
+			expect(setAutoRollover(db, false).autoRollover).toBe(false);
+			expect(readSettings(db).autoRollover).toBe(false);
 		}));
 
 	it('不正な通知先は既定値に戻す', () =>

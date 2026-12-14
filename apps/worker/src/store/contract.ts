@@ -54,6 +54,7 @@ export type SettingsStore = {
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
 	clearGradeRole(grade: number): Promise<GradeRoleClearResult>;
 	setApprovalChannel(channelId: string | null): Promise<Settings>;
+	setAutoRollover(enabled: boolean): Promise<Settings>;
 };
 
 /**
