@@ -7,6 +7,7 @@ import { useNotice } from '../../app/notice';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, promotionFiscalYearOf } from '../../format';
 import { plainMessage } from '../../plain-message';
+import { Dialog } from '../../ui/dialog';
 
 const DM_STATE_TEXT: Record<string, string> = {
 	pending: '送信待ち',
@@ -24,10 +25,14 @@ const CHOICE_TEXT: Record<string, string> = {
 	unanswered: '未回答',
 };
 
-export function RolloverSection({
+export function RolloverDetailDialog({
+	open,
+	onOpenChange,
 	onPendingCreated,
 	onOpenMember,
 }: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 	onPendingCreated: () => void;
 	onOpenMember: (discordId: string) => void;
 }) {
@@ -107,11 +112,21 @@ export function RolloverSection({
 	const memberName = (discordId: string) => members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
 
 	return (
-		<section>
-			<h4>手動で始める</h4>
+		<Dialog
+			open={open}
+			onOpenChange={onOpenChange}
+			title="年次更新"
+			description="一括進級の流れの確認と、対象・進み具合の確認、手動での開始ができます。"
+		>
+			<ol className="rollover-flow">
+				<li>承認待ちを作成します。自動で始める場合（設定でオン）は年度開始月の1日に自動で、下のボタンからは今すぐ手動で作成できます。</li>
+				<li>管理者が承認待ちを承認します。</li>
+				<li>承認すると、対象者の学年を1つ進め、更新リンク付きの DM を全員に送信します。</li>
+				<li>本人は DM のリンクから回答します。留年・院進・転科・退学などの場合も、そこから更新します。</li>
+				<li>履歴は部員詳細の「一括進級の履歴」で確認できます。</li>
+			</ol>
 			<p className="note">
-				一括進級は、進級後の学年が属する年度（4月前なら翌年度）で行います。承認すると対象者の学年を先に進め、対象者へ更新リンク付きの DM
-				を送信します。留年・院進・転科・退学などの場合は、本人がリンクから更新します。履歴は部員詳細の「一括進級の履歴」で確認できます。
+				一括進級は、進級後の学年が属する年度（4月前なら翌年度）で行います。対象は在籍していて学年が学部1年〜修士2年の人で、下に対象者と内訳を表示します。
 			</p>
 			{yearCampaign === null && rolloverStatus !== undefined ? (
 				<p className="note">
@@ -191,6 +206,6 @@ export function RolloverSection({
 					</tbody>
 				</table>
 			) : null}
-		</section>
+		</Dialog>
 	);
 }

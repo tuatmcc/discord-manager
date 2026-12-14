@@ -13,7 +13,7 @@ import { DataTable } from '../../ui/data-table';
 import { Section } from '../../ui/section';
 import { Select } from '../../ui/select';
 import { UnsavedChangesBar } from '../../ui/unsaved-changes-bar';
-import { RolloverSection } from './rollover-section';
+import { RolloverDetailDialog } from './rollover-detail-dialog';
 
 type SettingsChanges = {
 	approvalChannelId: string | null;
@@ -39,6 +39,7 @@ export function SettingsSection({
 	const [approvalDraft, setApprovalDraft] = useState<string | null>(null);
 	const [gradeDrafts, setGradeDrafts] = useState<Record<number, string>>({});
 	const [autoRolloverDraft, setAutoRolloverDraft] = useState<boolean | null>(null);
+	const [rolloverDetailOpen, setRolloverDetailOpen] = useState(false);
 	const savedApprovalChannelId = settings?.approvalChannelId ?? '';
 	const savedAutoRollover = settings?.autoRollover ?? false;
 
@@ -153,9 +154,9 @@ export function SettingsSection({
 			{settings === undefined || roles === undefined ? null : (
 				<GradeRoleTable settings={settings} roles={roles} drafts={gradeDrafts} disabled={save.isPending} onChange={changeGradeRole} />
 			)}
-			<h3>自動更新</h3>
+			<h3>年次更新</h3>
 			<p className="note">
-				オンにすると、年度開始月の1日に一括進級の承認待ちを自動で追加します。実際の進級は管理者が承認したときだけ行います。年度の途中でオンにしても、その場では追加されず、次に年度開始月の1日になったときにだけ追加します。今すぐ始めたい場合は、下の手動ボタンからでも追加できます。
+				オンにすると、年度開始月の1日に一括進級の承認待ちを自動で追加します。実際の進級は管理者が承認したときだけ行います。年度の途中でオンにしても、その場では追加されず、次に年度開始月の1日になったときにだけ追加します。今すぐ始めたい場合や対象を確認したい場合は、「詳細を見る」から流れの確認と手動での開始ができます。
 			</p>
 			{settings === undefined ? null : (
 				<label className="check">
@@ -165,10 +166,22 @@ export function SettingsSection({
 						disabled={save.isPending}
 						onChange={(event) => setAutoRolloverDraft(event.target.checked === savedAutoRollover ? null : event.target.checked)}
 					/>
-					自動で更新する（年度開始月に承認待ちを自動作成）
+					自動で始める（年度開始月に承認待ちを自動作成）
 				</label>
 			)}
-			<RolloverSection onPendingCreated={onPendingCreated} onOpenMember={onOpenMember} />
+			<p>
+				<button type="button" onClick={() => setRolloverDetailOpen(true)}>
+					詳細を見る
+				</button>
+			</p>
+			{rolloverDetailOpen ? (
+				<RolloverDetailDialog
+					open={rolloverDetailOpen}
+					onOpenChange={setRolloverDetailOpen}
+					onPendingCreated={onPendingCreated}
+					onOpenMember={onOpenMember}
+				/>
+			) : null}
 			<UnsavedChangesBar
 				count={pendingCount}
 				saving={save.isPending}
