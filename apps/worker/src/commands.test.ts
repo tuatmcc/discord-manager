@@ -98,7 +98,6 @@ describe('commands.json と操作層の対応', () => {
 
 	it('year コマンドは無い（年度の操作は dashboard から action を呼ぶ）', () => {
 		expect(commands.map((command) => command.name)).not.toContain('year');
-		expect(getAction('year.snapshot')).toBeDefined();
 		expect(getAction('year.rollover')).toBeDefined();
 	});
 

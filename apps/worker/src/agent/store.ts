@@ -2,7 +2,6 @@ import type { GradeRoleClearResult, GradeRoleSetResult, StoreApi, MembershipReco
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
-import { fiscalYearOf } from '../domain/fiscal-year';
 import * as queries from './queries';
 import { deliverPromotionDms, PROMOTION_DM_BATCH_DELAY_MS } from './promotion-dm';
 import {
@@ -392,28 +391,6 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		}
 		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
 		return campaign.deadlineAt - now;
-	}
-
-	snapshotYear(fiscalYear?: number): { fiscalYear: number; count: number } {
-		const db = this.db;
-		const settings = queries.readSettings(db);
-		const now = new Date();
-		const year = fiscalYear ?? fiscalYearOf(now, settings.fiscalStartMonth);
-
-		let count = 0;
-		for (const member of queries.listMembers(db)) {
-			if (member.status === 'left') continue;
-			queries.upsertYearRecord(db, {
-				discordId: member.discordId,
-				fiscalYear: year,
-				grade: member.grade,
-				status: member.status,
-				note: null,
-				recordedAt: Date.now(),
-			});
-			count += 1;
-		}
-		return { fiscalYear: year, count };
 	}
 
 	listYearRecords(fiscalYear: number): YearRecord[] {

@@ -491,35 +491,6 @@ describe('POST /members/:discordId/reset', () => {
 	});
 });
 
-describe('POST /years/:fiscalYear/snapshot', () => {
-	it('year.snapshot を年度つきで呼ぶ', async () => {
-		const runAction = mockRunAction('2026年度のスナップショットを記録した。');
-		const response = await testApp(runAction).request(`/years/2026/snapshot`, { method: 'POST' });
-
-		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ message: '2026年度のスナップショットを記録した。' });
-		expect(runAction).toHaveBeenCalledWith('year.snapshot', { fiscal_year: 2026 });
-	});
-
-	it('2000〜2100 の整数でなければ 400', async () => {
-		const runAction = mockRunAction();
-		const app = testApp(runAction);
-		for (const fiscalYear of ['1999', '2101', '2026.5', 'abc']) {
-			const response = await app.request(`/years/${fiscalYear}/snapshot`, { method: 'POST' });
-			expect(response.status, fiscalYear).toBe(400);
-		}
-		expect(runAction).not.toHaveBeenCalled();
-	});
-
-	it('action が失敗したら 500 で error を返す', async () => {
-		const runAction = failedRunAction(null);
-		const response = await testApp(runAction).request(`/years/2026/snapshot`, { method: 'POST' });
-
-		expect(response.status).toBe(500);
-		await expect(response.json()).resolves.toEqual({ error: '失敗した。' });
-	});
-});
-
 describe('POST /years/:fiscalYear/rollover', () => {
 	it('year.rollover を年度つきで呼び、承認待ちの id を返す', async () => {
 		const runAction = mockRunAction('承認待ちに追加しました。', 'pa_rollover');

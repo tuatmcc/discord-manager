@@ -327,14 +327,6 @@ export const api = new Hono<ApiEnv>()
 			campaign: campaign === null ? null : promotionCampaignView(campaign),
 		});
 	})
-	.post('/years/:fiscalYear/snapshot', async (c) => {
-		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
-		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
-
-		const outcome = await c.get('runAction')('year.snapshot', { fiscal_year: fiscalYear });
-		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		return c.json({ message: outcome.message });
-	})
 	.post('/years/:fiscalYear/rollover', async (c) => {
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);

@@ -9,8 +9,6 @@ import { EmptyRow } from '../../components/empty-row';
 import { fiscalYearOf, formatJst, gradeText, promotionFiscalYearOf, statusText } from '../../format';
 import { plainMessage } from '../../plain-message';
 
-type YearMutation = { kind: 'snapshot'; fiscalYear: number } | { kind: 'rollover'; fiscalYear: number };
-
 export function YearSection({ onPendingCreated }: { onPendingCreated: () => void }) {
 	const queryClient = useQueryClient();
 	const { showNotice } = useNotice();
@@ -34,21 +32,9 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 	}
 
 	const mutation = useMutation({
-		mutationFn: async (input: YearMutation) => {
+		mutationFn: async (fiscalYear: number) => {
 			const client = api;
-			if (input.kind === 'snapshot') {
-				const response = await client.years[':fiscalYear'].snapshot.$post({ param: { fiscalYear: String(input.fiscalYear) } });
-				if (isAuthStatus(response.status)) return requireLogin();
-				const body = await readBody(response);
-				if (!response.ok || typeof body.message !== 'string') {
-					showNotice(errorMessage(body, '記録できませんでした', response.status), true);
-					return;
-				}
-				showNotice(`${input.fiscalYear}年度の履歴に記録しました。`);
-				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
-				return;
-			}
-			const response = await client.years[':fiscalYear'].rollover.$post({ param: { fiscalYear: String(input.fiscalYear) } });
+			const response = await client.years[':fiscalYear'].rollover.$post({ param: { fiscalYear: String(fiscalYear) } });
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
@@ -71,12 +57,6 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 		onError: (error) => showNotice(errorText(error), true),
 	});
 
-	const snapshot = () => {
-		if (!confirm(`${selectedFiscalYear}年度の履歴に現在の登録情報を記録します。既存の記録は上書きされ、備考は残ります。よろしいですか？`))
-			return;
-		mutation.mutate({ kind: 'snapshot', fiscalYear: selectedFiscalYear });
-	};
-
 	const rollover = () => {
 		if (
 			!confirm(
@@ -84,7 +64,7 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 			)
 		)
 			return;
-		mutation.mutate({ kind: 'rollover', fiscalYear: rolloverFiscalYear });
+		mutation.mutate(rolloverFiscalYear);
 	};
 
 	const yearError = yearResult.error;
@@ -124,7 +104,7 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 		<section>
 			<h2>年度</h2>
 			<p className="note">
-				スナップショットは、現在の登録情報を「履歴の年度」で選択した年度に記録します。既存の記録は上書きされ、備考は残ります。一括進級は履歴の年度とは別に、進級後の学年が属する年度（4月前なら翌年度）で行います。承認すると対象者の学年を先に進め、対象者へ更新リンク付きの
+				履歴は一括進級で記録されます。一括進級は、進級後の学年が属する年度（4月前なら翌年度）で行います。承認すると対象者の学年を先に進め、対象者へ更新リンク付きの
 				DM を送信します。留年・院進・転科・退学などの場合は、本人がリンクから更新します。
 			</p>
 			<div className="filters">
@@ -138,9 +118,6 @@ export function YearSection({ onPendingCreated }: { onPendingCreated: () => void
 						))}
 					</select>
 				</label>
-				<button id="year-snapshot" type="button" disabled={mutation.isPending} onClick={snapshot}>
-					スナップショットを記録
-				</button>
 				<button id="year-rollover" type="button" className="primary" disabled={mutation.isPending || rolloverBlocked} onClick={rollover}>
 					{rolloverLabel}
 				</button>

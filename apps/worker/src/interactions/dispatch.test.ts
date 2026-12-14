@@ -65,9 +65,6 @@ function fakeStore(): StoreApi {
 		async getSettings() {
 			return settings;
 		},
-		async snapshotYear(fiscalYear = 2026) {
-			return { fiscalYear, count: members.size };
-		},
 		async getPromotionCampaign() {
 			return null;
 		},
@@ -713,7 +710,6 @@ describe('dispatch', () => {
 			'member.roles.show',
 			'member.grade',
 			'member.sync_roles',
-			'year.snapshot',
 			'year.rollover',
 		]) {
 			const reply = await dispatch({
