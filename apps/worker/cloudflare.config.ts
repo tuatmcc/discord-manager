@@ -21,6 +21,10 @@ const worker = defineWorker({
 		Store: exports.durableObject({
 			storage: 'sqlite',
 		}),
+		// #111 で削除した Assistant の provisioned namespace を retire する tombstone。
+		Assistant: exports.durableObject({
+			state: 'deleted',
+		}),
 	},
 });
 
