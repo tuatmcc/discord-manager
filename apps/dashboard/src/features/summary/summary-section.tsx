@@ -1,9 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { membersQuery, pendingQuery } from '../../api/queries';
-import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { gradeText } from '../../format';
 import { gradeChoices } from '../members/grade-choices';
 import type { MemberFilter } from '../members/members-filter';
+
+type SummaryStat = {
+	label: string;
+	ariaLabel: string;
+	count: number;
+	onClick: () => void;
+};
 
 export function SummarySection({
 	onOpenMembers,
@@ -15,45 +21,56 @@ export function SummarySection({
 	const members = useQuery(membersQuery).data;
 	const pendingCount = useQuery(pendingQuery).data?.length ?? 0;
 
-	const countButton = (label: string, count: number, onClick: () => void) => (
-		<button type="button" className="summary-link" aria-label={label} onClick={onClick}>
-			{count}
-		</button>
-	);
-
-	const rows: DescriptionRow[] = [];
+	const stats: SummaryStat[] = [];
 	if (members !== undefined) {
 		const active = members.filter((member) => member.status === 'active');
-		rows.push({
+		stats.push({
 			label: '在籍',
-			value: countButton('在籍の部員一覧を開く', active.length, () => onOpenMembers({ status: 'active', grade: '' })),
+			ariaLabel: '在籍の部員一覧を開く',
+			count: active.length,
+			onClick: () => onOpenMembers({ status: 'active', grade: '' }),
 		});
-		rows.push({
+		stats.push({
 			label: '承認待ち（申請）',
-			value: countButton('承認待ちを開く', pendingCount, onOpenPending),
+			ariaLabel: '承認待ちを開く',
+			count: pendingCount,
+			onClick: onOpenPending,
 		});
-		rows.push({
+		stats.push({
 			label: '脱退',
-			value: countButton('脱退の部員一覧を開く', members.filter((member) => member.status === 'left').length, () =>
-				onOpenMembers({ status: 'left', grade: '' }),
-			),
+			ariaLabel: '脱退の部員一覧を開く',
+			count: members.filter((member) => member.status === 'left').length,
+			onClick: () => onOpenMembers({ status: 'left', grade: '' }),
 		});
 		for (const grade of gradeChoices(members)) {
 			const value = grade === null ? 'null' : String(grade);
-			rows.push({
+			stats.push({
 				label: gradeText(grade),
-				value: countButton(`${gradeText(grade)}の部員一覧を開く`, active.filter((member) => member.grade === grade).length, () =>
-					onOpenMembers({ status: 'active', grade: value }),
-				),
+				ariaLabel: `${gradeText(grade)}の部員一覧を開く`,
+				count: active.filter((member) => member.grade === grade).length,
+				onClick: () => onOpenMembers({ status: 'active', grade: value }),
 			});
 		}
 	}
 
 	return (
-		<section>
-			<h2>サマリー</h2>
-			<p className="note">在籍者の学年別内訳です。人数から部員一覧を開けます。</p>
-			<DescriptionList id="summary" rows={rows} />
+		<section className="summary-section">
+			<div className="summary-head">
+				<h2>サマリー</h2>
+				<p className="note">在籍者の学年別内訳です。人数から部員一覧を開けます。</p>
+			</div>
+			{stats.length > 0 ? (
+				<ul className="summary-stats">
+					{stats.map((stat) => (
+						<li key={stat.label}>
+							<button type="button" className="summary-stat" aria-label={stat.ariaLabel} onClick={stat.onClick}>
+								<span className="summary-stat-label">{stat.label}</span>
+								<span className="summary-stat-count">{stat.count}</span>
+							</button>
+						</li>
+					))}
+				</ul>
+			) : null}
 		</section>
 	);
 }
