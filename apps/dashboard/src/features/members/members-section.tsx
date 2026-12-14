@@ -5,7 +5,7 @@ import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, membersQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useNotice } from '../../app/notice';
+import { useToast } from '../../app/toast';
 import { departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
@@ -60,7 +60,7 @@ export function MembersSection({
 }) {
 	const queryClient = useQueryClient();
 	const [sort, setSort] = useState<MemberSort>(DEFAULT_MEMBER_SORT);
-	const { showNotice } = useNotice();
+	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const membersResult = useQuery(membersQuery);
 	const members = membersResult.data;
@@ -88,19 +88,19 @@ export function MembersSection({
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok) {
-				showNotice(errorMessage(body, 'Discord と同期できませんでした', response.status), true);
+				showToast(errorMessage(body, 'Discord と同期できませんでした', response.status), true);
 				return;
 			}
 			const left = typeof body.left === 'number' ? body.left : 0;
 			const reactivated = typeof body.reactivated === 'number' ? body.reactivated : 0;
-			showNotice(
+			showToast(
 				left === 0 && reactivated === 0
 					? 'Discord の在籍状況に変更はありませんでした。'
 					: `脱退 ${left} 人、在籍に戻した人 ${reactivated} 人を反映しました。`,
 			);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
-		onError: (error) => showNotice(errorText(error), true),
+		onError: (error) => showToast(errorText(error), true),
 	});
 
 	const query = search.trim().toLowerCase();

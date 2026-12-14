@@ -3,7 +3,7 @@ import { api } from '../../api';
 import { errorText, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, roleQueueQuery, rolesQuery, rolesQueryKey } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useNotice } from '../../app/notice';
+import { useToast } from '../../app/toast';
 import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { EmptyRow } from '../../components/empty-row';
 import { compactTimeAgo, formatJst } from '../../format';
@@ -15,7 +15,7 @@ const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '解除'
 
 export function QueueSection() {
 	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
+	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const roleQueue = useQuery(roleQueueQuery).data;
 	const roles = useQuery(rolesQuery).data?.roles;
@@ -26,10 +26,10 @@ export function QueueSection() {
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.enqueued !== 'number') {
-				showNotice(`再同期をキューに追加できませんでした（${response.status}）`, true);
+				showToast(`再同期をキューに追加できませんでした（${response.status}）`, true);
 				return;
 			}
-			showNotice(
+			showToast(
 				body.enqueued === 0
 					? '全員がすでに再同期待ちです。順に処理します。'
 					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
@@ -37,7 +37,7 @@ export function QueueSection() {
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
 		},
-		onError: (error) => showNotice(errorText(error), true),
+		onError: (error) => showToast(errorText(error), true),
 	});
 
 	const rows: DescriptionRow[] =

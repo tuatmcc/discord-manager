@@ -3,7 +3,7 @@ import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, membersQuery, rolloverStatusQuery, settingsQuery } from '../../api/queries';
 import { useAuthGuard, useRequireLogin } from '../../app/auth';
-import { useNotice } from '../../app/notice';
+import { useToast } from '../../app/toast';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, promotionFiscalYearOf } from '../../format';
 import { plainMessage } from '../../plain-message';
@@ -37,7 +37,7 @@ export function RolloverDetailDialog({
 	onOpenMember: (discordId: string) => void;
 }) {
 	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
+	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const settings = useQuery(settingsQuery).data;
 	const members = useQuery(membersQuery).data ?? [];
@@ -53,14 +53,14 @@ export function RolloverDetailDialog({
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
-				showNotice(errorMessage(body, '一括進級を開始できませんでした', response.status), true);
+				showToast(errorMessage(body, '一括進級を開始できませんでした', response.status), true);
 				return;
 			}
 			if (body.pendingId === null) {
-				showNotice(plainMessage(body.message));
+				showToast(plainMessage(body.message));
 			} else {
 				const channelConfigured = typeof settings?.approvalChannelId === 'string';
-				showNotice(
+				showToast(
 					channelConfigured
 						? '承認待ちに追加しました。承認すると、学年を進めて DM を送信します。'
 						: '承認待ちに追加しました。承認すると、学年を進めて DM を送信します。Discord のチャンネルにも通知するには、設定で承認待ちの通知先を選んでください。',
@@ -69,7 +69,7 @@ export function RolloverDetailDialog({
 			}
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
-		onError: (error) => showNotice(errorText(error), true),
+		onError: (error) => showToast(errorText(error), true),
 	});
 
 	const rollover = () => {

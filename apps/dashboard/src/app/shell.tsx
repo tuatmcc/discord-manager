@@ -4,42 +4,40 @@ import { authQuery } from '../api/queries';
 import { errorText } from '../api/error';
 import { Header } from './header';
 import { loginNotice } from './login-notice';
-import { NoticeText, useNotice } from './notice';
+import { ToastViewport, useToast } from './toast';
 
 export function AppShell({ children }: { children: ReactNode }) {
-	const { notice, showNotice } = useNotice();
-	const noticeRef = useRef(notice);
-	const lastAuthFailure = useRef<string | null>(null);
+	const { showToast, dismissToast } = useToast();
+	const authToastRef = useRef<{ id: number; text: string } | null>(null);
 	const auth = useQuery(authQuery);
 
 	useEffect(() => {
-		noticeRef.current = notice;
-	}, [notice]);
-
-	useEffect(() => {
 		const noticeNode = loginNotice();
-		if (noticeNode !== null) showNotice(noticeNode);
-	}, [showNotice]);
+		if (noticeNode !== null) showToast(noticeNode, true);
+	}, [showToast]);
 
 	const authError = auth.error;
 	useEffect(() => {
 		if (authError !== null) {
 			const text = errorText(authError);
-			if (lastAuthFailure.current === text) return;
-			lastAuthFailure.current = text;
-			showNotice(text, true);
+			if (authToastRef.current?.text === text) return;
+			if (authToastRef.current !== null) dismissToast(authToastRef.current.id);
+			authToastRef.current = { id: showToast(text, true), text };
 			return;
 		}
-		const previous = lastAuthFailure.current;
-		lastAuthFailure.current = null;
-		if (previous !== null && noticeRef.current.isError && noticeRef.current.content === previous) showNotice('');
-	}, [authError, showNotice]);
+		if (authToastRef.current !== null) {
+			dismissToast(authToastRef.current.id);
+			authToastRef.current = null;
+		}
+	}, [authError, showToast, dismissToast]);
 
 	return (
-		<main>
-			<Header sessionName={auth.data?.authenticated === true ? (auth.data.user?.name ?? '') : null} />
-			<NoticeText notice={notice} />
-			{children}
-		</main>
+		<>
+			<main>
+				<Header sessionName={auth.data?.authenticated === true ? (auth.data.user?.name ?? '') : null} />
+				{children}
+			</main>
+			<ToastViewport />
+		</>
 	);
 }

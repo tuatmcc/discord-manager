@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ApplyState } from '../api';
 import { applyApi } from '../api';
-import { NoticeText, useNotice } from '../app/notice';
+import { ToastViewport, useToast } from '../app/toast';
 import { DescriptionList, type DescriptionRow } from '../components/description-list';
 import { formatJst } from '../format';
 import { Section } from '../ui/section';
@@ -179,7 +179,7 @@ function urlNotice(): string | null {
 }
 
 export function ApplyPage() {
-	const { notice, showNotice } = useNotice();
+	const { showToast, dismissToast } = useToast();
 	const [state, setState] = useState<ApplyState | null>(null);
 	const initialStoredRef = useRef<ApplyDraft | null | undefined>(undefined);
 	if (initialStoredRef.current === undefined) initialStoredRef.current = loadDraft();
@@ -212,9 +212,9 @@ export function ApplyPage() {
 
 	useEffect(() => {
 		const text = urlNotice();
-		if (text !== null) showNotice(text);
-		void load().catch((error: unknown) => showNotice(error instanceof Error ? error.message : String(error), true));
-	}, [showNotice]);
+		if (text !== null) showToast(text, true);
+		void load().catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), true));
+	}, [showToast]);
 
 	const markDiscordInvalid = (message: string) => {
 		setDiscordError(message);
@@ -244,25 +244,25 @@ export function ApplyPage() {
 			return;
 		}
 		if (draft.gender === '' || draft.department === '' || draft.grade === '' || draft.insurance === '') {
-			showNotice('性別・学科・学年・保険加入の有無を選択してください。', true);
+			showToast('性別・学科・学年・保険加入の有無を選択してください。', true);
 			return;
 		}
 
 		setSubmitting(true);
-		showNotice('送信中…');
+		const submittingToastId = showToast('送信中…');
 		try {
 			const response = await applyApi.$post({
 				json: draft,
 				header: { 'x-csrf-token': current.csrf },
 			});
 			if (response.status === 401) {
-				showNotice('Discord 連携の有効期限が切れています。もう一度連携してください。', true);
+				showToast('Discord 連携の有効期限が切れています。もう一度連携してください。', true);
 				await load();
 				return;
 			}
 			if (response.status === 400) {
 				const body = await response.json();
-				showNotice(body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ') ?? '送信できませんでした', true);
+				showToast(body.issues?.map((issue) => `${issue.path}: ${issue.message}`).join(' / ') ?? '送信できませんでした', true);
 				return;
 			}
 			const body = await response.json();
@@ -272,7 +272,7 @@ export function ApplyPage() {
 				return;
 			}
 			if (!response.ok) {
-				showNotice(
+				showToast(
 					'error' in body && body.error === 'already pending'
 						? 'すでに承認待ちの申請があります。'
 						: `送信できませんでした（${response.status}）`,
@@ -282,9 +282,10 @@ export function ApplyPage() {
 			}
 			clearDraft();
 			dirtyRef.current = false;
-			showNotice('送信しました。承認されると登録されます。');
+			showToast('送信しました。承認されると登録されます。');
 			await load();
 		} finally {
+			dismissToast(submittingToastId);
 			setSubmitting(false);
 		}
 	};
@@ -299,8 +300,6 @@ export function ApplyPage() {
 			<header className="bar">
 				<h1>MCC 入部フォーム</h1>
 			</header>
-			<NoticeText notice={notice} />
-
 			{status === null ? null : (
 				<Section title={status.title}>
 					<DescriptionList id="status-body" rows={status.rows} />
@@ -318,7 +317,7 @@ export function ApplyPage() {
 				>
 					<form
 						onSubmit={(event) => {
-							void submit(event).catch((error: unknown) => showNotice(error instanceof Error ? error.message : String(error), true));
+							void submit(event).catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), true));
 						}}
 					>
 						<div className="field" id="discord-field" data-invalid={discordError !== null} ref={discordFieldRef}>
@@ -460,6 +459,7 @@ export function ApplyPage() {
 					</form>
 				</Section>
 			)}
+			<ToastViewport />
 		</main>
 	);
 }

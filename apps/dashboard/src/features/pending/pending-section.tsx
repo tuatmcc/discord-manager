@@ -5,7 +5,7 @@ import type { PendingAction } from '../../api';
 import { api } from '../../api';
 import { errorText, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, pendingQuery } from '../../api/queries';
-import { useNotice } from '../../app/notice';
+import { useToast } from '../../app/toast';
 import { useRequireLogin } from '../../app/auth';
 import { formatJst } from '../../format';
 import { useNow } from '../../use-now';
@@ -16,7 +16,7 @@ type PendingVerb = 'approve' | 'deny' | 'notify';
 
 export function PendingSection() {
 	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
+	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const pending = useQuery(pendingQuery).data;
 
@@ -29,12 +29,12 @@ export function PendingSection() {
 			}
 			const body = await readBody(response);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
-			if (typeof body.error === 'string') showNotice(body.error, true);
-			else if (typeof body.message === 'string' && body.message !== '') showNotice(body.message, !response.ok);
-			else if (!response.ok) showNotice(`失敗しました（${response.status}）`, true);
-			else showNotice('処理しました。');
+			if (typeof body.error === 'string') showToast(body.error, true);
+			else if (typeof body.message === 'string' && body.message !== '') showToast(body.message, !response.ok);
+			else if (!response.ok) showToast(`失敗しました（${response.status}）`, true);
+			else showToast('処理しました。');
 		},
-		onError: (error) => showNotice(errorText(error), true),
+		onError: (error) => showToast(errorText(error), true),
 	});
 
 	const busyId = mutation.isPending ? (mutation.variables?.id ?? null) : null;

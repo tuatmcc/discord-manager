@@ -5,7 +5,7 @@ import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
 import { channelsQuery, queryKeys, rolesQuery, rolesQueryKey, settingsQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useNotice } from '../../app/notice';
+import { useToast } from '../../app/toast';
 import { gradeText } from '../../format';
 import { gradeRoleChangeConflict, gradeRoleOptions, gradeRoleRowGrades, roleLabel } from '../../grade-roles';
 import { DataTable } from '../../ui/data-table';
@@ -33,7 +33,7 @@ export function SettingsSection({
 	const missingGradeRoles = rolesData?.missingGradeRoles ?? [];
 	const channels = useQuery(channelsQuery).data;
 	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
+	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const [approvalDraft, setApprovalDraft] = useState<string | null>(null);
 	const [gradeDrafts, setGradeDrafts] = useState<Record<number, string>>({});
@@ -63,7 +63,7 @@ export function SettingsSection({
 		mutationFn: async (changes: SettingsChanges) => {
 			const conflict = gradeRoleChangeConflict(settings?.gradeRoleIds ?? {}, changes.gradeRoles);
 			if (conflict !== null) {
-				showNotice(
+				showToast(
 					`${gradeText(conflict.grade)}と${gradeText(conflict.otherGrade)}の両方に「${roleLabel(roles ?? null, conflict.roleId)}」が選ばれています。1つのロールは1つの学年にだけ割り当てられます。`,
 					true,
 				);
@@ -78,7 +78,7 @@ export function SettingsSection({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || body.settings === undefined) {
-					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					showToast(errorMessage(body, '保存できませんでした', response.status), true);
 					return;
 				}
 				applySettings(body.settings);
@@ -92,7 +92,7 @@ export function SettingsSection({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || body.settings === undefined) {
-					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					showToast(errorMessage(body, '保存できませんでした', response.status), true);
 					return;
 				}
 				applySettings(body.settings);
@@ -102,7 +102,7 @@ export function SettingsSection({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || body.settings === undefined) {
-					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					showToast(errorMessage(body, '保存できませんでした', response.status), true);
 					return;
 				}
 				applySettings(body.settings);
@@ -113,7 +113,7 @@ export function SettingsSection({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok || body.settings === undefined) {
-					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					showToast(errorMessage(body, '保存できませんでした', response.status), true);
 					return;
 				}
 				applySettings(body.settings);
@@ -121,9 +121,9 @@ export function SettingsSection({
 			discardDrafts();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
-			showNotice(savedNotice(changes, roles ?? null, channels ?? []));
+			showToast(savedNotice(changes, roles ?? null, channels ?? []));
 		},
-		onError: (error) => showNotice(errorText(error), true),
+		onError: (error) => showToast(errorText(error), true),
 	});
 
 	return (

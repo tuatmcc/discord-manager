@@ -4,7 +4,7 @@ import { api } from '../../api';
 import { ApiError, errorMessage, errorText, isAuthError, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, memberDetailQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
-import { useNotice } from '../../app/notice';
+import { useToast } from '../../app/toast';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, profileLabel, statusText } from '../../format';
 import { plainMessage } from '../../plain-message';
@@ -29,7 +29,7 @@ export function MemberDetailPanel({
 	onPendingCreated: () => void;
 }) {
 	const queryClient = useQueryClient();
-	const { showNotice } = useNotice();
+	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const detailResult = useQuery(memberDetailQuery(discordId));
 	const detail = detailResult.data;
@@ -51,10 +51,10 @@ export function MemberDetailPanel({
 			return;
 		}
 		if (detailError instanceof ApiError && detailError.status === 404) {
-			showNotice('部員が見つかりませんでした。');
+			showToast('部員が見つかりませんでした。');
 			onClose();
 		}
-	}, [detailError, requireLogin, showNotice, onClose]);
+	}, [detailError, requireLogin, showToast, onClose]);
 
 	const memberName = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
 
@@ -66,10 +66,10 @@ export function MemberDetailPanel({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok) {
-					showNotice(errorMessage(body, '学年を保存できませんでした', response.status), true);
+					showToast(errorMessage(body, '学年を保存できませんでした', response.status), true);
 					return;
 				}
-				showNotice(missingMemberMessage(body) ?? `${memberName} を ${gradeText(input.grade)} にしました。`);
+				showToast(missingMemberMessage(body) ?? `${memberName} を ${gradeText(input.grade)} にしました。`);
 				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
@@ -78,11 +78,11 @@ export function MemberDetailPanel({
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok) {
-					showNotice(`同期をキューに追加できませんでした（${response.status}）`, true);
+					showToast(`同期をキューに追加できませんでした（${response.status}）`, true);
 					return;
 				}
 				const queued = typeof body.queued === 'number' ? body.queued : 0;
-				showNotice(queued === 0 ? 'ロールの差分はありません。' : `${queued} 件のロール変更をキューに追加しました。`);
+				showToast(queued === 0 ? 'ロールの差分はありません。' : `${queued} 件のロール変更をキューに追加しました。`);
 				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
@@ -90,16 +90,16 @@ export function MemberDetailPanel({
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
-				showNotice(errorMessage(body, 'リセットを申請できませんでした', response.status), true);
+				showToast(errorMessage(body, 'リセットを申請できませんでした', response.status), true);
 				return;
 			}
-			showNotice(
+			showToast(
 				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。概要の「承認待ち」で承認してください。',
 			);
 			if (typeof body.pendingId === 'string') onPendingCreated();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
-		onError: (error) => showNotice(errorText(error), true),
+		onError: (error) => showToast(errorText(error), true),
 	});
 
 	const busy = mutation.isPending;

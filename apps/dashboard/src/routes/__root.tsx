@@ -1,16 +1,16 @@
 import { createRootRoute, Outlet } from '@tanstack/react-router';
-import { NoticeProvider } from '../app/notice';
+import { ToastProvider } from '../app/toast';
 import { AppShell } from '../app/shell';
 
 export const Route = createRootRoute({ component: RootComponent, notFoundComponent: NotFoundComponent });
 
 function RootComponent() {
 	return (
-		<NoticeProvider>
+		<ToastProvider>
 			<AppShell>
 				<Outlet />
 			</AppShell>
-		</NoticeProvider>
+		</ToastProvider>
 	);
 }
 
