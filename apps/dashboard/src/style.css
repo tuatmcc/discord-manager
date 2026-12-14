@@ -228,17 +228,22 @@ td {
 	overflow-wrap: anywhere;
 }
 
-.session-menu button {
-	display: block;
+.session-menu button,
+.session-menu a {
+	display: flex;
+	align-items: center;
 	width: 100%;
 	min-height: 44px;
 	padding-inline: 0.625rem;
 	border: 0;
 	border-radius: var(--radius-sm);
 	background: transparent;
+	color: inherit;
 	font: inherit;
 	text-align: start;
+	text-decoration: none;
 	cursor: pointer;
+	box-sizing: border-box;
 }
 
 .filters {
@@ -860,4 +865,12 @@ button.primary:disabled {
 
 .tabs-panel:focus-visible {
 	outline: none;
+}
+
+.pending-tabs {
+	margin-top: 0.5rem;
+}
+
+.pending-category-list {
+	margin-bottom: 0.75rem;
 }
