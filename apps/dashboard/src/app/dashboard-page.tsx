@@ -1,9 +1,11 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, errorText, isAuthError } from '../api/error';
 import { membersQuery, pendingQuery, roleQueueQuery, rolesQuery, settingsQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
+import { dashboardTabOf, type DashboardTab } from './dashboard-tab';
 import { useNotice } from './notice';
 import { MembersSection } from '../features/members/members-section';
 import { PendingSection } from '../features/pending/pending-section';
@@ -48,27 +50,42 @@ export function DashboardPage() {
 	}, [failureText, notice, showNotice]);
 
 	const pendingCount = pending.data?.length ?? 0;
-	const [tab, setTab] = useState('overview');
+	const { tab } = useSearch({ from: '/dashboard' });
+	const navigate = useNavigate({ from: '/dashboard' });
+	const navigateToTab = useCallback(
+		(value: DashboardTab) => {
+			void navigate({ search: (prev) => ({ ...prev, tab: value }) });
+		},
+		[navigate],
+	);
 	const [memberFilter, setMemberFilter] = useState<MemberFilter>({ status: '', grade: '' });
 	const [memberSearch, setMemberSearch] = useState('');
 	const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 	const openPending = useCallback(() => {
-		setTab('overview');
+		navigateToTab('overview');
 		requestAnimationFrame(() => document.getElementById('pending-section')?.scrollIntoView({ block: 'start' }));
-	}, []);
-	const openMembers = useCallback((filter: MemberFilter) => {
-		setMemberFilter(filter);
-		setSelectedMemberId(null);
-		setTab('members');
-	}, []);
-	const openMemberDetail = useCallback((discordId: string) => {
-		setSelectedMemberId(discordId);
-		setTab('members');
-		requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('member-detail')?.scrollIntoView({ block: 'start' })));
-	}, []);
+	}, [navigateToTab]);
+	const openMembers = useCallback(
+		(filter: MemberFilter) => {
+			setMemberFilter(filter);
+			setSelectedMemberId(null);
+			navigateToTab('members');
+		},
+		[navigateToTab],
+	);
+	const openMemberDetail = useCallback(
+		(discordId: string) => {
+			setSelectedMemberId(discordId);
+			navigateToTab('members');
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => document.getElementById('member-detail')?.scrollIntoView({ block: 'start' })),
+			);
+		},
+		[navigateToTab],
+	);
 
 	return (
-		<Tabs.Root className="dashboard-tabs" value={tab} onValueChange={(value) => setTab(value)}>
+		<Tabs.Root className="dashboard-tabs" value={tab} onValueChange={(value) => navigateToTab(dashboardTabOf(value))}>
 			<Tabs.List className="tabs-list" aria-label="ダッシュボードメニュー">
 				<Tabs.Tab className="tabs-tab" value="overview">
 					概要
