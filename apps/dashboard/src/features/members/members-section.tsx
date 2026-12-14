@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MemberView } from '../../api';
 import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
@@ -11,11 +11,34 @@ import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 import type { MemberFilter } from './members-filter';
+import { DEFAULT_MEMBER_SORT, nextMemberSort, sortMembers, type MemberSort, type MemberSortKey } from './members-sort';
 
 function memberTimestamp(member: MemberView): string {
 	if (member.approvedAt !== null) return `承認 ${formatJst(member.approvedAt)}`;
 	if (member.joinedAt !== null) return `参加 ${formatJst(member.joinedAt)}`;
 	return '-';
+}
+
+function SortableHeader({
+	label,
+	sortKey,
+	sort,
+	onSort,
+}: {
+	label: string;
+	sortKey: MemberSortKey;
+	sort: MemberSort;
+	onSort: (key: MemberSortKey) => void;
+}) {
+	const active = sort.key === sortKey;
+	return (
+		<th aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+			<button type="button" className="member-sort-button" aria-label={`${label}で並べ替え`} onClick={() => onSort(sortKey)}>
+				{label}
+				<span aria-hidden="true">{active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+			</button>
+		</th>
+	);
 }
 
 export function MembersSection({
@@ -36,6 +59,7 @@ export function MembersSection({
 	onPendingCreated: () => void;
 }) {
 	const queryClient = useQueryClient();
+	const [sort, setSort] = useState<MemberSort>(DEFAULT_MEMBER_SORT);
 	const { showNotice } = useNotice();
 	const requireLogin = useRequireLogin();
 	const membersResult = useQuery(membersQuery);
@@ -90,6 +114,8 @@ export function MembersSection({
 			value.toLowerCase().includes(query),
 		);
 	});
+	const sorted = sortMembers(filtered, sort);
+	const applySort = (key: MemberSortKey) => setSort((current) => nextMemberSort(current, key));
 
 	return (
 		<>
@@ -145,32 +171,73 @@ export function MembersSection({
 					</button>
 				</div>
 				<p className="note">同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍にします。</p>
-				{members !== undefined && filtered.length === 0 && (
-					<p>{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}</p>
-				)}
-				<ul id="members">
-					{filtered.map((member) => (
-						<li key={member.discordId}>
-							<div>
-								<strong>{member.displayName}</strong>
-								<small>{member.username ? `@${member.username}` : 'ユーザー名未取得'}</small>
-							</div>
-							<div className="member-profile">
-								<span>{member.fullName || '本名未登録'}</span>
-								<span>{gradeText(member.grade)}</span>
-								<span className="department" title={member.department ?? undefined}>
-									{departmentCode(member.department)}
-								</span>
-							</div>
-							<small className="member-status">
-								{statusText(member.status)} · {memberTimestamp(member)}
-							</small>
-							<button type="button" aria-label={`${member.displayName} の詳細`} onClick={() => onSelectedIdChange(member.discordId)}>
-								詳細
-							</button>
-						</li>
-					))}
-				</ul>
+				<div id="members" className="data-table members-table">
+					<table>
+						<thead>
+							<tr>
+								<SortableHeader label="部員" sortKey="name" sort={sort} onSort={applySort} />
+								<th>本名</th>
+								<SortableHeader label="学年" sortKey="grade" sort={sort} onSort={applySort} />
+								<th>学科</th>
+								<SortableHeader label="状態" sortKey="status" sort={sort} onSort={applySort} />
+								<SortableHeader label="承認・参加" sortKey="date" sort={sort} onSort={applySort} />
+								<th>詳細</th>
+							</tr>
+						</thead>
+						<tbody>
+							{members !== undefined && sorted.length === 0 ? (
+								<tr>
+									<td colSpan={7} className="data-table-empty">
+										{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}
+									</td>
+								</tr>
+							) : (
+								sorted.map((member) => (
+									<tr key={member.discordId} data-selected={member.discordId === selectedId || undefined}>
+										<td>
+											<span className="member-name">
+												<strong>{member.displayName}</strong>
+												<small>{member.username ? `@${member.username}` : 'ユーザー名未取得'}</small>
+											</span>
+										</td>
+										<td>{member.fullName ? member.fullName : <span className="member-missing">本名未登録</span>}</td>
+										<td>
+											<span className="member-grade" data-unknown={member.grade === null || undefined}>
+												{gradeText(member.grade)}
+											</span>
+										</td>
+										<td>
+											{member.department ? (
+												<span className="department" title={member.department}>
+													{departmentCode(member.department)}
+												</span>
+											) : (
+												<span className="member-missing">学科未登録</span>
+											)}
+										</td>
+										<td>
+											<span className="member-status-badge" data-status={member.status}>
+												{statusText(member.status)}
+											</span>
+										</td>
+										<td className="member-date">{memberTimestamp(member)}</td>
+										<td className="member-detail-cell">
+											<button
+												type="button"
+												className="member-detail-button"
+												aria-label={`${member.displayName} の詳細`}
+												aria-current={member.discordId === selectedId || undefined}
+												onClick={() => onSelectedIdChange(member.discordId)}
+											>
+												詳細
+											</button>
+										</td>
+									</tr>
+								))
+							)}
+						</tbody>
+					</table>
+				</div>
 			</section>
 			<section id="member-detail" hidden={selectedId === null}>
 				{selectedId === null ? null : (
