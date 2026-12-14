@@ -101,6 +101,19 @@ function PendingCard({
 					))}
 				</dl>
 			)}
+			{display.profile.length === 0 ? null : (
+				<>
+					<h4 className="pending-profile-title">個人情報</h4>
+					<dl className="pending-fields">
+						{display.profile.map((field) => (
+							<Fragment key={field.label}>
+								<dt>{field.label}</dt>
+								<dd>{field.value}</dd>
+							</Fragment>
+						))}
+					</dl>
+				</>
+			)}
 			{display.notes.map((note, index) => (
 				<p key={index} className="pending-summary-note">
 					{note}

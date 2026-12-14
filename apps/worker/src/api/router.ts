@@ -66,6 +66,13 @@ function parseFiscalYear(value: string): number | null {
 	return Number.isInteger(fiscalYear) && fiscalYear >= 2000 && fiscalYear <= 2100 ? fiscalYear : null;
 }
 
+/** 承認待ちの入力スナップショットから、個人情報の値だけを取り出す。 */
+function pendingProfile(input: Record<string, unknown>): Record<string, string> {
+	const profile = input.profile;
+	if (typeof profile !== 'object' || profile === null || Array.isArray(profile)) return {};
+	return Object.fromEntries(Object.entries(profile).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
 function promotionCampaignView(campaign: PromotionCampaign) {
 	return {
 		fiscalYear: campaign.fiscalYear,
@@ -171,11 +178,12 @@ export const api = new Hono<ApiEnv>()
 		return c.json({ settings });
 	})
 	.get('/pending', async (c) => {
-		const rows = await c.get('store').listPending('open');
+		const rows = await c.get('store').listPendingDetails('open');
 		const pending = rows.map((row) => ({
 			id: row.id,
 			actionId: row.actionId,
 			fields: row.fields.map(({ label, value, emphasis }) => ({ label, value, emphasis })),
+			profile: pendingProfile(row.input),
 			summary: row.summary,
 			requestedBy: row.requestedBy,
 			requestedAt: row.requestedAt,

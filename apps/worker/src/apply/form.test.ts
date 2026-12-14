@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS, profileFromForm, profileKeys } from './form';
+import { applyFormSchema, buildApplyPending, DEPARTMENT_OPTIONS, GENDER_OPTIONS, profileFromForm } from './form';
 
 const valid = {
 	full_name: '岡図 太郎',
@@ -50,7 +50,7 @@ describe('入部フォームの検証', () => {
 describe('承認待ちの組み立て', () => {
 	const form = applyFormSchema.parse(valid);
 
-	it('個人情報は input にだけ入れ、表示には項目名しか出さない', () => {
+	it('個人情報は input にだけ入れ、表示には出さない', () => {
 		const pending = buildApplyPending({
 			user: '111111111111111111',
 			displayName: 'OKAZU',
@@ -74,8 +74,9 @@ describe('承認待ちの組み立て', () => {
 		expect(pending.summary).not.toContain('岡図');
 		expect(pending.summary).not.toContain('1234567');
 		expect(pending.summary).not.toContain('okazu@');
+		expect(pending.summary).not.toContain('個人情報');
 		expect(JSON.stringify(pending.fields)).not.toContain('岡図');
-		expect(pending.fields.find((field) => field.label === '個人情報')?.value).toContain('本名');
+		expect(pending.fields.some((field) => field.label === '個人情報')).toBe(false);
 	});
 
 	it('空の任意項目は保存しない', () => {
@@ -90,8 +91,8 @@ describe('承認待ちの組み立て', () => {
 		expect(pending.fields[0]?.value).toBe('部員情報の更新申請');
 	});
 
-	it('項目名はフォームの並び順で出す', () => {
-		const keys = profileKeys(profileFromForm(form));
-		expect(keys.slice(0, 3)).toEqual(['本名', 'ふりがな', '性別']);
+	it('個人情報はフォームの並び順で input に入る', () => {
+		const profile = profileFromForm(form);
+		expect(Object.keys(profile).slice(0, 3)).toEqual(['full_name', 'furigana', 'gender']);
 	});
 });

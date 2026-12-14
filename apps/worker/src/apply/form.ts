@@ -70,18 +70,6 @@ export const applyFormSchema = z.object({
 
 export type ApplyForm = z.infer<typeof applyFormSchema>;
 
-const PROFILE_LABELS: Record<string, string> = {
-	full_name: '本名',
-	furigana: 'ふりがな',
-	gender: '性別',
-	department: '学科',
-	student_id: '学籍番号',
-	email: 'メール',
-	emergency_phone: '緊急連絡先',
-	insurance: '保険',
-	note: 'その他',
-};
-
 const PROFILE_ORDER = [
 	'full_name',
 	'furigana',
@@ -103,16 +91,6 @@ export function profileFromForm(form: ApplyForm): Record<string, string> {
 	return profile;
 }
 
-export function profileKeys(profile: Record<string, string>): string[] {
-	return Object.keys(profile)
-		.sort((a, b) => PROFILE_ORDER.indexOf(a as (typeof PROFILE_ORDER)[number]) - PROFILE_ORDER.indexOf(b as (typeof PROFILE_ORDER)[number]))
-		.map((key) => {
-			const label = PROFILE_LABELS[key];
-			if (label === undefined) throw new Error(`個人情報の項目 ${key} の表示名がありません`);
-			return label;
-		});
-}
-
 export const DISPLAY_NAME_MAX = 100;
 
 export function buildApplyPending(params: {
@@ -131,7 +109,6 @@ export function buildApplyPending(params: {
 	const { profile } = params;
 	const grade = assertAssignableGrade(params.grade);
 	const kind = params.updating ? '部員情報の更新申請' : '入部申請';
-	const keys = profileKeys(profile);
 	const gradeText = gradeLabel(grade);
 
 	const fields: PendingField[] = [
@@ -139,7 +116,6 @@ export function buildApplyPending(params: {
 		{ label: '申請者', value: `<@${params.user}>` },
 		{ label: '表示名', value: params.displayName },
 		{ label: '学年', value: gradeText },
-		{ label: '個人情報', value: keys.join(' / ') },
 	];
 
 	return {
@@ -154,9 +130,7 @@ export function buildApplyPending(params: {
 			profile,
 			activate: true,
 		},
-		summary: [`${kind}: <@${params.user}>`, `表示名: ${params.displayName}`, `学年: ${gradeText}`, `個人情報: ${keys.join(' / ')}`].join(
-			'\n',
-		),
+		summary: [`${kind}: <@${params.user}>`, `表示名: ${params.displayName}`, `学年: ${gradeText}`].join('\n'),
 		fields,
 	};
 }

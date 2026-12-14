@@ -482,6 +482,16 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			.map(toPendingView);
 	}
 
+	listPendingDetails(state: string = 'open'): PendingAction[] {
+		return this.db
+			.select()
+			.from(pendingActions)
+			.where(eq(pendingActions.state, state as PendingState))
+			.orderBy(asc(pendingActions.requestedAt))
+			.all()
+			.map(toPending);
+	}
+
 	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): boolean {
 		const updated = this.db
 			.update(pendingActions)

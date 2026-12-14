@@ -11,6 +11,7 @@ function pending(overrides: Partial<PendingAction>): PendingAction {
 		id: 'pa_1',
 		actionId: 'register.execute',
 		fields: [],
+		profile: {},
 		summary: '申請',
 		requestedBy: '883258849254072341',
 		requestedAt: NOW,
@@ -23,7 +24,7 @@ function pending(overrides: Partial<PendingAction>): PendingAction {
 }
 
 describe('pendingDisplay', () => {
-	it('入部申請は種類と表示名をヘッダーに、残りを項目と注意に分ける', () => {
+	it('入部申請は種類と表示名をヘッダーに、個人情報は実値で分ける', () => {
 		const display = pendingDisplay(
 			pending({
 				fields: [
@@ -33,6 +34,7 @@ describe('pendingDisplay', () => {
 					{ label: '学年', value: '学部4年', emphasis: false },
 					{ label: '個人情報', value: '本名 / 学籍番号', emphasis: false },
 				],
+				profile: { full_name: '岡図 太郎', student_id: '1234567' },
 				summary: ['入部申請: <@883258849254072341>', '表示名: OKAZU', '学年: 学部4年', '個人情報: 本名 / 学籍番号'].join('\n'),
 			}),
 		);
@@ -40,9 +42,10 @@ describe('pendingDisplay', () => {
 		expect(display.kind).toBe('入部申請');
 		expect(display.title).toBe('OKAZU');
 		expect(display.requester).toBe('@883258849254072341');
-		expect(display.fields).toEqual([
-			{ label: '学年', value: '学部4年', emphasis: false },
-			{ label: '個人情報', value: '本名 / 学籍番号', emphasis: false },
+		expect(display.fields).toEqual([{ label: '学年', value: '学部4年', emphasis: false }]);
+		expect(display.profile).toEqual([
+			{ label: '本名', value: '岡図 太郎' },
+			{ label: '学籍番号', value: '1234567' },
 		]);
 		expect(display.notes).toEqual([]);
 	});
@@ -53,6 +56,7 @@ describe('pendingDisplay', () => {
 				actionId: 'member.reset.execute',
 				fields: [
 					{ label: '対象', value: '<@1>', emphasis: false },
+					{ label: '個人情報', value: '9 項目', emphasis: false },
 					{ label: '年度履歴', value: '3 件', emphasis: true },
 				],
 				summary: ['**登録のリセット: <@1>**', '対象: <@1>', '年度履歴: 3 件', '承認すると元に戻せません。'].join('\n'),
@@ -63,6 +67,7 @@ describe('pendingDisplay', () => {
 		expect(display.title).toBe('登録のリセット: @1');
 		expect(display.fields).toEqual([
 			{ label: '対象', value: '@1', emphasis: false },
+			{ label: '個人情報', value: '9 項目', emphasis: false },
 			{ label: '年度履歴', value: '3 件', emphasis: true },
 		]);
 		expect(display.notes).toEqual(['承認すると元に戻せません。']);
