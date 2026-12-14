@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment } from 'react';
+import type { PendingAction } from '../../api';
 import { api } from '../../api';
 import { errorText, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, pendingQuery } from '../../api/queries';
 import { useNotice } from '../../app/notice';
 import { useRequireLogin } from '../../app/auth';
-import { EmptyRow } from '../../components/empty-row';
-import { compactTime, formatJst } from '../../format';
+import { formatJst } from '../../format';
 import { useNow } from '../../use-now';
+import { expiryText, expiryTone, pendingDisplay } from './pending-display';
 
 type PendingVerb = 'approve' | 'deny' | 'notify';
 
@@ -38,53 +40,106 @@ export function PendingSection() {
 
 	return (
 		<section id="pending-section">
-			<h2>承認待ち</h2>
+			<h2>
+				承認待ち
+				{pending !== undefined && pending.length > 0 ? <span className="pending-count">{pending.length}件</span> : null}
+			</h2>
 			<p className="note">
-				承認すると実行します。通知先を設定している場合、Discord
-				の指定チャンネルにも承認依頼を送信しています。届かなかったときは「通知を再送」で送り直せます。却下すると申請を取り消せます。
+				承認すると内容を実行し、却下すると取り消します。通知先のチャンネルに届いていないときは「通知を再送」で送り直せます。
 			</p>
-			<table id="pending">
-				<thead>
-					<tr>
-						<th>申請</th>
-						<th>期限</th>
-						<th>操作</th>
-					</tr>
-				</thead>
-				<tbody>
-					{pending === undefined ? null : pending.length === 0 ? (
-						<EmptyRow colSpan={3}>承認待ちはありません。</EmptyRow>
-					) : (
-						pending.map((item) => (
-							<tr key={item.id}>
-								<td className="summary-text">{item.summary}</td>
-								<td>{`${formatJst(item.expiresAt)}（${compactTime(item.expiresAt - now)}）`}</td>
-								<td className="actions">
-									<button
-										type="button"
-										className="approve"
-										disabled={busyId === item.id}
-										onClick={() => mutation.mutate({ id: item.id, verb: 'approve' })}
-									>
-										承認
-									</button>
-									<button
-										type="button"
-										className="deny"
-										disabled={busyId === item.id}
-										onClick={() => mutation.mutate({ id: item.id, verb: 'deny' })}
-									>
-										却下
-									</button>
-									<button type="button" disabled={busyId === item.id} onClick={() => mutation.mutate({ id: item.id, verb: 'notify' })}>
-										通知を再送
-									</button>
-								</td>
-							</tr>
-						))
-					)}
-				</tbody>
-			</table>
+			{pending === undefined ? null : pending.length === 0 ? (
+				<p className="pending-empty">承認待ちはありません。</p>
+			) : (
+				<ul className="pending-list">
+					{pending.map((item) => (
+						<PendingCard
+							key={item.id}
+							item={item}
+							now={now}
+							busy={busyId === item.id}
+							onDecide={(verb) => mutation.mutate({ id: item.id, verb })}
+						/>
+					))}
+				</ul>
+			)}
 		</section>
+	);
+}
+
+function PendingCard({
+	item,
+	now,
+	busy,
+	onDecide,
+}: {
+	item: PendingAction;
+	now: number;
+	busy: boolean;
+	onDecide: (verb: PendingVerb) => void;
+}) {
+	const display = pendingDisplay(item);
+
+	return (
+		<li className="pending-card">
+			<div className="pending-header">
+				{display.kind === null ? null : <span className="pending-kind">{display.kind}</span>}
+				<h3 className="pending-title">{display.title}</h3>
+				<span className="pending-expiry" data-tone={expiryTone(item.expiresAt, now)}>
+					<span>{expiryText(item.expiresAt, now)}</span>
+					<time className="pending-expiry-at" dateTime={new Date(item.expiresAt).toISOString()}>
+						{formatJst(item.expiresAt)}
+					</time>
+				</span>
+			</div>
+			{display.fields.length === 0 ? null : (
+				<dl className="pending-fields">
+					{display.fields.map((field, index) => (
+						<Fragment key={`${field.label}:${index}`}>
+							<dt>{field.label}</dt>
+							<dd data-emphasis={field.emphasis ? '' : undefined}>{field.value}</dd>
+						</Fragment>
+					))}
+				</dl>
+			)}
+			{display.notes.map((note, index) => (
+				<p key={index} className="pending-summary-note">
+					{note}
+				</p>
+			))}
+			<div className="pending-footer">
+				<span className="pending-meta">
+					申請 {formatJst(item.requestedAt)}
+					{display.requester === null ? null : (
+						<>
+							{' ・ 申請者 '}
+							<code>{display.requester}</code>
+						</>
+					)}
+				</span>
+				<div className="pending-actions">
+					<button
+						type="button"
+						className="notify"
+						disabled={busy}
+						aria-label={`${display.title} の承認依頼を再送`}
+						onClick={() => onDecide('notify')}
+					>
+						通知を再送
+					</button>
+					<button type="button" className="deny" disabled={busy} aria-label={`${display.title} を却下`} onClick={() => onDecide('deny')}>
+						却下
+					</button>
+					<button
+						type="button"
+						className="approve"
+						disabled={busy}
+						aria-label={`${display.title} を承認`}
+						onClick={() => onDecide('approve')}
+					>
+						承認
+					</button>
+				</div>
+			</div>
+		</li>
 	);
 }

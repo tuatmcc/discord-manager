@@ -380,10 +380,216 @@ h3 {
 	margin: 0;
 }
 
-#pending td,
 #promotion-targets td {
 	vertical-align: top;
 	padding: 0.4rem 0.6rem;
+}
+
+.pending-count {
+	margin-inline-start: 0.5rem;
+	padding: 0.05rem 0.5rem;
+	border-radius: 999px;
+	background: var(--color-highlight);
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	font-weight: 600;
+	vertical-align: middle;
+}
+
+.pending-list {
+	display: grid;
+	gap: 0.75rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pending-card {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	overflow: hidden;
+}
+
+.pending-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.6rem;
+	padding: 0.875rem 1rem 0.5rem;
+}
+
+.pending-kind {
+	padding: 0.05rem 0.5rem;
+	border-radius: 999px;
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+	font-size: 0.75rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.pending-title {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.pending-expiry {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	margin-inline-start: auto;
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	line-height: 1.4;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.pending-expiry[data-tone='soon'] {
+	color: var(--color-warning);
+}
+
+.pending-expiry[data-tone='urgent'],
+.pending-expiry[data-tone='expired'] {
+	color: var(--color-danger);
+	font-weight: 600;
+}
+
+.pending-expiry-at {
+	color: var(--color-fg-muted);
+	font-size: 0.75rem;
+	font-weight: 400;
+}
+
+.pending-fields {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.3rem 1rem;
+	margin: 0;
+	padding: 0 1rem 0.75rem;
+	font-size: 0.9rem;
+}
+
+.pending-fields dt {
+	color: var(--color-fg-muted);
+}
+
+.pending-fields dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.pending-fields dd[data-emphasis] {
+	color: var(--color-fg-strong);
+	font-weight: 600;
+}
+
+.pending-summary-note {
+	margin: 0;
+	padding: 0 1rem 0.75rem;
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	white-space: pre-wrap;
+}
+
+.pending-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	padding: 0.6rem 1rem;
+	border-top: 1px solid var(--color-border);
+}
+
+.pending-meta {
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.pending-meta code {
+	font-family: ui-monospace, monospace;
+}
+
+.pending-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-inline-start: auto;
+}
+
+.pending-actions button {
+	min-height: 2.25rem;
+	padding: 0.25rem 0.9rem;
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.pending-actions button:hover:not(:disabled) {
+	background: var(--color-highlight);
+}
+
+.pending-actions button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.pending-actions .notify {
+	padding-inline: 0.5rem;
+	border-color: transparent;
+	color: var(--color-fg-muted);
+}
+
+.pending-actions .notify:hover:not(:disabled) {
+	color: var(--color-fg);
+}
+
+.pending-actions .deny {
+	border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
+	color: var(--color-danger);
+}
+
+.pending-actions .deny:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+}
+
+.pending-actions .approve {
+	border-color: transparent;
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+	font-weight: 600;
+}
+
+.pending-actions .approve:hover:not(:disabled) {
+	background: var(--color-accent-hover);
+}
+
+@media (max-width: 30rem) {
+	.pending-actions {
+		width: 100%;
+	}
+
+	.pending-actions button {
+		flex: 1 1 auto;
+	}
+}
+
+.pending-empty {
+	margin: 0;
+	padding: 1.5rem 1rem;
+	border: 1px dashed var(--color-border-strong);
+	border-radius: var(--radius-md);
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	text-align: center;
 }
 
 .summary-link {
@@ -421,25 +627,6 @@ h3 {
 #jobs td {
 	vertical-align: top;
 	word-break: break-all;
-}
-
-#pending .summary-text {
-	white-space: pre-wrap;
-}
-
-#pending .actions {
-	white-space: nowrap;
-}
-
-#pending button {
-	font: inherit;
-	padding: 0.2rem 0.7rem;
-	cursor: pointer;
-	margin-right: 0.3rem;
-}
-
-#pending .approve {
-	font-weight: 600;
 }
 
 #member-detail button {
