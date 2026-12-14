@@ -52,19 +52,4 @@ describe('承認依頼の通知', () => {
 		expect(text).toContain('**表示名**\nOKAZU');
 		expect(text).not.toContain('個人情報');
 	});
-
-	it('登録リセットの個人情報の件数は送る', async () => {
-		const text = await notifiedText(
-			pending({
-				actionId: 'member.reset.execute',
-				summary: '登録のリセット: <@1>',
-				fields: [
-					{ label: '対象', value: '<@1>' },
-					{ label: '個人情報', value: '9 項目' },
-				],
-			}),
-		);
-
-		expect(text).toContain('**個人情報**\n9 項目');
-	});
 });

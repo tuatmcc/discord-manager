@@ -160,16 +160,11 @@ export const memberReset = defineAction({
 				label: '登録情報',
 				value: member ? `${member.displayName} / ${member.status} / ${member.grade === null ? '学年不明' : `${member.grade}年`}` : 'なし',
 			},
-			{ label: '個人情報', value: `${counts.profileFields} 項目` },
-			{ label: '年度履歴', value: `${counts.yearRecords} 件` },
-			{ label: '承認待ち', value: `${counts.pending} 件` },
-			{ label: '一括進級の対象', value: `${counts.promotionTargets} 件` },
-			{ label: '未処理のロール同期', value: `${counts.queuedRoles} 件` },
 		];
 		const summary = [
 			`**登録のリセット: <@${input.user}>**`,
 			...fields.map((field) => `${field.label}: ${field.value}`),
-			'承認すると、これらを削除して学年ロールも外します。元に戻せません。',
+			'承認すると登録を削除して学年ロールも外します。元に戻せません。',
 		].join('\n');
 		return { kind: 'pending', actionId: 'member.reset.execute', input: { user: input.user }, summary, fields };
 	},

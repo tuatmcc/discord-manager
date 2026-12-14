@@ -56,17 +56,24 @@ function context(options: { member?: Member | null; counts?: ResetCounts; roles?
 }
 
 describe('member.reset', () => {
-	it('削除されるものを数えて承認待ちに追加する（実行はまだしない）', async () => {
+	it('対象と登録情報だけを承認待ちに追加する（実行はまだしない）', async () => {
 		const { ctx, resetMember } = context({ member: MEMBER });
 		const result = await memberReset.run(ctx, { user: TARGET });
 		expect(result.kind).toBe('pending');
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.actionId).toBe('member.reset.execute');
 		expect(result.input).toEqual({ user: TARGET });
+		expect(result.fields).toEqual([
+			{ label: '対象', value: `<@${TARGET}>` },
+			{ label: '登録情報', value: 'OKAZU / active / 3年' },
+		]);
 		expect(result.summary).toContain('登録のリセット');
-		expect(result.summary).toContain('個人情報: 9 項目');
-		expect(result.summary).toContain('承認待ち: 2 件');
-		expect(result.summary).toContain('一括進級の対象: 1 件');
+		expect(result.summary).toContain('登録情報: OKAZU / active / 3年');
+		expect(result.summary).not.toContain('個人情報');
+		expect(result.summary).not.toContain('年度履歴');
+		expect(result.summary).not.toContain('承認待ち:');
+		expect(result.summary).not.toContain('一括進級の対象');
+		expect(result.summary).not.toContain('未処理のロール同期');
 		expect(result.summary).toContain('元に戻せません');
 		expect(resetMember).not.toHaveBeenCalled();
 	});
