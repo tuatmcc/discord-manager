@@ -14,6 +14,7 @@
 	--color-accent-hover: #4752c4;
 	--color-on-accent: #ffffff;
 	--color-danger: light-dark(#d83c3e, #f23f43);
+	--color-warning: light-dark(#9a6700, #f0b232);
 
 	--radius-sm: 0.25rem;
 	--radius-md: 0.5rem;
