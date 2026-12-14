@@ -1,9 +1,11 @@
 import { Popover } from '@base-ui/react/popover';
 import { Link, useLocation } from '@tanstack/react-router';
+import { useState } from 'react';
 import { logout } from './auth';
 
 export function Header({ sessionName }: { sessionName: string | null }) {
 	const { pathname } = useLocation();
+	const [menuOpen, setMenuOpen] = useState(false);
 	return (
 		<header className="bar">
 			<h1>
@@ -13,12 +15,9 @@ export function Header({ sessionName }: { sessionName: string | null }) {
 				<Link to="/" search={{ tab: 'overview' }} className={pathname === '/' ? 'is-active' : undefined}>
 					ダッシュボード
 				</Link>
-				<Link to="/settings" className={pathname === '/settings' ? 'is-active' : undefined}>
-					設定
-				</Link>
 			</nav>
 			{sessionName !== null ? (
-				<Popover.Root>
+				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
 					<Popover.Trigger className="menu-trigger" aria-label="その他の操作">
 						<svg width="24" height="24" fill="currentColor" aria-hidden="true">
 							<circle cx="5" cy="12" r="2" />
@@ -30,6 +29,9 @@ export function Header({ sessionName }: { sessionName: string | null }) {
 						<Popover.Positioner align="end" sideOffset={6} className="menu-positioner">
 							<Popover.Popup className="session-menu" aria-label="その他の操作">
 								{sessionName !== '' ? <div>{sessionName}</div> : null}
+								<Link to="/settings" onClick={() => setMenuOpen(false)}>
+									設定
+								</Link>
 								<button type="button" onClick={() => void logout()}>
 									ログアウト
 								</button>
