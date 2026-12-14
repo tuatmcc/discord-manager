@@ -222,7 +222,8 @@ export const api = new Hono<ApiEnv>()
 			return c.json({ error: '承認依頼の通知先が設定されていません。設定ページでチャンネルを選んでください。' }, 400);
 		}
 		try {
-			await notifyPendingApproval({ channelId, rest: c.get('rest'), pending });
+			const message = await notifyPendingApproval({ channelId, rest: c.get('rest'), pending });
+			await store.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
 		} catch (error) {
 			logError('api: failed to notify pending approval', error, { pendingId: pending.id });
 			return c.json({ error: 'Discord に送信できませんでした。bot がそのチャンネルに送信できるか確認してください。' }, 502);

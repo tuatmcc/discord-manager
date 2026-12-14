@@ -1,4 +1,10 @@
-import type { GradeRoleClearResult, GradeRoleSetResult, StoreApi, MembershipReconcileResult } from '../store/contract';
+import type {
+	GradeRoleClearResult,
+	GradeRoleSetResult,
+	PendingApprovalMessage,
+	StoreApi,
+	MembershipReconcileResult,
+} from '../store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
@@ -28,7 +34,7 @@ import {
 import { reconcileMembership as reconcileMembershipWithDiscord } from './membership-sync';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, migrateDatabase, type Database } from './database';
-import { auditLog, pendingActions } from './schema';
+import { auditLog, pendingActions, pendingApprovalMessages } from './schema';
 import { discordRestFor, type DiscordRest } from '../discord/rest';
 import { notifyPendingApproval } from '../discord/pending-notification';
 import type {
@@ -387,7 +393,10 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			});
 			try {
 				const channelId = queries.readSettings(db).approvalChannelId;
-				if (channelId !== null) await notifyPendingApproval({ channelId, rest, pending });
+				if (channelId !== null) {
+					const message = await notifyPendingApproval({ channelId, rest, pending });
+					this.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
+				}
 			} catch (error) {
 				console.error('pending notification failed', { pendingId: pending.id, error: String(error) });
 			}
@@ -494,6 +503,25 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			.orderBy(asc(pendingActions.requestedAt))
 			.all()
 			.map(toPending);
+	}
+
+	recordPendingApprovalMessage(pendingId: string, message: PendingApprovalMessage): void {
+		this.db
+			.insert(pendingApprovalMessages)
+			.values({ pendingId, channelId: message.channelId, messageId: message.messageId })
+			.onConflictDoNothing()
+			.run();
+	}
+
+	listPendingApprovalMessages(pendingId: string): PendingApprovalMessage[] {
+		return this.db
+			.select({
+				channelId: pendingApprovalMessages.channelId,
+				messageId: pendingApprovalMessages.messageId,
+			})
+			.from(pendingApprovalMessages)
+			.where(eq(pendingApprovalMessages.pendingId, pendingId))
+			.all();
 	}
 
 	resolvePending(id: string, state: Exclude<PendingState, 'open'>, resolvedBy: string): boolean {

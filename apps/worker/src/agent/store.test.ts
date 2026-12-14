@@ -38,7 +38,28 @@ describe('Store', () => {
 				.map((row) => row.hash),
 		);
 
-		expect(hashes).toHaveLength(2);
+		expect(hashes).toHaveLength(3);
+	});
+
+	it('承認通知メッセージを記録して申請ごとに列挙できる', async () => {
+		const messages = await runInDurableObject(storeStub(), (instance) => {
+			const created = instance.createPending({
+				actionId: 'member.register.execute',
+				input: {},
+				summary: '入部申請',
+				requestedBy: 'u1',
+			});
+			instance.recordPendingApprovalMessage(created.id, { channelId: 'c1', messageId: 'm1' });
+			// 同じメッセージの二重記録は無視する。
+			instance.recordPendingApprovalMessage(created.id, { channelId: 'c1', messageId: 'm1' });
+			instance.recordPendingApprovalMessage(created.id, { channelId: 'c2', messageId: 'm2' });
+			return instance.listPendingApprovalMessages(created.id);
+		});
+
+		expect(messages).toEqual([
+			{ channelId: 'c1', messageId: 'm1' },
+			{ channelId: 'c2', messageId: 'm2' },
+		]);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {

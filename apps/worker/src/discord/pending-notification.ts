@@ -1,21 +1,28 @@
 import { ButtonStyle } from 'discord-api-types/v10';
-import type { PendingAction } from '../domain/types';
+import type { PendingAction, PendingField } from '../domain/types';
 import { encodeComponentId } from './component-id';
 import { textButton, v2Message } from './components';
 import type { DiscordRest } from './rest';
 import { detailView } from './views';
+
+/**
+ * Discord の承認チャンネルに出してよい項目。申請内容に個人情報が含まれる場合は
+ * 項目名だけの行を落とす（実値はダッシュボードで確認する）。
+ */
+export function visiblePendingFields(pending: PendingAction): PendingField[] {
+	const profile = pending.input.profile;
+	const hasProfile = typeof profile === 'object' && profile !== null && Object.keys(profile).length > 0;
+	return pending.fields.filter((field) => !(hasProfile && field.label === '個人情報'));
+}
 
 export async function notifyPendingApproval(args: {
 	channelId: string;
 	rest: DiscordRest;
 	pending: PendingAction;
 	footer?: string;
-}): Promise<void> {
+}): Promise<{ id: string }> {
 	const { pending } = args;
-	// 個人情報の実値はダッシュボードで確認する。旧形式の入部申請にある項目名だけの行もここでは出さない。
-	const profile = pending.input.profile;
-	const hasProfile = typeof profile === 'object' && profile !== null && Object.keys(profile).length > 0;
-	const fields = pending.fields.filter((field) => !(hasProfile && field.label === '個人情報'));
+	const fields = visiblePendingFields(pending);
 	const components = detailView({
 		title: pending.summary.split('\n')[0] ?? '承認待ち',
 		fields: fields.length > 0 ? fields : [{ label: '内容', value: pending.summary }],
@@ -25,5 +32,5 @@ export async function notifyPendingApproval(args: {
 			textButton(encodeComponentId('pending.deny', pending.id), '却下', ButtonStyle.Danger),
 		],
 	});
-	await args.rest.sendMessage(args.channelId, v2Message(components));
+	return args.rest.sendMessage(args.channelId, v2Message(components));
 }
