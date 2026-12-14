@@ -42,6 +42,16 @@ export const yearRollover = defineAction({
 			);
 		}
 
+		const openPending = (await ctx.store.listPendingDetails('open')).find(
+			(pending) => pending.actionId === 'year.rollover.start' && pending.input.fiscal_year === fiscalYear && pending.expiresAt > Date.now(),
+		);
+		if (openPending) {
+			return errorReply(
+				'conflict',
+				`**${fiscalYear}年度の一括進級は承認待ちです**。二重に始めないため、承認待ちを処理してからにしてください。`,
+			);
+		}
+
 		const activeMembers = await ctx.store.listMembers({ status: 'active' });
 		const targets = activeMembers.filter((member) => isPromotionTarget(member.grade));
 		if (targets.length === 0) {

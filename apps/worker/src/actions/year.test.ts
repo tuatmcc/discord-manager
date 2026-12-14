@@ -65,9 +65,10 @@ function context(
 		campaign?: PromotionCampaign;
 		targets?: PromotionTarget[];
 		origin?: string | undefined;
+		pendings?: { actionId: string; input: Record<string, unknown>; expiresAt: number }[];
 	} = {},
 ) {
-	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null }));
+	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null, autoRollover: false }));
 	const closeExpiredPromotionCampaign = vi.fn(async () => null);
 	const getOpenPromotionCampaign = vi.fn(async () => options.open ?? null);
 	const getPromotionCampaign = vi.fn(async () => options.existing ?? null);
@@ -79,6 +80,7 @@ function context(
 	}));
 	const enqueueRoleResync = vi.fn(async () => ({ enqueued: 1 }));
 	const recordAudit = vi.fn(async () => {});
+	const listPendingDetails = vi.fn(async () => options.pendings ?? []);
 	const store = {
 		getSettings,
 		closeExpiredPromotionCampaign,
@@ -88,6 +90,7 @@ function context(
 		startPromotionCampaign,
 		enqueueRoleResync,
 		recordAudit,
+		listPendingDetails,
 	} as unknown as StoreApi;
 	const ctx: ActionContext = {
 		origin: 'origin' in options ? options.origin : ORIGIN,
@@ -132,6 +135,27 @@ describe('year.rollover（プレビュー）', () => {
 		const result = await yearRollover.run(ctx, {});
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.input).toMatchObject({ fiscal_year: 2026 });
+	});
+
+	it('同じ年度の承認待ちが開いていれば conflict で二重に作らない', async () => {
+		const { ctx } = context({
+			members: [member(TARGET, 2)],
+			pendings: [{ actionId: 'year.rollover.start', input: { fiscal_year: 2026 }, expiresAt: Date.now() + 1000 }],
+		});
+		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
+		expect(result.kind).toBe('error');
+		if (result.kind !== 'error') return;
+		expect(result.code).toBe('conflict');
+		expect(replyText(result)).toContain('承認待ちです');
+	});
+
+	it('別年度の承認待ちなら作れる', async () => {
+		const { ctx } = context({
+			members: [member(TARGET, 2)],
+			pendings: [{ actionId: 'year.rollover.start', input: { fiscal_year: 2025 }, expiresAt: Date.now() + 1000 }],
+		});
+		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
+		expect(result.kind).toBe('pending');
 	});
 
 	it('対象者がいなければ invalid で追加しない', async () => {
@@ -221,6 +245,7 @@ describe('year.rollover（実際の登録情報）', () => {
 					queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
 				enqueueRoleResync: async () => ({ enqueued: 1 }),
 				recordAudit: async () => {},
+				listPendingDetails: async () => [],
 			} as unknown as StoreApi;
 			const ctx: ActionContext = {
 				origin: ORIGIN,

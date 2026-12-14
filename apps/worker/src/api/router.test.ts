@@ -11,7 +11,7 @@ const GUILD_ID = '967510601578446941';
 const DISCORD_ID = '111111111111111111';
 const ROLE_ID = '123456789012345678';
 
-const settings = { fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null };
+const settings = { fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null, autoRollover: false };
 const member: Member = {
 	discordId: DISCORD_ID,
 	displayName: 'OKAZU',
@@ -56,7 +56,7 @@ function failedRunAction(code: ActionErrorCode | null, message = '失敗した�
 }
 
 function gradeRoleApp() {
-	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, approvalChannelId: null };
+	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, approvalChannelId: null, autoRollover: false };
 	const runAction = vi.fn<RunAction>(async (actionId, input) => {
 		if (actionId === 'member.roles.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
 		return { status: 'done', message: 'ok', pendingId: null, code: null, data: { settings: current } };
@@ -318,7 +318,12 @@ describe('学年ロールの設定 API', () => {
 
 	it('action 成功時は保存後の settings を返す', async () => {
 		const otherRoleId = '987654321098765432';
-		const current = { fiscalStartMonth: 4, gradeRoleIds: { 2: otherRoleId } as Record<number, string>, approvalChannelId: null };
+		const current = {
+			fiscalStartMonth: 4,
+			gradeRoleIds: { 2: otherRoleId } as Record<number, string>,
+			approvalChannelId: null,
+			autoRollover: false,
+		};
 		const runAction = vi.fn<RunAction>(async () => ({
 			status: 'done',
 			message: 'ok',
@@ -335,6 +340,38 @@ describe('学年ロールの設定 API', () => {
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings: current });
+	});
+
+	it('PUT /settings/auto-rollover は boolean を action 経由で保存する', async () => {
+		const saved = { ...settings, autoRollover: true };
+		const runAction = vi.fn<RunAction>(async () => ({
+			status: 'done',
+			message: 'ok',
+			pendingId: null,
+			code: null,
+			data: { settings: saved },
+		}));
+		const response = await testApp(runAction).request(`/settings/auto-rollover`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ autoRollover: true }),
+		});
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ settings: saved });
+		expect(runAction).toHaveBeenCalledWith('settings.autoRollover.set', { autoRollover: true });
+	});
+
+	it('PUT /settings/auto-rollover に boolean 以外は 400', async () => {
+		const runAction = mockRunAction();
+		const response = await testApp(runAction).request(`/settings/auto-rollover`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ autoRollover: 'yes' }),
+		});
+
+		expect(response.status).toBe(400);
+		expect(runAction).not.toHaveBeenCalled();
 	});
 
 	it('@everyone も router では弾かず、action の invalid を 400 にする', async () => {

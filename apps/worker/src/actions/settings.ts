@@ -124,6 +124,22 @@ export const approvalChannelClear = defineAction({
 	},
 });
 
+export const autoRolloverSet = defineAction({
+	id: 'settings.autoRollover.set',
+	description: '年度開始月に一括進級の承認待ちを自動作成するかどうかを設定する',
+	permission: 'admin',
+	input: z.object({ autoRollover: z.boolean() }),
+	async run(ctx, input) {
+		const settings = await ctx.store.setAutoRollover(input.autoRollover);
+		return reply(
+			input.autoRollover
+				? '年度開始月の1日に、一括進級の承認待ちを自動で追加するようにしました。実際の進級は承認したときだけ行います。'
+				: '年度開始月の1日に一括進級の承認待ちを自動で追加しないようにしました。',
+			{ settings },
+		);
+	},
+});
+
 const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
 
 export const memberReset = defineAction({

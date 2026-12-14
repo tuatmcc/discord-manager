@@ -13,13 +13,21 @@ import { DataTable } from '../../ui/data-table';
 import { Section } from '../../ui/section';
 import { Select } from '../../ui/select';
 import { UnsavedChangesBar } from '../../ui/unsaved-changes-bar';
+import { RolloverDetailDialog } from './rollover-detail-dialog';
 
 type SettingsChanges = {
 	approvalChannelId: string | null;
 	gradeRoles: { grade: number; roleId: string }[];
+	autoRollover: boolean | null;
 };
 
-export function SettingsSection() {
+export function SettingsSection({
+	onPendingCreated,
+	onOpenMember,
+}: {
+	onPendingCreated: () => void;
+	onOpenMember: (discordId: string) => void;
+}) {
 	const settings = useQuery(settingsQuery).data;
 	const rolesData = useQuery(rolesQuery).data;
 	const roles = rolesData?.roles;
@@ -30,7 +38,10 @@ export function SettingsSection() {
 	const requireLogin = useRequireLogin();
 	const [approvalDraft, setApprovalDraft] = useState<string | null>(null);
 	const [gradeDrafts, setGradeDrafts] = useState<Record<number, string>>({});
+	const [autoRolloverDraft, setAutoRolloverDraft] = useState<boolean | null>(null);
+	const [rolloverDetailOpen, setRolloverDetailOpen] = useState(false);
 	const savedApprovalChannelId = settings?.approvalChannelId ?? '';
+	const savedAutoRollover = settings?.autoRollover ?? false;
 
 	const changeGradeRole = (grade: number, roleId: string) => {
 		setGradeDrafts((current) => {
@@ -44,9 +55,10 @@ export function SettingsSection() {
 	const discardDrafts = () => {
 		setApprovalDraft(null);
 		setGradeDrafts({});
+		setAutoRolloverDraft(null);
 	};
 
-	const pendingCount = (approvalDraft === null ? 0 : 1) + Object.keys(gradeDrafts).length;
+	const pendingCount = (approvalDraft === null ? 0 : 1) + Object.keys(gradeDrafts).length + (autoRolloverDraft === null ? 0 : 1);
 
 	const save = useMutation({
 		mutationFn: async (changes: SettingsChanges) => {
@@ -62,6 +74,16 @@ export function SettingsSection() {
 			const client = api;
 			const path = client.settings['grade-roles'][':grade'];
 			const applySettings = (next: unknown) => queryClient.setQueryData(queryKeys.settings(), next as Settings);
+			if (changes.autoRollover !== null) {
+				const response = await client.settings['auto-rollover'].$put({ json: { autoRollover: changes.autoRollover } });
+				if (isAuthStatus(response.status)) return requireLogin();
+				const body = await readBody(response);
+				if (!response.ok || body.settings === undefined) {
+					showNotice(errorMessage(body, '保存できませんでした', response.status), true);
+					return;
+				}
+				applySettings(body.settings);
+			}
 			if (changes.approvalChannelId !== null) {
 				const approvalPath = client.settings['approval-channel'];
 				const response =
@@ -132,6 +154,34 @@ export function SettingsSection() {
 			{settings === undefined || roles === undefined ? null : (
 				<GradeRoleTable settings={settings} roles={roles} drafts={gradeDrafts} disabled={save.isPending} onChange={changeGradeRole} />
 			)}
+			<h3>年次更新</h3>
+			<p className="note">
+				オンにすると、年度開始月の1日に一括進級の承認待ちを自動で追加します。実際の進級は管理者が承認したときだけ行います。年度の途中でオンにしても、その場では追加されず、次に年度開始月の1日になったときにだけ追加します。今すぐ始めたい場合や対象を確認したい場合は、「詳細を見る」から流れの確認と手動での開始ができます。
+			</p>
+			{settings === undefined ? null : (
+				<label className="check">
+					<input
+						type="checkbox"
+						checked={autoRolloverDraft ?? savedAutoRollover}
+						disabled={save.isPending}
+						onChange={(event) => setAutoRolloverDraft(event.target.checked === savedAutoRollover ? null : event.target.checked)}
+					/>
+					自動で始める（年度開始月に承認待ちを自動作成）
+				</label>
+			)}
+			<p>
+				<button type="button" onClick={() => setRolloverDetailOpen(true)}>
+					詳細を見る
+				</button>
+			</p>
+			{rolloverDetailOpen ? (
+				<RolloverDetailDialog
+					open={rolloverDetailOpen}
+					onOpenChange={setRolloverDetailOpen}
+					onPendingCreated={onPendingCreated}
+					onOpenMember={onOpenMember}
+				/>
+			) : null}
 			<UnsavedChangesBar
 				count={pendingCount}
 				saving={save.isPending}
@@ -139,6 +189,7 @@ export function SettingsSection() {
 					save.mutate({
 						approvalChannelId: approvalDraft,
 						gradeRoles: Object.entries(gradeDrafts).map(([grade, roleId]) => ({ grade: Number(grade), roleId })),
+						autoRollover: autoRolloverDraft,
 					})
 				}
 				onCancel={discardDrafts}
@@ -149,6 +200,11 @@ export function SettingsSection() {
 
 function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] | null, channels: readonly Channel[]): string {
 	const resynced = changes.gradeRoles.length > 0 ? '対象の部員はロール同期キューで反映されます。' : '';
+	if (changes.approvalChannelId === null && changes.gradeRoles.length === 0 && changes.autoRollover !== null) {
+		return changes.autoRollover
+			? '年度開始月の1日に一括進級の承認待ちを自動で追加するようにしました。実際の進級は承認したときだけ行います。'
+			: '年度開始月の1日に一括進級の承認待ちを自動で追加しないようにしました。';
+	}
 	if (changes.approvalChannelId !== null && changes.gradeRoles.length === 0) {
 		if (changes.approvalChannelId === '') return '承認依頼を送信しないようにしました。';
 		const name = channels.find((channel) => channel.id === changes.approvalChannelId)?.name ?? changes.approvalChannelId;

@@ -1,0 +1,32 @@
+import { Dialog as BaseDialog } from '@base-ui/react/dialog';
+import type { ReactNode } from 'react';
+
+export function Dialog({
+	open,
+	onOpenChange,
+	title,
+	description,
+	children,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	title: ReactNode;
+	description: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+			<BaseDialog.Portal>
+				<BaseDialog.Backdrop className="dialog-backdrop" />
+				<BaseDialog.Popup className="dialog-popup">
+					<BaseDialog.Title className="dialog-title">{title}</BaseDialog.Title>
+					<BaseDialog.Description className="note">{description}</BaseDialog.Description>
+					{children}
+					<div className="dialog-footer">
+						<BaseDialog.Close className="dialog-close">閉じる</BaseDialog.Close>
+					</div>
+				</BaseDialog.Popup>
+			</BaseDialog.Portal>
+		</BaseDialog.Root>
+	);
+}

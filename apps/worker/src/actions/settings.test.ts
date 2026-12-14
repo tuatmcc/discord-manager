@@ -6,7 +6,7 @@ import * as queries from '../agent/queries';
 import { withTestDatabase, type TestDatabase } from '../testing/test-database';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import { approvalChannelClear, approvalChannelSet, gradeRoleClear, gradeRoleSet } from './settings';
+import { approvalChannelClear, approvalChannelSet, autoRolloverSet, gradeRoleClear, gradeRoleSet } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
 const GUILD_ID = '967510601578446941';
@@ -38,6 +38,7 @@ function context(
 		return { settings: queries.readSettings(db), enqueued: 2 };
 	};
 	const setApprovalChannel = async (channelId: string | null) => queries.setApprovalChannel(db, channelId);
+	const setAutoRollover = async (enabled: boolean) => queries.setAutoRollover(db, enabled);
 	const roles = options.roles ?? [role(ROLE_A), role(ROLE_B)];
 	const rest = {
 		guildId: options.guildId ?? GUILD_ID,
@@ -52,7 +53,7 @@ function context(
 	} as unknown as DiscordRest;
 	return {
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
-		store: { setGradeRole, clearGradeRole, setApprovalChannel } as unknown as StoreApi,
+		store: { setGradeRole, clearGradeRole, setApprovalChannel, setAutoRollover } as unknown as StoreApi,
 		rest,
 		approval: null,
 	};
@@ -239,6 +240,19 @@ describe('pending.channel.clear', () => {
 
 			expect(reply.kind).toBe('reply');
 			expect(queries.readSettings(db).approvalChannelId).toBeNull();
+		}));
+});
+
+describe('settings.autoRollover.set', () => {
+	it('自動更新フラグを保存する', () =>
+		withTestDatabase(async (db) => {
+			const reply = await autoRolloverSet.run(context(db), { autoRollover: true });
+
+			expect(reply.kind).toBe('reply');
+			expect(queries.readSettings(db).autoRollover).toBe(true);
+
+			await autoRolloverSet.run(context(db), { autoRollover: false });
+			expect(queries.readSettings(db).autoRollover).toBe(false);
 		}));
 });
 

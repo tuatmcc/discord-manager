@@ -38,7 +38,7 @@ describe('Store', () => {
 				.map((row) => row.hash),
 		);
 
-		expect(hashes).toHaveLength(1);
+		expect(hashes).toHaveLength(2);
 	});
 
 	it('処理するものが無ければ alarm を残さない', async () => {

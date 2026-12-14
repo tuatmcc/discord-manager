@@ -93,6 +93,10 @@ function fakeStore(): StoreApi {
 			settings.approvalChannelId = channelId;
 			return settings;
 		},
+		async setAutoRollover(enabled) {
+			settings.autoRollover = enabled;
+			return settings;
+		},
 		async syncMemberRoles() {
 			return { queued: 0 };
 		},

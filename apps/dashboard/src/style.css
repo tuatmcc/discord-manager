@@ -378,6 +378,15 @@ h3 {
 	margin: 0;
 }
 
+.rollover-flow {
+	margin: 0 0 1rem;
+	padding-left: 1.5rem;
+}
+
+.rollover-flow li {
+	margin-bottom: 0.4rem;
+}
+
 #promotion-targets td {
 	vertical-align: top;
 	padding: 0.4rem 0.6rem;
