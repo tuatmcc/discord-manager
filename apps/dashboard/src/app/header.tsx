@@ -1,21 +1,15 @@
 import { Popover } from '@base-ui/react/popover';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { logout } from './auth';
 
 export function Header({ sessionName }: { sessionName: string | null }) {
-	const { pathname } = useLocation();
 	const [menuOpen, setMenuOpen] = useState(false);
 	return (
 		<header className="bar">
 			<h1>
 				<a href="/">discord-manager</a>
 			</h1>
-			<nav aria-label="ページ">
-				<Link to="/" search={{ tab: 'overview' }} className={pathname === '/' ? 'is-active' : undefined}>
-					ダッシュボード
-				</Link>
-			</nav>
 			{sessionName !== null ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
 					<Popover.Trigger className="menu-trigger" aria-label="その他の操作">
