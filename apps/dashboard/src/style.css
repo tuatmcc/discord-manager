@@ -86,30 +86,6 @@ td {
 	text-decoration: none;
 }
 
-.bar nav {
-	display: flex;
-	gap: 0.25rem;
-	margin-inline-start: 1rem;
-}
-
-.bar nav a {
-	padding: 0.4rem 0.7rem;
-	border-radius: var(--radius-sm);
-	color: var(--color-fg-muted);
-	font-size: var(--font-size-sm);
-	text-decoration: none;
-}
-
-.bar nav a:hover {
-	background: var(--color-highlight);
-}
-
-.bar nav a.is-active {
-	background: var(--color-highlight);
-	color: var(--color-fg-strong);
-	font-weight: 600;
-}
-
 .entry-card {
 	margin: 0;
 	padding: clamp(1rem, 3vw, 1.5rem);
