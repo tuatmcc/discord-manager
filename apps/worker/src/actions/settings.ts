@@ -20,7 +20,6 @@ function errorReply(code: ActionErrorCode, body: string): Reply {
 
 export const gradeRoleSet = defineAction({
 	id: 'member.roles.set',
-	llm: true,
 	description: '学年にロールを対応付ける',
 	permission: 'admin',
 	input: z.object({
@@ -69,7 +68,6 @@ export const gradeRoleSet = defineAction({
 
 export const gradeRoleClear = defineAction({
 	id: 'member.roles.clear',
-	llm: true,
 	description: '学年とロールの対応を削除する',
 	permission: 'admin',
 	input: z.object({
@@ -91,7 +89,6 @@ export const gradeRoleClear = defineAction({
 
 export const approvalChannelSet = defineAction({
 	id: 'pending.channel.set',
-	llm: true,
 	description: '承認待ちを送るチャンネルを設定する',
 	permission: 'admin',
 	input: z.object({
@@ -118,7 +115,6 @@ export const approvalChannelSet = defineAction({
 
 export const approvalChannelClear = defineAction({
 	id: 'pending.channel.clear',
-	llm: true,
 	description: '承認待ちの送信先を削除する',
 	permission: 'admin',
 	input: z.object({}),
@@ -132,7 +128,6 @@ const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID 
 
 export const memberReset = defineAction({
 	id: 'member.reset',
-	llm: true,
 	description: '登録を削除して入部フローをやり直せるようにする',
 	permission: 'admin',
 	input: z.object({ user: snowflakeId }),
@@ -218,7 +213,6 @@ export const memberResetExecute = defineAction({
 
 export const memberGrade = defineAction({
 	id: 'member.grade',
-	llm: true,
 	description: '学年を設定する（省略すると学年不明に戻す）',
 	permission: 'admin',
 	input: z.object({

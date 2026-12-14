@@ -41,7 +41,6 @@ export const memberApply = defineAction({
 
 export const memberPending = defineAction({
 	id: 'member.pending',
-	llm: true,
 	description: '承認待ちの申請を一覧する',
 	permission: 'admin',
 	input: z.object({}),

@@ -5,7 +5,6 @@ import type { StoreApi } from '../store/contract';
 import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
-import type { AskAssistant } from '../assistant/protocol';
 import { api, type RunAction } from './router';
 
 const GUILD_ID = '967510601578446941';
@@ -32,7 +31,6 @@ function testApp(runAction: RunAction, agent: Partial<StoreApi> = {}, rest: Reco
 			store: StoreApi;
 			rest: DiscordRest;
 			runAction: RunAction;
-			askAssistant: AskAssistant;
 		};
 	}>();
 	app.use('/*', async (c, next) => {
@@ -43,7 +41,6 @@ function testApp(runAction: RunAction, agent: Partial<StoreApi> = {}, rest: Reco
 		} as unknown as StoreApi);
 		c.set('rest', rest as unknown as DiscordRest);
 		c.set('runAction', runAction);
-		c.set('askAssistant', async () => ({ reply: '', actions: [] }));
 		await next();
 	});
 	app.route('/', api);

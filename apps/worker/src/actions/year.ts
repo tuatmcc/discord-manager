@@ -19,7 +19,6 @@ const fiscalYearInput = z.object({ fiscal_year: z.coerce.number().int().min(2000
 
 export const yearRollover = defineAction({
 	id: 'year.rollover',
-	llm: true,
 	description: '一括進級のプレビューを承認待ちに追加する',
 	permission: 'admin',
 	input: fiscalYearInput,

@@ -61,7 +61,3 @@ export function isPendingExecutable(pending: { actionId: string; input: Record<s
 	if (signature !== null && signature !== undefined && signature !== actionInputSignature(action)) return false;
 	return action.input.safeParse(pending.input).success;
 }
-
-export function listActions(): { id: string; description: string; permission: 'member' | 'admin'; llm: boolean }[] {
-	return [...registry.values()].map(({ id, description, permission, llm }) => ({ id, description, permission, llm: llm === true }));
-}

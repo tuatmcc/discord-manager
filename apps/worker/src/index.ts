@@ -2,7 +2,6 @@ import { app } from './app';
 import { getStore } from './store/client';
 
 export { Store } from './agent/store';
-export { Assistant } from './assistant/assistant';
 
 export default {
 	fetch: app.fetch,

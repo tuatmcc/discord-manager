@@ -13,8 +13,6 @@ import { notifyPendingApproval } from '../discord/pending-notification';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
 import type { ActionOutcome } from '../actions/outcome';
-import { ASSISTANT_MAX_MESSAGE_LENGTH, type AskAssistant } from '../assistant/protocol';
-
 export type { ApplyApiType } from './apply';
 
 const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
@@ -28,7 +26,6 @@ type ApiEnv = {
 		store: StoreApi;
 		rest: DiscordRest;
 		runAction: RunAction;
-		askAssistant: AskAssistant;
 		resolvePending: ResolvePending;
 	};
 };
@@ -214,23 +211,6 @@ export const api = new Hono<ApiEnv>()
 		}
 		return c.json({ ok: true, message: '承認依頼を送り直しました。' });
 	})
-	.post(
-		'/assistant',
-		validator('json', (value, c) => {
-			const message = typeof value === 'object' && value !== null ? (value as { message?: unknown }).message : undefined;
-			if (typeof message !== 'string') return c.json({ error: 'message must be a string' }, 400);
-			if (message.trim().length === 0) return c.json({ error: 'message must not be empty' }, 400);
-			if (message.length > ASSISTANT_MAX_MESSAGE_LENGTH) {
-				return c.json({ error: `message must be at most ${ASSISTANT_MAX_MESSAGE_LENGTH} characters` }, 400);
-			}
-			return { message };
-		}),
-		async (c) => {
-			const result = await c.get('askAssistant')(c.req.valid('json').message);
-			if ('busy' in result) return c.json({ error: 'busy' }, 409);
-			return c.json(result);
-		},
-	)
 	.get('/role-queue', async (c) => {
 		const store = c.get('store');
 		const [queue, failed, recent] = await Promise.all([
