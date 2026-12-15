@@ -3,6 +3,7 @@ import { app } from './app';
 import { getAction } from './actions/registry';
 import { ADMINISTRATOR, MANAGE_GUILD } from './discord/permissions';
 import { bytesToHex } from './lib/hex';
+import { signSession } from './auth/session';
 
 const GUILD_ID = '967510601578446941';
 
@@ -717,6 +718,7 @@ describe('設定・ロール同期 API', () => {
 		const recordAudit = vi.fn(async () => {});
 		const getSettings = vi.fn(async () => saved);
 		const env = {
+			SESSION_SECRET: 'test-session-secret',
 			DASHBOARD_TOKEN: 'secret',
 			DISCORD_BOT_TOKEN: 'bot',
 			DISCORD_GUILD_ID: GUILD_ID,
@@ -944,28 +946,159 @@ describe('設定・ロール同期 API', () => {
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 
-	it('未認証の /mcp は 401、Bearer 認証済みの tools/list は 200', async () => {
+	it('OAuth メタデータと動的登録を公開する', async () => {
 		const { env } = tokenEnv();
-		const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
 
-		const unauthenticated = await app.request(
-			'/mcp',
-			{ method: 'POST', headers: { 'content-type': 'application/json' }, body },
+		const resource = await app.request('/.well-known/oauth-protected-resource', {}, env, executionCtx);
+		expect(resource.status).toBe(200);
+		await expect(resource.json()).resolves.toMatchObject({ authorization_servers: ['http://localhost'] });
+
+		const metadata = await app.request('/.well-known/oauth-authorization-server', {}, env, executionCtx);
+		expect(metadata.status).toBe(200);
+		await expect(metadata.json()).resolves.toMatchObject({
+			authorization_endpoint: 'http://localhost/oauth/authorize',
+			token_endpoint: 'http://localhost/oauth/token',
+			registration_endpoint: 'http://localhost/oauth/register',
+		});
+
+		const registration = await app.request(
+			'/oauth/register',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ client_name: 'test', redirect_uris: ['https://client.example/callback'] }),
+			},
 			env,
 			executionCtx,
 		);
-		expect(unauthenticated.status).toBe(401);
+		expect(registration.status).toBe(201);
+		await expect(registration.json()).resolves.toMatchObject({ token_endpoint_auth_method: 'none' });
+	});
 
-		const response = await app.request(
+	it('/mcp は共有トークン Bearer を受けず、未認証なら discovery を示す 401 を返す', async () => {
+		const { env } = tokenEnv();
+		const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+		const withDashboardToken = await app.request(
 			'/mcp',
 			{ method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer secret' }, body },
 			env,
 			executionCtx,
 		);
-		expect(response.status).toBe(200);
-		const json = (await response.json()) as { result: { tools: { name: string }[] } };
-		expect(json.result.tools.map((tool) => tool.name)).toContain('member_roles_check');
-		expect(json.result.tools.map((tool) => tool.name)).not.toContain('member_reset_execute');
+		expect(withDashboardToken.status).toBe(401);
+		expect(withDashboardToken.headers.get('www-authenticate')).toContain('oauth-protected-resource');
+	});
+
+	it('OAuth フロー（同意→コード→トークン→refresh）で /mcp を呼べる', async () => {
+		const { env } = tokenEnv();
+		const sessionValue = await signSession('test-session-secret', {
+			userId: '999999999999999999',
+			name: 'Admin',
+			canManage: true,
+			exp: Date.now() + 60 * 60 * 1000,
+		});
+		const cookie = `dm_session=${sessionValue}`;
+
+		const verifier = 'test-verifier-for-pkce-0123456789-abcdefghij';
+		const digest = await crypto.subtle.digest('SHA-256', encoder.encode(verifier));
+		const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+			.replaceAll('+', '-')
+			.replaceAll('/', '_')
+			.replaceAll('=', '');
+
+		const authorizeUrl = `/oauth/authorize?${new URLSearchParams({
+			response_type: 'code',
+			client_id: 'mcp-client-1',
+			redirect_uri: 'https://client.example/callback',
+			scope: 'mcp',
+			state: 'state-123',
+			code_challenge: challenge,
+			code_challenge_method: 'S256',
+		})}`;
+		const consent = await app.request(authorizeUrl, { headers: { cookie } }, env, executionCtx);
+		expect(consent.status).toBe(200);
+		const consentHtml = await consent.text();
+		expect(consentHtml).toContain('承認して認可する');
+		const csrf = /name="csrf_token" value="([^"]+)"/.exec(consentHtml)?.[1];
+		expect(csrf).toBeTruthy();
+
+		const approveBody = new URLSearchParams({
+			csrf_token: csrf ?? '',
+			response_type: 'code',
+			client_id: 'mcp-client-1',
+			redirect_uri: 'https://client.example/callback',
+			scope: 'mcp',
+			state: 'state-123',
+			code_challenge: challenge,
+			code_challenge_method: 'S256',
+		});
+		const approved = await app.request(
+			'/oauth/authorize',
+			{ method: 'POST', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: approveBody.toString() },
+			env,
+			executionCtx,
+		);
+		expect(approved.status).toBe(302);
+		const location = new URL(approved.headers.get('location') ?? '');
+		expect(location.origin + location.pathname).toBe('https://client.example/callback');
+		expect(location.searchParams.get('state')).toBe('state-123');
+		const code = location.searchParams.get('code');
+		expect(code).toBeTruthy();
+
+		const tokenResponse = await app.request(
+			'/oauth/token',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({
+					grant_type: 'authorization_code',
+					code: code ?? '',
+					client_id: 'mcp-client-1',
+					redirect_uri: 'https://client.example/callback',
+					code_verifier: verifier,
+				}).toString(),
+			},
+			env,
+			executionCtx,
+		);
+		expect(tokenResponse.status).toBe(200);
+		const tokens = (await tokenResponse.json()) as { access_token: string; refresh_token: string };
+
+		const listBody = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+		const listed = await app.request(
+			'/mcp',
+			{ method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens.access_token}` }, body: listBody },
+			env,
+			executionCtx,
+		);
+		expect(listed.status).toBe(200);
+		const listedJson = (await listed.json()) as { result: { tools: { name: string }[] } };
+		expect(listedJson.result.tools.map((tool) => tool.name)).toContain('member_roles_check');
+		expect(listedJson.result.tools.map((tool) => tool.name)).not.toContain('member_reset_execute');
+
+		const refreshed = await app.request(
+			'/oauth/token',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token }).toString(),
+			},
+			env,
+			executionCtx,
+		);
+		expect(refreshed.status).toBe(200);
+		const refreshedTokens = (await refreshed.json()) as { access_token: string };
+		const relisted = await app.request(
+			'/mcp',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json', authorization: `Bearer ${refreshedTokens.access_token}` },
+				body: listBody,
+			},
+			env,
+			executionCtx,
+		);
+		expect(relisted.status).toBe(200);
 	});
 
 	it('GET /api/actions はカタログを返し、未認証は 401', async () => {

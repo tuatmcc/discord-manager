@@ -1,3 +1,7 @@
+import { base64urlEncode, signPayload, verifyPayload } from './jwt';
+
+export const SESSION_COOKIE = 'dm_session';
+
 export type SessionPayload = {
 	userId: string;
 	name: string;
@@ -11,46 +15,21 @@ export type SessionPayload = {
 
 const encoder = new TextEncoder();
 
-function base64urlEncode(bytes: Uint8Array): string {
-	let binary = '';
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
-function base64urlDecode(value: string): Uint8Array<ArrayBuffer> {
-	const padded = value.replaceAll('-', '+').replaceAll('_', '/');
-	const binary = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, '='));
-	const bytes = new Uint8Array(binary.length);
-	for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-	return bytes;
-}
-
 async function hmacKey(secret: string): Promise<CryptoKey> {
-	return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+	return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
 }
 
 export async function signSession(secret: string, payload: SessionPayload): Promise<string> {
-	const body = base64urlEncode(encoder.encode(JSON.stringify(payload)));
-	const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body));
-	return `${body}.${base64urlEncode(new Uint8Array(signature))}`;
+	return signPayload(secret, { ...payload });
 }
 
 export async function verifySession(secret: string, value: string, now: number = Date.now()): Promise<SessionPayload | null> {
-	const [body, signature] = value.split('.');
-	if (!body || !signature) return null;
-
-	const valid = await crypto.subtle.verify('HMAC', await hmacKey(secret), base64urlDecode(signature), encoder.encode(body));
-	if (!valid) return null;
-
-	try {
-		const payload = JSON.parse(new TextDecoder().decode(base64urlDecode(body))) as SessionPayload;
-		if (typeof payload.userId !== 'string' || typeof payload.exp !== 'number') return null;
-		if (typeof payload.canManage !== 'boolean') return null;
-		if (payload.exp <= now) return null;
-		return payload;
-	} catch {
-		return null;
-	}
+	const payload = (await verifyPayload(secret, value)) as SessionPayload | null;
+	if (!payload) return null;
+	if (typeof payload.userId !== 'string' || typeof payload.exp !== 'number') return null;
+	if (typeof payload.canManage !== 'boolean') return null;
+	if (payload.exp <= now) return null;
+	return payload;
 }
 
 /**

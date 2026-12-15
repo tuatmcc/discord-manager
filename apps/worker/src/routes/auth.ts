@@ -3,9 +3,9 @@ import { authorizeUrl, exchangeCode, fetchUser, OAuthError } from '../auth/disco
 import { logError } from '../discord/errors';
 import { DiscordApiError, discordRestFor } from '../discord/rest';
 import { canManageGuild, memberPermissionBits } from '../discord/permissions';
-import { readCookie, sessionCookie, signSession, verifySession } from '../auth/session';
+import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession } from '../auth/session';
 
-export const SESSION_COOKIE = 'dm_session';
+export { SESSION_COOKIE };
 export const STATE_COOKIE = 'dm_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const STATE_TTL_SECONDS = 600;
