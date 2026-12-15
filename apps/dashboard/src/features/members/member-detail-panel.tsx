@@ -101,7 +101,9 @@ export function MemberDetailPanel({
 				return;
 			}
 			showToast(
-				body.pendingId === null ? plainMessage(body.message, memberName) : '承認待ちに追加しました。「承認待ち」タブで承認してください。',
+				body.pendingId === null
+					? plainMessage(body.message, memberName)
+					: '承認待ちに追加しました。右上のメニューから「承認待ち」を開いて承認してください。',
 			);
 			if (typeof body.pendingId === 'string') onPendingCreated();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });

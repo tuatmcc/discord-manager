@@ -26,7 +26,6 @@ export function DashboardPage() {
 		{ label: '部員一覧', error: members.error },
 	]);
 
-	const pendingCount = pending.data?.length ?? 0;
 	const { tab, member } = useSearch({ from: '/' });
 	const navigate = useNavigate({ from: '/' });
 	const navigateToTab = useCallback(
@@ -63,14 +62,10 @@ export function DashboardPage() {
 				<Tabs.Tab className="tabs-tab" value="overview">
 					概要
 				</Tabs.Tab>
-				<Tabs.Tab className="tabs-tab" value="pending">
-					承認待ち
-					{pendingCount > 0 ? <span className="tabs-badge">{pendingCount}</span> : null}
-				</Tabs.Tab>
 				<Tabs.Tab className="tabs-tab" value="members">
 					部員
 				</Tabs.Tab>
-				<Tabs.Indicator className="tabs-indicator" />
+				{tab === 'pending' ? null : <Tabs.Indicator className="tabs-indicator" />}
 			</Tabs.List>
 
 			<Tabs.Panel className="tabs-panel" value="overview">

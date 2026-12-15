@@ -37,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 				<Header
 					sessionName={auth.data?.authenticated === true ? (auth.data.user?.username ?? '') : null}
 					avatarUrl={auth.data?.authenticated === true ? (auth.data.user?.avatarUrl ?? null) : null}
+					canManage={auth.data?.authenticated === true && auth.data.user?.canManage === true}
 				/>
 				{children}
 			</main>

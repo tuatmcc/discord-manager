@@ -1,10 +1,22 @@
 import { Popover } from '@base-ui/react/popover';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
+import { pendingQuery } from '../api/queries';
 import { logout } from './auth';
 
-export function Header({ sessionName, avatarUrl }: { sessionName: string | null; avatarUrl: string | null }) {
+export function Header({
+	sessionName,
+	avatarUrl,
+	canManage,
+}: {
+	sessionName: string | null;
+	avatarUrl: string | null;
+	canManage: boolean;
+}) {
 	const [menuOpen, setMenuOpen] = useState(false);
+	const pending = useQuery({ ...pendingQuery, enabled: canManage && sessionName !== null });
+	const pendingCount = pending.data?.length ?? 0;
 	return (
 		<header className="bar">
 			<h1>
@@ -45,6 +57,10 @@ export function Header({ sessionName, avatarUrl }: { sessionName: string | null;
 										<span>{sessionName}</span>
 									</div>
 								) : null}
+								<Link to="/" search={{ tab: 'pending' }} onClick={() => setMenuOpen(false)}>
+									<span>承認待ち</span>
+									{pendingCount > 0 ? <span className="menu-badge">{pendingCount}</span> : null}
+								</Link>
 								<Link to="/settings" onClick={() => setMenuOpen(false)}>
 									設定
 								</Link>
