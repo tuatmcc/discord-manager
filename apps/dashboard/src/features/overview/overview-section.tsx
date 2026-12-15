@@ -20,7 +20,7 @@ export function OverviewSection() {
 		<>
 			<Section title="このアプリについて">
 				<p className="note">
-					discord-manager は、部員管理用の Discord bot と管理者向けダッシュボードです。入部申請と登録情報の更新は Web
+					Discord Manager は、部員管理用の Discord bot と管理者向けダッシュボードです。入部申請と登録情報の更新は Web
 					フォームから受け付け、管理者は承認・却下、部員の在籍状況と学年ロールの管理、年次更新をこのダッシュボードから行えます。
 				</p>
 				<p className="note">

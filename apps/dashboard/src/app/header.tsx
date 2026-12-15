@@ -20,7 +20,7 @@ export function Header({
 	return (
 		<header className="bar">
 			<h1>
-				<a href="/">discord-manager</a>
+				<a href="/">Discord Manager</a>
 			</h1>
 			{sessionName !== null ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>

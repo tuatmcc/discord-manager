@@ -4,7 +4,7 @@ export function LoginView({ screen, next }: { screen: LoginScreen; next: string 
 	if (screen.kind === 'login') {
 		return (
 			<section id="auth-section" className="entry-card auth-message">
-				<h2>MCC 部員管理</h2>
+				<h2>Discord Manager</h2>
 				<p className="note">
 					Discord
 					サーバーの部員情報・学年ロール・入部申請を管理するページです。ログインすると、承認待ちの処理、部員情報の編集、年度の一括進級ができます。
