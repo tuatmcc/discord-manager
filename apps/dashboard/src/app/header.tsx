@@ -43,12 +43,20 @@ export function Header({
 			</div>
 			{sessionName !== null ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-					<Popover.Trigger className="menu-trigger" aria-label="その他の操作">
+					<Popover.Trigger
+						className="menu-trigger"
+						aria-label={pendingCount > 0 ? `その他の操作（承認待ち ${pendingCount} 件）` : 'その他の操作'}
+					>
 						<svg width="24" height="24" fill="currentColor" aria-hidden="true">
 							<circle cx="5" cy="12" r="2" />
 							<circle cx="12" cy="12" r="2" />
 							<circle cx="19" cy="12" r="2" />
 						</svg>
+						{pendingCount > 0 ? (
+							<span className="menu-trigger-badge" aria-hidden="true">
+								{pendingCount}
+							</span>
+						) : null}
 					</Popover.Trigger>
 					<Popover.Portal>
 						<Popover.Positioner align="end" sideOffset={6} className="menu-positioner">
