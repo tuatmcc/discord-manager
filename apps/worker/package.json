@@ -15,6 +15,7 @@
 		"db:generate": "drizzle-kit generate",
 		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.scripts.json",
 		"register:commands": "node scripts/register-commands.ts",
+		"generate:commands": "esbuild scripts/generate-commands.ts --bundle --platform=node --format=esm --target=node24 --outfile=.cloudflare/generate-commands.mjs --log-level=warning && node .cloudflare/generate-commands.mjs",
 		"simulate": "esbuild scripts/simulate.ts --bundle --platform=node --format=esm --target=node24 --outfile=.cloudflare/simulate.mjs --log-level=warning && node .cloudflare/simulate.mjs"
 	},
 	"dependencies": {

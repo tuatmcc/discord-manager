@@ -1,6 +1,6 @@
 import type { DiscordRest } from '../discord/rest';
 import type { GradeRoleClearResult, GradeRoleSetResult } from '../store/contract';
-import { diffGradeRoles, type RoleObservation } from '../domain/role-sync';
+import { diffGradeRoles, gradeForRoleSync, planRoleSync, type RoleObservation } from '../domain/role-sync';
 import type { Database } from './database';
 import * as queries from './queries';
 import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff } from './role-queue';
@@ -27,11 +27,12 @@ export async function syncMemberRoles(params: {
 
 	const observation: RoleObservation = { actualRoleIds, existingRoleIds: params.existingRoleIds };
 	const drift = diffGradeRoles({
-		grade: member.status === 'active' ? member.grade : null,
+		grade: gradeForRoleSync(member),
 		settings: queries.readSettings(params.db),
 		observation,
 	});
-	return queueRoleDiff(params.db, { discordId: params.discordId, missing: drift.missing, unexpected: drift.unexpected });
+	const plan = planRoleSync(drift);
+	return queueRoleDiff(params.db, { discordId: params.discordId, missing: plan.add, unexpected: plan.remove });
 }
 
 export function enqueueAllResync(db: Database): number {

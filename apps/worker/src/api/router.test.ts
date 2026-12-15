@@ -239,27 +239,21 @@ describe('PUT /members/:discordId/grade', () => {
 });
 
 describe('POST /members/sync', () => {
-	it('Discord の在籍状況を反映した件数を返す', async () => {
-		const reconcileMembership = vi.fn<StoreApi['reconcileMembership']>(async () => ({
-			checked: 3,
-			left: 1,
-			reactivated: 2,
-		}));
-		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/members/sync`, { method: 'POST' });
+	it('member.membership.sync を action 経由で呼んで件数を返す', async () => {
+		const runAction = mockRunAction('ok', null, { checked: 3, left: 1, reactivated: 2 });
+		const response = await testApp(runAction).request(`/members/sync`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ checked: 3, left: 1, reactivated: 2 });
-		expect(reconcileMembership).toHaveBeenCalledOnce();
+		expect(runAction).toHaveBeenCalledWith('member.membership.sync', {});
 	});
 
-	it('同期に失敗したら 502 で error を返す', async () => {
-		const reconcileMembership = vi.fn<StoreApi['reconcileMembership']>(async () => {
-			throw new Error('全員がサーバーにいないと判定されたため、同期を中断しました。');
-		});
-		const response = await testApp(mockRunAction(), { reconcileMembership }).request(`/members/sync`, { method: 'POST' });
+	it('action が unavailable を返したら 502 で error を返す', async () => {
+		const message = 'Discord との同期に失敗しました。時間をおいてもう一度試してください。';
+		const response = await testApp(failedRunAction('unavailable', message)).request(`/members/sync`, { method: 'POST' });
 
 		expect(response.status).toBe(502);
-		await expect(response.json()).resolves.toEqual({ error: 'Discord との同期に失敗しました。時間をおいてもう一度試してください。' });
+		await expect(response.json()).resolves.toEqual({ error: message });
 	});
 });
 

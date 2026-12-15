@@ -28,6 +28,14 @@ export type RoleObservation = {
 	existingRoleIds?: ReadonlySet<string>;
 };
 
+/**
+ * ロール同期で使う学年。在籍者（active）以外は学年なしとして扱う。
+ * 表示（check）と実際の同期キュー投入で同じ条件を使うための単一の定義。
+ */
+export function gradeForRoleSync(member: { grade: number | null; status: string }): number | null {
+	return member.status === 'active' ? member.grade : null;
+}
+
 export function diffGradeRoles(params: {
 	grade: number | null;
 	settings: Pick<Settings, 'gradeRoleIds'>;
@@ -57,6 +65,21 @@ export function diffGradeRoles(params: {
 	};
 }
 
+export type RoleSyncPlan = {
+	add: string[];
+	remove: string[];
+};
+
+/**
+ * 同期キューに投入してよい差分。判定できない（`evaluable` でない）ときは空。
+ * 学年不明・対応なし・対応先削除済みの人を自動で剥がさないための fail-safe。
+ * 明示的な解除（登録リセット、対応の付け替え・削除）はこの計画を通らず別経路で積む。
+ */
+export function planRoleSync(drift: RoleDrift): RoleSyncPlan {
+	if (!drift.evaluable) return { add: [], remove: [] };
+	return { add: [...drift.missing], remove: [...drift.unexpected] };
+}
+
 /**
  * 対応表のうち、Discord に実在しないロールを指しているもの。
  * 設定（owned）は書き換えず、報告だけする。
@@ -73,6 +96,8 @@ export function staleGradeRoles(
 export type RoleDriftFacts = {
 	/** 登録情報の学年。null なら学年不明。 */
 	grade: number | null;
+	/** 登録情報の状態。active 以外は学年なしとして判定される。 */
+	status?: string;
 };
 
 export function describeRoleDrift(params: { userId: string; drift: RoleDrift; facts?: RoleDriftFacts }): string[] {
@@ -80,7 +105,9 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 	const gradeText = drift.grade === null ? '学年不明' : storedGradeLabel(drift.grade);
 	const expectedLabel =
 		drift.blocker === 'unknown-grade'
-			? '判定できません（登録情報の学年が不明です）'
+			? facts?.status !== undefined && facts.status !== 'active'
+				? '判定できません（在籍者でないため同期対象外です）'
+				: '判定できません（登録情報の学年が不明です）'
 			: drift.blocker === 'no-mapping'
 				? '未設定（学年とロールの対応がありません）'
 				: drift.blocker === 'missing-role'
@@ -91,18 +118,23 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 
 	const lines = [`**<@${userId}>** ${gradeText}`];
 	if (facts) {
-		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : storedGradeLabel(facts.grade)}`);
+		const statusText = facts.status === undefined ? '' : ` / 状態: ${facts.status}`;
+		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : storedGradeLabel(facts.grade)}${statusText}`);
 	}
 	lines.push(`期待されるロール: ${expectedLabel}`);
 
 	if (drift.blocker === 'unknown-grade') {
-		lines.push('学年が決まっていないため、ずれの有無は判定できません。');
-		lines.push('ダッシュボードの部員詳細で学年を設定してください（`/member roles check` で再確認できます）。');
+		lines.push('学年が決まっていないため、ずれの有無は判定できません。自動では同期しません。');
+		if (facts?.status !== undefined && facts.status !== 'active') {
+			lines.push('在籍者でないため同期対象外です（学年を設定しても、在籍に戻るまでは同期されません）。');
+		} else {
+			lines.push('ダッシュボードの部員詳細で学年を設定してください（`/member roles check` で再確認できます）。');
+		}
 	} else if (drift.blocker === 'no-mapping') {
-		lines.push(`${gradeText}のロールが未登録なので、ずれの有無は判定できません。`);
+		lines.push(`${gradeText}のロールが未登録なので、ずれの有無は判定できません。自動では同期しません。`);
 		lines.push('ダッシュボードの「学年ロール」で対応を登録すると比較できます。');
 	} else if (drift.blocker === 'missing-role') {
-		lines.push('対応しているロールが Discord にありません（削除済み）。');
+		lines.push('対応しているロールが Discord にありません（削除済み）。自動では同期しません。');
 		lines.push('ダッシュボードの「学年とロールの対応」で別のロールに割り当て直すか、対応を削除してください。');
 	} else if (drift.inSync) {
 		lines.push('ずれはありません。');
@@ -112,7 +144,9 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 	}
 
 	if (drift.blocker === 'unknown-grade' && drift.unexpected.length > 0) {
-		lines.push(`学年は不明ですが、学年ロールが付いています: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}（要確認）`);
+		lines.push(
+			`学年は不明ですが、学年ロールが付いています: ${drift.unexpected.map((id) => `<@&${id}>`).join(', ')}（自動では外しません・要確認）`,
+		);
 	}
 
 	return lines;

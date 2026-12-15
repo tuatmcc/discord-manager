@@ -92,6 +92,12 @@ async function runActionById(
 		return { reply: errorNotice('forbidden', 'この操作には管理者権限が必要です。'), pending: null };
 	}
 
+	// 承認専用 action（*.execute 等）は、承認フローを経た実行（approval あり）でしか呼ばれない。
+	// これがないと、汎用ディスパッチ（API/MCP）から承認を迂回して直接実行できてしまう。
+	if (action.internal === true && approval === null) {
+		return { reply: errorNotice('forbidden', 'この操作は承認フローを経てだけ実行できます。'), pending: null };
+	}
+
 	const parsed = action.input.safeParse(rawInput);
 	if (!parsed.success) {
 		return { reply: errorNotice('invalid', `入力内容に誤りがあります。\n${formatIssues(parsed.error)}`), pending: null };

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { api, type ResolvePending } from './api/router';
 import { applyApi } from './api/apply';
@@ -9,13 +9,14 @@ import { SESSION_COOKIE, auth } from './routes/auth';
 import { verifySession } from './auth/session';
 import { discordRestFor, type DiscordRest } from './discord/rest';
 import { resolvePendingForApi, dispatchActionForApi } from './api/actions';
+import { mcp } from './mcp/route';
 import { logError } from './discord/errors';
 import type { RunAction } from './api/router';
 import type { StoreApi } from './store/contract';
 import type { Actor } from './actions/types';
 import type { SessionPayload } from './auth/session';
 
-export const app = new Hono<{
+type AppEnv = {
 	Bindings: Env;
 	Variables: {
 		store: StoreApi;
@@ -27,7 +28,9 @@ export const app = new Hono<{
 		runAction: RunAction;
 		resolvePending: ResolvePending;
 	};
-}>();
+};
+
+export const app = new Hono<AppEnv>();
 
 app.onError((error, c) => {
 	if (error instanceof HTTPException) return error.getResponse();
@@ -43,8 +46,9 @@ app.route('/auth', auth);
 /**
  * 認証は Discord OAuth のセッション Cookie か、共有トークン Bearer（`DASHBOARD_TOKEN` が未設定なら不可）。
  * どちらも無ければ 401。ダッシュボードの操作は、ログイン時に管理権限を確認した利用者だけ。
+ * MCP route も同じ認証・actor・dispatch を共有する（action 層を入口ごとに変えない）。
  */
-app.use('/api/*', async (c, next) => {
+const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
 	const secret = (c.env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET;
 	const sessionCookie = c.req.header('cookie') ?? '';
 	const session = secret ? await verifySession(secret, readCookie(sessionCookie, SESSION_COOKIE) ?? '') : null;
@@ -105,12 +109,17 @@ app.use('/api/*', async (c, next) => {
 		});
 	}
 	await next();
-});
+};
+
+app.use('/api/*', authenticate);
+app.use('/mcp', authenticate);
+app.use('/mcp/*', authenticate);
 
 app.get('/apply', (c) => c.env.ASSETS.fetch(new Request(new URL('/apply.html', c.req.url), { method: 'GET', headers: c.req.raw.headers })));
 
 app.route('/api/apply', applyApi);
 app.route('/api', api);
+app.route('/mcp', mcp);
 
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 

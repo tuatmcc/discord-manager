@@ -11,27 +11,22 @@
 			},
 			{
 				"type": 1,
-				"name": "whoami",
-				"description": "自分の登録情報を表示する"
-			},
-			{
-				"type": 1,
 				"name": "list",
-				"description": "部員一覧を表示する（管理者のみ）",
+				"description": "部員一覧を表示する（表示上限を超えたら grade/status で絞り込む）（管理者のみ）",
 				"options": [
 					{
-						"type": 4,
 						"name": "grade",
-						"description": "学年で絞る",
+						"description": "学年で絞る（省略時は全学年）",
 						"required": false,
+						"type": 4,
 						"min_value": 1,
-						"max_value": 10
+						"max_value": 99
 					},
 					{
-						"type": 3,
 						"name": "status",
-						"description": "状態で絞る",
+						"description": "状態で絞る: pending=未有効化, active=在籍, left=退会",
 						"required": false,
+						"type": 3,
 						"choices": [
 							{
 								"name": "pending",
@@ -51,21 +46,22 @@
 			},
 			{
 				"type": 1,
-				"name": "reset",
-				"description": "登録を削除して入部フローをやり直す（管理者のみ）",
-				"options": [
-					{
-						"type": 6,
-						"name": "user",
-						"description": "対象のユーザー",
-						"required": true
-					}
-				]
+				"name": "pending",
+				"description": "承認待ちの申請を一覧する（管理者のみ）",
+				"options": []
 			},
 			{
 				"type": 1,
-				"name": "pending",
-				"description": "承認待ちの申請を見る（管理者のみ）"
+				"name": "reset",
+				"description": "登録を削除して入部フローをやり直せるようにする（管理者のみ）",
+				"options": [
+					{
+						"name": "user",
+						"description": "リセットする Discord ユーザー ID",
+						"required": true,
+						"type": 6
+					}
+				]
 			},
 			{
 				"type": 2,
@@ -75,17 +71,23 @@
 					{
 						"type": 1,
 						"name": "check",
-						"description": "登録情報の学年と実際のロールのずれを確認する",
+						"description": "登録情報の学年と実際のロールのずれを確認する（管理者のみ）",
 						"options": [
 							{
-								"type": 6,
 								"name": "user",
-								"description": "対象のユーザー（省略時は自分）",
-								"required": false
+								"description": "対象の Discord ユーザー ID（省略時は実行者本人）",
+								"required": false,
+								"type": 6
 							}
 						]
 					}
 				]
+			},
+			{
+				"type": 1,
+				"name": "whoami",
+				"description": "自分の登録情報を表示する",
+				"options": []
 			}
 		]
 	}

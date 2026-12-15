@@ -709,6 +709,7 @@ describe('設定・ロール同期 API', () => {
 		});
 		const clearGradeRole = vi.fn(async () => ({ settings: saved, enqueued: 1 }));
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
+		const getMember = vi.fn(async (discordId: string) => ({ discordId }));
 		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
 		const listRoleJobs = vi.fn(roleJobs);
@@ -726,6 +727,7 @@ describe('設定・ロール同期 API', () => {
 					clearGradeRole,
 					getSettings,
 					syncMemberRoles,
+					getMember,
 					enqueueRoleResync,
 					roleQueueStatus,
 					listRoleJobs,
@@ -940,6 +942,43 @@ describe('設定・ロール同期 API', () => {
 		await expect(response.json()).resolves.toEqual({ queued: 1, status: queue });
 		expect(syncMemberRoles).toHaveBeenCalledWith(roleId);
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
+	});
+
+	it('未認証の /mcp は 401、Bearer 認証済みの tools/list は 200', async () => {
+		const { env } = tokenEnv();
+		const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+		const unauthenticated = await app.request(
+			'/mcp',
+			{ method: 'POST', headers: { 'content-type': 'application/json' }, body },
+			env,
+			executionCtx,
+		);
+		expect(unauthenticated.status).toBe(401);
+
+		const response = await app.request(
+			'/mcp',
+			{ method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer secret' }, body },
+			env,
+			executionCtx,
+		);
+		expect(response.status).toBe(200);
+		const json = (await response.json()) as { result: { tools: { name: string }[] } };
+		expect(json.result.tools.map((tool) => tool.name)).toContain('member_roles_check');
+		expect(json.result.tools.map((tool) => tool.name)).not.toContain('member_reset_execute');
+	});
+
+	it('GET /api/actions はカタログを返し、未認証は 401', async () => {
+		const { env } = tokenEnv();
+
+		const unauthenticated = await app.request('/api/actions', {}, env, executionCtx);
+		expect(unauthenticated.status).toBe(401);
+
+		const response = await app.request('/api/actions', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		expect(response.status).toBe(200);
+		const json = (await response.json()) as { actions: { id: string; guidance: string | null }[] };
+		const check = json.actions.find((action) => action.id === 'member.roles.check');
+		expect(check?.guidance).toContain('自動同期でもキューを積まない');
 	});
 
 	it('GET /api/roles は @everyone と連携アプリのロール、bot より上のロールを除いて返す', async () => {

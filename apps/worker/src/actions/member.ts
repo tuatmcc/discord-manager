@@ -6,7 +6,7 @@ import { logError } from '../discord/errors';
 import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
 import type { Member } from '../domain/types';
-import { describeRoleDrift, diffGradeRoles } from '../domain/role-sync';
+import { describeRoleDrift, diffGradeRoles, gradeForRoleSync } from '../domain/role-sync';
 import { storedGradeLabel } from '../domain/grade';
 import { assignableGradeInput, storedGradeInput } from './grade-input';
 
@@ -33,16 +33,20 @@ const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().
 const optionalGrade = z.preprocess(blankToUndefined, assignableGradeInput.optional());
 
 const registrationFields = {
-	username: z.string().optional(),
-	display_name: z.string().trim().min(1).max(100),
+	username: z.string().optional().describe('Discord ユーザー名（省略可）'),
+	display_name: z.string().trim().min(1).max(100).describe('表示名'),
 	// コマンド / モーダルの項目名（Discord は小文字のみ許可）に合わせる
-	grade: optionalGrade,
-	full_name: optionalText(100),
-	student_id: optionalText(50),
-	profile: z.record(z.string().min(1).max(50), z.string().max(500)).optional(),
+	grade: optionalGrade.describe('学年。省略すると学年不明'),
+	full_name: optionalText(100).describe('本名（個人情報。省略可）'),
+	student_id: optionalText(50).describe('学籍番号（個人情報。省略可）'),
+	profile: z.record(z.string().min(1).max(50), z.string().max(500)).optional().describe('上記以外の登録項目（キー→値）'),
 };
 
-const registerExecuteInput = z.object({ user: snowflake, ...registrationFields, activate: z.boolean().optional() });
+const registerExecuteInput = z.object({
+	user: snowflake.describe('対象の Discord ユーザー ID'),
+	...registrationFields,
+	activate: z.boolean().optional().describe('承認後に在籍者として有効化するか'),
+});
 
 type Registration = {
 	user: string;
@@ -77,7 +81,11 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	if (member.status === 'active') {
 		try {
 			const sync = await ctx.store.syncMemberRoles(member.discordId);
-			lines.push(sync.queued > 0 ? `学年ロール: ${sync.queued} 件をキューに追加しました。` : '学年ロール: 登録情報と一致しています。');
+			lines.push(
+				sync.queued > 0
+					? `学年ロール: ${sync.queued} 件をキューに追加しました。`
+					: '学年ロール: キューに追加する差分はありません（一致しているか、学年未設定など判定できない状態です）。',
+			);
 		} catch (error) {
 			logError('role sync failed after register', error, { discordId: member.discordId });
 			lines.push('学年ロール: 同期に失敗しました（ダッシュボードの「全員を再同期」でやり直せます）。');
@@ -95,14 +103,19 @@ function describeMember(member: Member): string {
 	return `- <@${member.discordId}> ${grade} / ${member.status}`;
 }
 
-function memberReply(body: string): Reply {
-	return { kind: 'reply', components: [container([text(truncate(body))]), separator()] };
+function memberReply(body: string, data?: unknown): Reply {
+	return data === undefined
+		? { kind: 'reply', components: [container([text(truncate(body))]), separator()] }
+		: { kind: 'reply', components: [container([text(truncate(body))]), separator()], data };
 }
 
 export const memberWhoami = defineAction({
 	id: 'member.whoami',
 	description: '自分の登録情報を表示する',
+	guidance: '実行者自身の登録情報（個人情報を含む）を表示する。MCP には公開しない。',
 	permission: 'member',
+	surfaces: { discord: true },
+	readOnly: true,
 	input: z.object({}),
 	async run(ctx) {
 		const detail = await ctx.store.getMemberDetail(ctx.actor.id);
@@ -123,30 +136,75 @@ export const memberWhoami = defineAction({
 
 export const memberList = defineAction({
 	id: 'member.list',
-	description: '部員一覧を表示する（表示上限を超えたら grade / status で絞り込む）',
+	description: '部員一覧を表示する（表示上限を超えたら grade/status で絞り込む）',
+	guidance:
+		'個人情報（本名・学籍番号など）は含まない。表示上限を超えた場合は末尾が省略されるので、grade / status で絞り込んで再取得すること。',
 	permission: 'admin',
+	surfaces: { discord: true, mcp: true },
+	readOnly: true,
 	input: z.object({
-		grade: storedGradeInput.optional(),
-		status: z.enum(['pending', 'active', 'left']).optional(),
+		grade: storedGradeInput.optional().describe('学年で絞る（省略時は全学年）'),
+		status: z.enum(['pending', 'active', 'left']).optional().describe('状態で絞る: pending=未有効化, active=在籍, left=退会'),
 	}),
 	async run(ctx, input) {
 		const members = await ctx.store.listMembers({ grade: input.grade, status: input.status });
-		if (members.length === 0) return memberReply('該当する部員はいません。');
+		const data = {
+			count: members.length,
+			grade: input.grade ?? null,
+			status: input.status ?? null,
+			members: members.map((member) => ({
+				discordId: member.discordId,
+				displayName: member.displayName,
+				grade: member.grade,
+				status: member.status,
+			})),
+		};
+		if (members.length === 0) return memberReply('該当する部員はいません。', data);
 
 		const body = members.map(describeMember).join('\n');
 		const header = `**部員 ${members.length} 人**（grade=${input.grade ?? 'all'}, status=${input.status ?? 'all'}）`;
 		const fullText = [header, body].join('\n');
-		if (fullText.length <= MAX_TEXT_LENGTH) return memberReply(fullText);
+		if (fullText.length <= MAX_TEXT_LENGTH) return memberReply(fullText, data);
 
 		const notice = '（表示上限により一部を省略しました。grade / status で絞り込んでください。）';
-		return memberReply([truncate(fullText, MAX_TEXT_LENGTH - notice.length - 1), notice].join('\n'));
+		return memberReply([truncate(fullText, MAX_TEXT_LENGTH - notice.length - 1), notice].join('\n'), data);
+	},
+});
+
+export const memberMembershipSync = defineAction({
+	id: 'member.membership.sync',
+	description: 'Discord の在籍を確認して登録情報へ反映する',
+	guidance:
+		'全登録者の Discord 在籍をその場で確認し、不在なら left、復帰なら active＋学年ロール再同期へ遷移させる。普段は日次 cron でも同じ処理が走る。' +
+		'全員不在と判定される異常時は中断する（誤判定で全員を退会扱いにしないガード）。ロール自体の付与・解除はここでは行わない。',
+	permission: 'admin',
+	surfaces: { mcp: true },
+	destructive: true,
+	idempotent: true,
+	input: z.object({}),
+	async run(ctx) {
+		try {
+			const result = await ctx.store.reconcileMembership();
+			return memberReply(`在籍同期: 確認 ${result.checked} 人 / 退会に遷移 ${result.left} 人 / 復帰 ${result.reactivated} 人`, result);
+		} catch (error) {
+			logError('membership sync failed', error, {});
+			return {
+				kind: 'error',
+				code: 'unavailable',
+				components: [container([text('Discord との同期に失敗しました。時間をおいてもう一度試してください。')]), separator()],
+			} satisfies Reply;
+		}
 	},
 });
 
 export const memberRegisterExecute = defineAction({
 	id: REGISTER_EXECUTE_ACTION_ID,
 	description: '承認済みの入部申請から部員を登録する',
+	guidance:
+		'承認専用。入部申請の承認フローを経たときだけ実行される。通常の入口（Discord/API/MCP）からは実行できない。登録時は本人の同意範囲で個人情報を保存し、在籍者なら学年ロールの同期キューも積む。',
 	permission: 'admin',
+	surfaces: {},
+	internal: true,
 	input: registerExecuteInput,
 	async run(ctx, input) {
 		return registerMember(ctx, input);
@@ -156,12 +214,25 @@ export const memberRegisterExecute = defineAction({
 export const memberRoles = defineAction({
 	id: 'member.roles.check',
 	description: '登録情報の学年と実際のロールのずれを確認する',
+	guidance:
+		'読み取り専用。ロールは変更しない。正は登録情報の学年と「学年→ロール対応」、実際のロールは Discord の観測値。比較対象は対応表にある学年ロールだけで、それ以外のロールには触らない。' +
+		'学年不明（非在籍者も同じ扱い）・対応なし・対応先ロール削除済みのときは evaluable=false（blocker あり）で、ずれの有無は判定できず、自動同期でもキューを積まない（剥がさない）。' +
+		'結果は data（grade / expectedRoleId / missing / unexpected / evaluable / blocker / inSync）でも返る。',
 	permission: 'admin',
-	input: z.object({ user: snowflake.optional() }),
+	surfaces: { discord: true, mcp: true },
+	readOnly: true,
+	input: z.object({ user: snowflake.optional().describe('対象の Discord ユーザー ID（省略時は実行者本人）') }),
 	async run(ctx, input) {
 		const userId = input.user ?? ctx.actor.id;
 		const detail = await ctx.store.getMemberDetail(userId);
-		if (!detail) return memberReply(`<@${userId}> は登録されていません。`);
+		if (!detail) {
+			return {
+				kind: 'error',
+				code: 'invalid',
+				components: [container([text(truncate(`<@${userId}> は登録されていません。`))]), separator()],
+				data: { userId, registered: false },
+			} satisfies Reply;
+		}
 
 		const settings = await ctx.store.getSettings();
 		const discordMember = (await ctx.rest.getMember(userId)) as APIGuildMember;
@@ -172,12 +243,24 @@ export const memberRoles = defineAction({
 			logError('role check: failed to fetch guild roles', error);
 		}
 		const drift = diffGradeRoles({
-			grade: detail.member.grade,
+			// 同期と同じ条件で判定する（非在籍者は学年なし扱い）。これにより check が同期の予測になる。
+			grade: gradeForRoleSync(detail.member),
 			settings,
 			observation: { actualRoleIds: discordMember.roles, existingRoleIds },
 		});
 
-		const facts = { grade: detail.member.grade };
-		return memberReply(describeRoleDrift({ userId, drift, facts }).join('\n'));
+		const facts = { grade: detail.member.grade, status: detail.member.status };
+		return memberReply(describeRoleDrift({ userId, drift, facts }).join('\n'), {
+			userId,
+			status: detail.member.status,
+			grade: detail.member.grade,
+			effectiveGrade: drift.grade,
+			expectedRoleId: drift.expectedRoleId,
+			missing: drift.missing,
+			unexpected: drift.unexpected,
+			evaluable: drift.evaluable,
+			blocker: drift.blocker,
+			inSync: drift.inSync,
+		});
 	},
 });

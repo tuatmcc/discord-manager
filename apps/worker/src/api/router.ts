@@ -13,6 +13,7 @@ import { notifyPendingApproval } from '../discord/pending-notification';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
 import type { ActionOutcome } from '../actions/outcome';
+import { actionCatalog } from '../actions/registry';
 export type { ApplyApiType } from './apply';
 
 const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
@@ -90,6 +91,10 @@ function pendingDecision(verb: 'approve' | 'deny') {
 }
 
 export const api = new Hono<ApiEnv>()
+	.get('/actions', async (c) => {
+		// action 定義が正。ダッシュボードと MCP はこのカタログを配布元にする（コード共有はしない）。
+		return c.json({ actions: actionCatalog() });
+	})
 	.get('/settings', async (c) => {
 		return c.json({ settings: await c.get('store').getSettings() });
 	})
@@ -259,17 +264,18 @@ export const api = new Hono<ApiEnv>()
 		return c.json({ members });
 	})
 	.post('/members/sync', async (c) => {
-		try {
-			return c.json(await c.get('store').reconcileMembership());
-		} catch (error) {
-			logError('api: failed to reconcile membership', error);
-			return c.json({ error: 'Discord との同期に失敗しました。時間をおいてもう一度試してください。' }, 502);
-		}
+		const outcome = await c.get('runAction')('member.membership.sync', {});
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		return c.json(outcome.data ?? {});
 	})
 	.post('/members/:discordId/sync-roles', async (c) => {
-		const store = c.get('store');
-		const result = await store.syncMemberRoles(c.req.param('discordId'));
-		return c.json({ queued: result.queued, status: await store.roleQueueStatus() });
+		const discordId = c.req.param('discordId');
+		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+
+		const outcome = await c.get('runAction')('member.roles.sync', { user: discordId });
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		const { queued } = outcome.data as { queued: number };
+		return c.json({ queued, status: await c.get('store').roleQueueStatus() });
 	})
 	.put(
 		'/members/:discordId/grade',
@@ -305,9 +311,10 @@ export const api = new Hono<ApiEnv>()
 		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
 	})
 	.post('/sync-roles', async (c) => {
-		const store = c.get('store');
-		const { enqueued } = await store.enqueueRoleResync();
-		return c.json({ enqueued, status: await store.roleQueueStatus() });
+		const outcome = await c.get('runAction')('member.roles.syncAll', {});
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		const { enqueued } = outcome.data as { enqueued: number };
+		return c.json({ enqueued, status: await c.get('store').roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('store').getMemberDetail(c.req.param('discordId'));

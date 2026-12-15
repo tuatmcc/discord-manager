@@ -917,6 +917,29 @@ describe('action の成否を監査に残す', () => {
 		expect(audits).toEqual([{ actorId: admin.id, action: 'test.missing', target: undefined, detail: { ok: false, code: 'invalid' } }]);
 	});
 
+	it('承認専用（internal）action は汎用実行では拒否され、実行されない', async () => {
+		const { store, audits } = storeWithAudits();
+		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
+		defineAction({
+			id: 'test.internalOnly',
+			description: 'test',
+			permission: 'admin',
+			internal: true,
+			input: z.object({}),
+			run,
+		});
+
+		const result = await dispatchActionForApi({ actor: admin, store, rest: testRest }, 'test.internalOnly', {});
+
+		expect(result.status).toBe('error');
+		expect(result.code).toBe('forbidden');
+		expect(result.message).toContain('承認フロー');
+		expect(run).not.toHaveBeenCalled();
+		expect(audits).toEqual([
+			{ actorId: admin.id, action: 'test.internalOnly', target: undefined, detail: { ok: false, code: 'forbidden' } },
+		]);
+	});
+
 	it('登録されていない対象は invalid で ok:false を残す', async () => {
 		const discordId = '111111111111111111';
 		for (const actionId of ['member.grade', 'member.reset']) {

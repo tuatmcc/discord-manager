@@ -15,12 +15,17 @@ function errorReply(code: ActionErrorCode, body: string): Reply {
 	return { kind: 'error', code, components: [container([text(body)]), separator()] };
 }
 
-const fiscalYearInput = z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100).optional() });
+const fiscalYearInput = z.object({
+	fiscal_year: z.coerce.number().int().min(2000).max(2100).optional().describe('対象年度（省略時は設定の年度開始月から算出）'),
+});
 
 export const yearRollover = defineAction({
 	id: 'year.rollover',
 	description: '一括進級のプレビューを承認待ちに追加する',
+	guidance:
+		'この操作自体は進級しない。対象者と進める学年のプレビューを承認待ちに追加する。承認されると year.rollover.start が学年を進め、対象者へ DM を送り、学年ロール再同期を積む（裏で実行され完了通知は無い）。同一年度は二重実行できない。',
 	permission: 'admin',
+	surfaces: { mcp: true },
 	input: fiscalYearInput,
 	async run(ctx, input) {
 		const settings = await ctx.store.getSettings();
@@ -88,9 +93,15 @@ export const yearRollover = defineAction({
 export const yearRolloverStart = defineAction({
 	id: 'year.rollover.start',
 	description: '承認済みの一括進級を適用し、対象者への DM をキューに追加する',
+	guidance: '承認専用。裏で実行され、結果はログと監査のみ（呼び出し元へ完了結果は返らない）。origin（更新リンク用 URL の起点）が必須。',
 	permission: 'admin',
+	surfaces: {},
+	internal: true,
 	background: true,
-	input: z.object({ fiscal_year: z.coerce.number().int().min(2000).max(2100) }),
+	destructive: true,
+	input: z.object({
+		fiscal_year: z.coerce.number().int().min(2000).max(2100).describe('対象年度'),
+	}),
 	async run(ctx, input) {
 		if (ctx.origin === undefined) {
 			return errorReply('invalid', '更新リンクの origin が分かりません。ダッシュボードからやり直してください。');
@@ -142,8 +153,14 @@ export const yearRolloverStart = defineAction({
 export const memberPromotionUnreachable = defineAction({
 	id: 'member.promotion.unreachable',
 	description: 'DM を送れなかった人の確認を記録する',
+	guidance: '承認専用。一括進級で DM を送れなかった人の確認を監査に記録するだけ。他の状態は変えない。',
 	permission: 'admin',
-	input: z.object({ fiscal_year: z.coerce.number().int(), discord_ids: z.array(z.string()).optional() }),
+	surfaces: {},
+	internal: true,
+	input: z.object({
+		fiscal_year: z.coerce.number().int().describe('対象年度'),
+		discord_ids: z.array(z.string()).optional().describe('DM を送れなかった人の Discord ユーザー ID 一覧'),
+	}),
 	async run(ctx, input) {
 		const ids = input.discord_ids ?? [];
 		await ctx.store.recordAudit({

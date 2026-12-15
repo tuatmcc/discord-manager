@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeRoleDrift, diffGradeRoles, staleGradeRoles } from './role-sync';
+import { describeRoleDrift, diffGradeRoles, gradeForRoleSync, planRoleSync, staleGradeRoles } from './role-sync';
 
 const settings = { gradeRoleIds: { 1: 'r1', 2: 'r2', 3: 'r3', 4: 'r4' } };
 const noMapping = { gradeRoleIds: {} };
@@ -59,6 +59,42 @@ describe('diffGradeRoles', () => {
 
 		expect(drift).toMatchObject({ blocker: null, evaluable: true, inSync: false });
 		expect(drift.missing).toEqual(['r3']);
+	});
+});
+
+describe('planRoleSync', () => {
+	it('判定できるときだけ missing / unexpected をキュー投入対象にする', () => {
+		const drift = diffGradeRoles({ grade: 3, settings, observation: { actualRoleIds: ['r2'] } });
+		expect(planRoleSync(drift)).toEqual({ add: ['r3'], remove: ['r2'] });
+	});
+
+	it('学年不明では何も積まない（既存ロールを自動で剥がさない）', () => {
+		const drift = diffGradeRoles({ grade: null, settings, observation: { actualRoleIds: ['r3'] } });
+		expect(drift.evaluable).toBe(false);
+		expect(planRoleSync(drift)).toEqual({ add: [], remove: [] });
+	});
+
+	it('対応なしでは何も積まない', () => {
+		const drift = diffGradeRoles({ grade: 3, settings: noMapping, observation: { actualRoleIds: ['r3'] } });
+		expect(planRoleSync(drift)).toEqual({ add: [], remove: [] });
+	});
+
+	it('対応先が削除済みでは何も積まない', () => {
+		const drift = diffGradeRoles({
+			grade: 3,
+			settings,
+			observation: { actualRoleIds: ['r2'], existingRoleIds: new Set(['r1', 'r2', 'r4']) },
+		});
+		expect(drift.blocker).toBe('missing-role');
+		expect(planRoleSync(drift)).toEqual({ add: [], remove: [] });
+	});
+});
+
+describe('gradeForRoleSync', () => {
+	it('在籍者は登録学年、非在籍者は学年なしとして扱う', () => {
+		expect(gradeForRoleSync({ grade: 3, status: 'active' })).toBe(3);
+		expect(gradeForRoleSync({ grade: 3, status: 'left' })).toBeNull();
+		expect(gradeForRoleSync({ grade: 3, status: 'pending' })).toBeNull();
 	});
 });
 

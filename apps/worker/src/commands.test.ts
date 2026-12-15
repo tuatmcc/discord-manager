@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../commands.json';
 import './actions';
+import { buildDiscordCommands } from './actions/discord-commands';
 import { getAction } from './actions/registry';
 
 type ManifestOption = {
@@ -37,6 +38,10 @@ function shapeKeys(schema: unknown): string[] {
 
 describe('commands.json と操作層の対応', () => {
 	const commands = manifest as ManifestCommand[];
+
+	it('commands.json は registry から生成された内容と一致する（手書きしない）', () => {
+		expect(manifest).toEqual(buildDiscordCommands());
+	});
 
 	it('サブコマンドには対応する action がある', () => {
 		for (const command of commands) {

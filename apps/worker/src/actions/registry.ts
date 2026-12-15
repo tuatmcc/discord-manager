@@ -15,6 +15,44 @@ export function getAction(id: string): AnyActionDefinition | undefined {
 	return registry.get(id);
 }
 
+export function listActions(): AnyActionDefinition[] {
+	return [...registry.values()];
+}
+
+/** 説明（`.describe()`）を保持した JSON Schema。カタログ API と MCP inputSchema の正。 */
+export function actionInputSchema(action: AnyActionDefinition): Record<string, unknown> {
+	return z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
+}
+
+export type ActionCatalogEntry = {
+	id: string;
+	description: string;
+	guidance: string | null;
+	permission: 'member' | 'admin';
+	surfaces: { discord: boolean; mcp: boolean };
+	internal: boolean;
+	readOnly: boolean;
+	destructive: boolean;
+	idempotent: boolean;
+	inputSchema: Record<string, unknown>;
+};
+
+/** 全 action の公開用カタログ。API と MCP はこれを正として配布する。 */
+export function actionCatalog(): ActionCatalogEntry[] {
+	return listActions().map((action) => ({
+		id: action.id,
+		description: action.description,
+		guidance: action.guidance ?? null,
+		permission: action.permission,
+		surfaces: { discord: action.surfaces?.discord === true, mcp: action.surfaces?.mcp === true },
+		internal: action.internal === true,
+		readOnly: action.readOnly === true,
+		destructive: action.destructive === true,
+		idempotent: action.idempotent === true,
+		inputSchema: actionInputSchema(action),
+	}));
+}
+
 export function actionInputSignature(action: AnyActionDefinition): string {
 	return JSON.stringify(structuralSchema(z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' })));
 }

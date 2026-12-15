@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { actionInputSignature, defineAction, isPendingExecutable } from './registry';
+import { actionCatalog, actionInputSchema, actionInputSignature, defineAction, isPendingExecutable } from './registry';
 
 function action(id: string, input: z.ZodTypeAny) {
 	return defineAction({
@@ -39,6 +39,36 @@ describe('actionInputSignature', () => {
 		const loose = action('test.signatureLoose', z.object({ user: z.string() }));
 		const strict = action('test.signatureStrict', z.object({ user: z.string().min(5) }));
 		expect(actionInputSignature(loose)).toBe(actionInputSignature(strict));
+	});
+});
+
+describe('actionInputSchema / actionCatalog', () => {
+	it('フィールドの説明（.describe()）を保持した JSON Schema を作る', () => {
+		const definition = defineAction({
+			id: 'test.described',
+			description: '説明付き',
+			guidance: '長い説明',
+			permission: 'admin',
+			surfaces: { mcp: true },
+			input: z.object({ user: z.string().describe('対象のユーザー ID') }),
+			async run() {
+				return { kind: 'reply' as const, components: [] };
+			},
+		});
+
+		const schema = actionInputSchema(definition) as { properties?: Record<string, { description?: string }> };
+		expect(schema.properties?.user?.description).toBe('対象のユーザー ID');
+
+		const entry = actionCatalog().find((candidate) => candidate.id === 'test.described');
+		expect(entry).toMatchObject({
+			description: '説明付き',
+			guidance: '長い説明',
+			permission: 'admin',
+			surfaces: { discord: false, mcp: true },
+			internal: false,
+			readOnly: false,
+			destructive: false,
+		});
 	});
 });
 

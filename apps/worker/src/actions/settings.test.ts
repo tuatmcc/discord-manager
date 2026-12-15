@@ -6,7 +6,7 @@ import * as queries from '../agent/queries';
 import { withTestDatabase, type TestDatabase } from '../testing/test-database';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import { approvalChannelClear, approvalChannelSet, autoRolloverSet, gradeRoleClear, gradeRoleSet } from './settings';
+import { approvalChannelClear, approvalChannelSet, autoRolloverSet, gradeRoleClear, gradeRoleSet, memberRolesSync } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
 const GUILD_ID = '967510601578446941';
@@ -253,6 +253,36 @@ describe('settings.autoRollover.set', () => {
 
 			await autoRolloverSet.run(context(db), { autoRollover: false });
 			expect(queries.readSettings(db).autoRollover).toBe(false);
+		}));
+});
+
+describe('member.roles.sync', () => {
+	it('未登録メンバーは invalid で、同期を呼ばない', () =>
+		withTestDatabase(async (db) => {
+			const ctx = context(db);
+			const syncMemberRoles = vi.fn(async () => ({ queued: 3 }));
+			Object.assign(ctx.store, { getMember: async () => null, syncMemberRoles });
+
+			const reply = await memberRolesSync.run(ctx, { user: CHANNEL_A });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('invalid');
+			expect(syncMemberRoles).not.toHaveBeenCalled();
+		}));
+
+	it('登録済みメンバーは差分キュー件数を data でも返す', () =>
+		withTestDatabase(async (db) => {
+			const ctx = context(db);
+			const syncMemberRoles = vi.fn(async () => ({ queued: 2 }));
+			Object.assign(ctx.store, { getMember: async () => ({ discordId: CHANNEL_A }), syncMemberRoles });
+
+			const reply = await memberRolesSync.run(ctx, { user: CHANNEL_A });
+
+			expect(reply.kind).toBe('reply');
+			if (reply.kind !== 'reply') return;
+			expect(reply.data).toEqual({ user: CHANNEL_A, queued: 2 });
+			expect(syncMemberRoles).toHaveBeenCalledWith(CHANNEL_A);
 		}));
 });
 

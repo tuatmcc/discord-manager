@@ -4,7 +4,7 @@ import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
-import { memberRegisterExecute } from './member';
+import { memberMembershipSync, memberRegisterExecute, memberRoles } from './member';
 
 const TARGET = '111111111111111111';
 
@@ -84,5 +84,84 @@ describe('member.register.execute', () => {
 		const { ctx } = context();
 		const reply = await memberRegisterExecute.run(ctx, { user: TARGET, display_name: 'OKAZU', activate: true });
 		expect(replyText(reply)).toContain('学年が未設定');
+	});
+});
+
+describe('member.roles.check', () => {
+	function checkContext(member: Member) {
+		const store = {
+			getMemberDetail: async () => ({ member, profile: {}, history: [] }),
+			getSettings: async () => ({ fiscalStartMonth: 4, gradeRoleIds: { 3: 'r3' }, approvalChannelId: null, autoRollover: false }),
+		} as unknown as StoreApi;
+		const rest = {
+			getMember: async () => ({ roles: ['r3'] }),
+			getGuildRoles: async () => [{ id: 'r3' }],
+		} as unknown as DiscordRest;
+		const ctx: ActionContext = { actor: { id: 'admin', name: 'admin', isAdmin: true }, store, rest, approval: null };
+		return ctx;
+	}
+
+	const baseMember: Member = {
+		discordId: TARGET,
+		displayName: 'OKAZU',
+		status: 'active',
+		grade: 3,
+		joinedAt: 1,
+		approvedAt: 2,
+		leftAt: null,
+		consentAt: 1,
+		source: 'command',
+		updatedAt: 3,
+	};
+
+	it('非在籍者は学年なしとして判定し、data でも返す', async () => {
+		const reply = await memberRoles.run(checkContext({ ...baseMember, status: 'left' }), { user: TARGET });
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(reply.data).toMatchObject({ status: 'left', grade: 3, effectiveGrade: null, evaluable: false, blocker: 'unknown-grade' });
+		expect(replyText(reply)).toContain('在籍者でないため同期対象外です');
+	});
+
+	it('未登録ユーザーは invalid で返す', async () => {
+		const ctx = checkContext(baseMember);
+		Object.assign(ctx.store, { getMemberDetail: async () => null });
+
+		const reply = await memberRoles.run(ctx, { user: TARGET });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+	});
+});
+
+describe('member.membership.sync', () => {
+	it('結果を data でも返す', async () => {
+		const ctx = context().ctx;
+		Object.assign(ctx.store, { reconcileMembership: async () => ({ checked: 3, left: 1, reactivated: 2 }) });
+
+		const reply = await memberMembershipSync.run(ctx, {});
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(reply.data).toEqual({ checked: 3, left: 1, reactivated: 2 });
+	});
+
+	it('同期に失敗したら unavailable の error を返す', async () => {
+		const ctx = context().ctx;
+		Object.assign(ctx.store, {
+			reconcileMembership: async () => {
+				throw new Error('boom');
+			},
+		});
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const reply = await memberMembershipSync.run(ctx, {});
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('unavailable');
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });

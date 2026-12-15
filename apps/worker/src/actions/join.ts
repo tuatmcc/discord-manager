@@ -8,14 +8,13 @@ import type { Reply } from './types';
 /** Web フォームのパス。dashboard の `/apply` が処理する。 */
 export const APPLY_PATH = '/apply';
 
-function reply(body: string, components: ReturnType<typeof container>[] = []): Reply {
-	return { kind: 'reply', components: components.length > 0 ? components : [container([text(body)]), separator()] };
-}
-
 export const memberApply = defineAction({
 	id: 'member.apply',
 	description: '入部申請の Web フォームの URL を返す',
+	guidance: '副作用はない。入部申請フォーム（認可用）の URL を返すだけ。申請の提出・登録はこの操作では行わない。',
 	permission: 'member',
+	surfaces: { discord: true },
+	readOnly: true,
 	input: z.object({}),
 	async run(ctx) {
 		const origin = ctx.origin ?? 'https://discord-manager.tuatmcc-com.workers.dev';
@@ -42,11 +41,24 @@ export const memberApply = defineAction({
 export const memberPending = defineAction({
 	id: 'member.pending',
 	description: '承認待ちの申請を一覧する',
+	guidance: '開いている承認待ちを一覧する（表示は最大4件まで）。承認・却下はこの操作では行わない。',
 	permission: 'admin',
+	surfaces: { discord: true, mcp: true },
+	readOnly: true,
 	input: z.object({}),
 	async run(ctx) {
 		const pending = await ctx.store.listPending('open');
-		if (pending.length === 0) return reply('承認待ちの申請はありません。');
+		const data = {
+			count: pending.length,
+			pending: pending.map((item) => ({
+				id: item.id,
+				summary: item.summary.split('\n')[0] ?? item.summary,
+				requestedBy: item.requestedBy,
+			})),
+		};
+		if (pending.length === 0) {
+			return { kind: 'reply', components: [container([text('承認待ちの申請はありません。')]), separator()], data } satisfies Reply;
+		}
 
 		const shown = pending.slice(0, 4);
 		const lines = [`**承認待ち ${pending.length} 件**`];
@@ -61,6 +73,7 @@ export const memberPending = defineAction({
 		return {
 			kind: 'reply',
 			components: [container([text(lines.join('\n'))]), separator(), ...(buttons.length > 0 ? [actionRow(buttons)] : [])],
+			data,
 		};
 	},
 });
