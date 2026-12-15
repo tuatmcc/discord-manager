@@ -377,7 +377,7 @@ td {
 }
 
 .menu-badge[data-empty] {
-	background: transparent;
+	background: var(--color-highlight);
 	color: var(--color-fg-muted);
 }
 
