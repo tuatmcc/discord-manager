@@ -36,6 +36,43 @@ h1 {
 	padding-left: 1.5rem;
 }
 
+.overview-features {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	gap: 1rem;
+	margin: 0 0 2rem;
+	padding: 0;
+	list-style: none;
+}
+
+.overview-feature {
+	padding: 1rem;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+}
+
+.overview-feature-icon {
+	display: inline-flex;
+	padding: 0.5rem;
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.overview-feature-title {
+	margin: 0.75rem 0 0;
+	font-size: 1rem;
+	font-weight: 600;
+	color: var(--color-fg-strong);
+}
+
+.overview-feature p {
+	margin: 0.4rem 0 0;
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+}
+
 .overview-config {
 	overflow-x: auto;
 	margin: 0 0 2rem;
