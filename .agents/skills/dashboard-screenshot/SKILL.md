@@ -81,6 +81,14 @@ node .agents/skills/dashboard-screenshot/scripts/screenshot.mjs --url http://127
 トップページは `--url http://127.0.0.1:8787/` で撮影する。
 ページ全体を撮りたいときは `--full-page` を付け、入部フォームなどログイン不要なページは `--no-login` を付ける。
 画面サイズは `--width` と `--height` で変えられる。
+スマホの画面で確認したいときは `--mobile` を付ける。
+`--mobile` を付けると iPhone 相当の390x844ビューポート、タッチ操作、モバイルのユーザーエージェントで撮影する。
+`--width` と `--height` を同時に指定したときはそちらが優先されるため、タブレット等の別サイズもこの組み合わせで撮れる。
+
+```bash
+node .agents/skills/dashboard-screenshot/scripts/screenshot.mjs --mobile --url http://127.0.0.1:8787/ --out /tmp/opencode/home-mobile.png
+```
+
 要素が表示されてから撮りたいときは `--selector` に CSS セレクタを指定し、待ち時間を延ばしたいときは `--delay` を増やす。
 
 撮ったら画像を read ツールで実際に見て、部員一覧と承認待ちと設定の内容が映っているか確認する。

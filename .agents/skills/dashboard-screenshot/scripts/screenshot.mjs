@@ -58,8 +58,9 @@ const { values } = parseArgs({
 	options: {
 		url: { type: 'string', default: 'http://127.0.0.1:8787/' },
 		out: { type: 'string', default: 'screenshot.png' },
-		width: { type: 'string', default: '1280' },
-		height: { type: 'string', default: '800' },
+		width: { type: 'string' },
+		height: { type: 'string' },
+		mobile: { type: 'boolean', default: false },
 		'full-page': { type: 'boolean', default: false },
 		'no-login': { type: 'boolean', default: false },
 		selector: { type: 'string' },
@@ -80,8 +81,9 @@ if (!values['no-login']) {
 
 const target = new URL(values.url ?? 'http://127.0.0.1:8787/');
 const out = resolve(values.out ?? 'screenshot.png');
-const width = Number(values.width ?? 1280);
-const height = Number(values.height ?? 800);
+const mobile = values.mobile === true;
+const width = Number(values.width ?? (mobile ? 390 : 1280));
+const height = Number(values.height ?? (mobile ? 844 : 800));
 const delay = Number(values.delay ?? 800);
 
 const browser = await chromium.launch({
@@ -90,7 +92,18 @@ const browser = await chromium.launch({
 });
 
 try {
-	const context = await browser.newContext({ viewport: { width, height } });
+	const context = await browser.newContext({
+		viewport: { width, height },
+		...(mobile
+			? {
+					isMobile: true,
+					hasTouch: true,
+					deviceScaleFactor: 2,
+					userAgent:
+						'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+				}
+			: {}),
+	});
 	if (!values['no-login']) {
 		await context.addCookies([{ name: 'dm_session', value: sessionValue(secret), url: target.origin }]);
 	}
@@ -102,6 +115,7 @@ try {
 	mkdirSync(dirname(out), { recursive: true });
 	await page.screenshot({ path: out, fullPage: values['full-page'] === true });
 	console.log(out);
+	console.log(`viewport: ${width}x${height}${mobile ? ' (mobile)' : ''}`);
 	console.log(`url: ${page.url()}`);
 	console.log(`title: ${await page.title()}`);
 	await context.close();
