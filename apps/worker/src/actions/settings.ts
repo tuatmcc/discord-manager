@@ -214,7 +214,7 @@ export const memberReset = defineAction({
 		'この操作自体はまだ削除しない。承認待ちを作成し、承認されると member.reset.execute が登録・個人情報・学年ロールを削除する（元に戻せない）。',
 	permission: 'admin',
 	surfaces: { discord: true, mcp: true },
-	input: z.object({ user: snowflakeId.describe('リセットする Discord ユーザー ID') }),
+	input: z.object({ user: snowflakeId.describe('削除する Discord ユーザー ID') }),
 	async run(ctx, input) {
 		const member = await ctx.store.getMember(input.user);
 		const counts = await ctx.store.resetStats(input.user);
@@ -230,7 +230,7 @@ export const memberReset = defineAction({
 			},
 		];
 		const summary = [
-			`**登録のリセット: <@${input.user}>**`,
+			`**登録の削除: <@${input.user}>**`,
 			...fields.map((field) => `${field.label}: ${field.value}`),
 			'承認すると登録を削除して学年ロールも外します。元に戻せません。',
 		].join('\n');
@@ -240,13 +240,13 @@ export const memberReset = defineAction({
 
 export const memberResetExecute = defineAction({
 	id: 'member.reset.execute',
-	description: '承認済みの登録リセットを実行する',
+	description: '承認済みの登録の削除を実行する',
 	guidance: '承認専用。登録・個人情報・年度履歴・承認待ち・進級対象を削除し、学年ロールを外すキューを積む。元に戻せない。',
 	permission: 'admin',
 	surfaces: {},
 	internal: true,
 	destructive: true,
-	input: z.object({ user: snowflakeId.describe('リセットする Discord ユーザー ID') }),
+	input: z.object({ user: snowflakeId.describe('削除する Discord ユーザー ID') }),
 	async run(ctx, input) {
 		const settings = await ctx.store.getSettings();
 
@@ -259,7 +259,7 @@ export const memberResetExecute = defineAction({
 			// 404（すでにサーバーにいない）は外すロールもないため、続行してよい。
 			if ((error as { status?: number }).status !== 404) {
 				logError('reset: failed to read guild member', error, { discordId: input.user });
-				return reply('Discord からロールを取得できなかったため、リセットは実行していません。時間をおいてもう一度試してください。');
+				return reply('Discord からロールを取得できなかったため、登録の削除は実行していません。時間をおいてもう一度試してください。');
 			}
 		}
 

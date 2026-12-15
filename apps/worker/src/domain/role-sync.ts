@@ -73,7 +73,7 @@ export type RoleSyncPlan = {
 /**
  * 同期キューに投入してよい差分。判定できない（`evaluable` でない）ときは空。
  * 学年不明・対応なし・対応先削除済みの人を自動で剥がさないための fail-safe。
- * 明示的な解除（登録リセット、対応の付け替え・削除）はこの計画を通らず別経路で積む。
+ * 明示的な解除（登録の削除、対応の付け替え・削除）はこの計画を通らず別経路で積む。
  */
 export function planRoleSync(drift: RoleDrift): RoleSyncPlan {
 	if (!drift.evaluable) return { add: [], remove: [] };

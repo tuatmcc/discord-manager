@@ -90,7 +90,7 @@ export function MemberDetailPanel({
 			if (isAuthStatus(response.status)) return requireLogin();
 			const body = await readBody(response);
 			if (!response.ok || typeof body.message !== 'string') {
-				showToast(errorMessage(body, 'リセットを申請できませんでした', response.status), true);
+				showToast(errorMessage(body, '登録の削除を申請できませんでした', response.status), true);
 				return;
 			}
 			showToast(
@@ -113,7 +113,7 @@ export function MemberDetailPanel({
 	const reset = () => {
 		if (
 			!confirm(
-				`${memberName} の登録リセットを申請します。承認すると登録情報・個人情報・年度履歴・承認待ち・一括進級の対象・未処理のロール同期・学年ロールが削除されます。元に戻せません。よろしいですか？`,
+				`${memberName} の登録を削除する申請をします。承認すると登録情報・個人情報・年度履歴・承認待ち・一括進級の対象・未処理のロール同期・学年ロールが削除されます。元に戻せません。よろしいですか？`,
 			)
 		)
 			return;
@@ -175,7 +175,7 @@ export function MemberDetailPanel({
 							ロールを同期
 						</button>
 						<button id="detail-reset" type="button" disabled={busy} onClick={reset}>
-							登録リセットを申請
+							登録の削除を申請
 						</button>
 						<button id="detail-close" type="button" onClick={onClose}>
 							閉じる

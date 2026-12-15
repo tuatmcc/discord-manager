@@ -14,7 +14,7 @@ function walk(nodes: Node[], visit: (node: Node, parent: Node | null) => void, p
 
 describe('detailView', () => {
 	const view = detailView({
-		title: '登録のリセット: <@1>',
+		title: '登録の削除: <@1>',
 		fields: [
 			{ label: '対象', value: '<@1>' },
 			{ label: '個人情報', value: '9 項目' },

@@ -59,12 +59,12 @@ describe('pendingDisplay', () => {
 					{ label: '個人情報', value: '9 項目', emphasis: false },
 					{ label: '年度履歴', value: '3 件', emphasis: true },
 				],
-				summary: ['**登録のリセット: <@1>**', '対象: <@1>', '年度履歴: 3 件', '承認すると元に戻せません。'].join('\n'),
+				summary: ['**登録の削除: <@1>**', '対象: <@1>', '年度履歴: 3 件', '承認すると元に戻せません。'].join('\n'),
 			}),
 		);
 
 		expect(display.kind).toBeNull();
-		expect(display.title).toBe('登録のリセット: @1');
+		expect(display.title).toBe('登録の削除: @1');
 		expect(display.fields).toEqual([
 			{ label: '対象', value: '@1', emphasis: false },
 			{ label: '個人情報', value: '9 項目', emphasis: false },

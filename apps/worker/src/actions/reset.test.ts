@@ -67,7 +67,7 @@ describe('member.reset', () => {
 			{ label: '対象', value: `<@${TARGET}>` },
 			{ label: '登録情報', value: 'OKAZU / active / 3年' },
 		]);
-		expect(result.summary).toContain('登録のリセット');
+		expect(result.summary).toContain('登録の削除');
 		expect(result.summary).toContain('登録情報: OKAZU / active / 3年');
 		expect(result.summary).not.toContain('個人情報');
 		expect(result.summary).not.toContain('年度履歴');

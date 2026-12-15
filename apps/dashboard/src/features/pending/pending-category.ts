@@ -37,7 +37,7 @@ export function pendingCategory(pending: PendingAction): PendingCategory {
 		case 'year.rollover.start':
 			return { id: 'rollover', group: 'system', label: '一括進級' };
 		case 'member.reset.execute':
-			return { id: 'reset', group: 'system', label: '登録リセット' };
+			return { id: 'reset', group: 'system', label: '登録の削除' };
 		case 'member.promotion.unreachable':
 			return { id: 'unreachable', group: 'system', label: 'DMを送信できなかった人の確認' };
 		default:

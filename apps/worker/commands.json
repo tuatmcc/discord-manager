@@ -57,7 +57,7 @@
 				"options": [
 					{
 						"name": "user",
-						"description": "リセットする Discord ユーザー ID",
+						"description": "削除する Discord ユーザー ID",
 						"required": true,
 						"type": 6
 					}
