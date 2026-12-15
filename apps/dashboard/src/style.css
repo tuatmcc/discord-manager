@@ -883,12 +883,6 @@ form textarea:focus-visible {
 	outline-offset: -2px;
 }
 
-form label.check {
-	display: flex;
-	gap: 0.5rem;
-	align-items: center;
-}
-
 form .field {
 	margin-bottom: 1rem;
 	font-size: 0.9rem;
