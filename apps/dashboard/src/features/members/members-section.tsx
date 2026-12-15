@@ -93,11 +93,13 @@ export function MembersSection({
 			}
 			const left = typeof body.left === 'number' ? body.left : 0;
 			const reactivated = typeof body.reactivated === 'number' ? body.reactivated : 0;
-			showToast(
-				left === 0 && reactivated === 0
-					? 'Discord の在籍状況に変更はありませんでした。'
-					: `脱退 ${left} 人、在籍に戻した人 ${reactivated} 人を反映しました。`,
-			);
+			const enqueued = typeof body.enqueued === 'number' ? body.enqueued : 0;
+			const parts = [
+				left > 0 ? `脱退 ${left} 人` : null,
+				reactivated > 0 ? `在籍に戻した人 ${reactivated} 人` : null,
+				enqueued > 0 ? `学年ロールの再同期 ${enqueued} 人（順次処理）` : null,
+			].filter((part): part is string => part !== null);
+			showToast(parts.length === 0 ? 'Discord の在籍状況に変更はありませんでした。' : `同期しました（${parts.join('、')}）。`);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 		},
 		onError: (error) => showToast(errorText(error), true),
@@ -173,7 +175,9 @@ export function MembersSection({
 						</button>
 					</div>
 				</div>
-				<p className="note members-sync-note">同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍にします。</p>
+				<p className="note members-sync-note">
+					同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍に戻し、全員の学年ロールも登録情報に合わせて直します（ロールは順次処理されます）。
+				</p>
 				<div id="members" className="data-table members-table">
 					<table>
 						<thead>

@@ -60,8 +60,8 @@ function fakeStore(): StoreApi {
 			members.set(id, next);
 			return next;
 		},
-		async reconcileMembership() {
-			return { checked: 0, left: 0, reactivated: 0 };
+		async syncMembers() {
+			return { checked: 0, left: 0, reactivated: 0, enqueued: 0 };
 		},
 		async getSettings() {
 			return settings;
@@ -769,7 +769,7 @@ describe('dispatch', () => {
 			'member.roles.clear',
 			'member.roles.show',
 			'member.grade',
-			'member.sync_roles',
+			'member.sync',
 			'year.rollover',
 		]) {
 			const reply = await dispatch({

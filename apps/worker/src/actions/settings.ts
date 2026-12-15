@@ -103,48 +103,6 @@ export const gradeRoleClear = defineAction({
 	},
 });
 
-export const memberRolesSync = defineAction({
-	id: 'member.roles.sync',
-	description: '1人の学年ロールを登録情報に合わせて再同期する',
-	guidance:
-		'対象1人の現在のロールを Discord から読み直し、期待ロールとの差分だけを同期キューへ積む。判定できない人（学年不明・非在籍・対応なし・対応先削除済み）は何も積まない。' +
-		'キュー投入は非同期（1件ずつ順次処理、レート制限回避のため間隔が空く）。付与・解除の完了はロール同期キューで確認でき、失敗（権限不足・ロール削除等）はキューに failed として残る。',
-	permission: 'admin',
-	surfaces: { mcp: true },
-	destructive: true,
-	idempotent: true,
-	input: z.object({
-		user: snowflakeId.describe('再同期する Discord ユーザー ID'),
-	}),
-	async run(ctx, input) {
-		const member = await ctx.store.getMember(input.user);
-		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていません。`);
-		const result = await ctx.store.syncMemberRoles(input.user);
-		return reply(
-			result.queued > 0
-				? `<@${input.user}> の学年ロール差分 ${result.queued} 件をキューに追加しました（非同期で処理されます）。`
-				: `<@${input.user}> はキューに追加する差分がありません（同期済みか、判定できない状態です）。`,
-			{ user: input.user, queued: result.queued },
-		);
-	},
-});
-
-export const memberRolesSyncAll = defineAction({
-	id: 'member.roles.syncAll',
-	description: '全員の学年ロール再同期をキューに追加する',
-	guidance:
-		'全登録者を再同期キューへ積む。一括修復用で、処理は1人ずつ順次・非同期に行われる。判定できない学年ロール差分は積まれない（fail-safe）。対応設定の保存時は影響する学年だけ自動で積まれるため、通常はこの一括操作は不要。',
-	permission: 'admin',
-	surfaces: { mcp: true },
-	destructive: true,
-	idempotent: true,
-	input: z.object({}),
-	async run(ctx) {
-		const result = await ctx.store.enqueueRoleResync();
-		return reply(`${result.enqueued} 人を再同期キューに追加しました（非同期で順に処理されます）。`, { enqueued: result.enqueued });
-	},
-});
-
 export const approvalChannelSet = defineAction({
 	id: 'pending.channel.set',
 	description: '承認待ちを送るチャンネルを設定する',
@@ -272,7 +230,7 @@ export const memberResetExecute = defineAction({
 				roleJobs = (await ctx.store.queueRoleRemovals(input.user, gradeRoleIds)).queued;
 			} catch (error) {
 				logError('reset: failed to queue grade role removals', error, { discordId: input.user });
-				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外すキューに追加できませんでした。ダッシュボードの「全員を再同期」で外してください。`;
+				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外すキューに追加できませんでした。ダッシュボードの部員一覧の「Discord と同期」でやり直してください。`;
 			}
 		}
 
@@ -326,7 +284,7 @@ export const memberGrade = defineAction({
 				`<@${input.user}> の${gradeLine}`,
 				`現在: ${member.grade === null ? '学年不明' : storedGradeLabel(member.grade)}`,
 				syncFailure
-					? '学年ロール: 同期に失敗しました（ダッシュボードの「全員を再同期」でやり直せます）。'
+					? '学年ロール: 同期に失敗しました（ダッシュボードの部員一覧の「Discord と同期」でやり直せます）。'
 					: queued > 0
 						? `学年ロール: ${queued} 件をキューに追加しました。`
 						: grade === undefined

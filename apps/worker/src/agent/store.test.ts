@@ -419,6 +419,70 @@ describe('Store', () => {
 		expect(jobs).toEqual([]);
 	});
 
+	it('1人を同期すると、在籍を確認して学年ロールの再同期を積む', async () => {
+		const stub = storeStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (!url.includes('/members/u1')) throw new Error(`unexpected request: ${url}`);
+			return new Response(JSON.stringify({ roles: [], user: { username: 'u1-new' } }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.syncMembers('u1'));
+
+		expect(result).toEqual({ checked: 1, left: 0, reactivated: 0, enqueued: 1 });
+		const member = await runInDurableObject(stub, (instance) => instance.getMember('u1'));
+		expect(member?.username).toBe('u1-new');
+		const resync = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ discord_id: string; state: string }>('SELECT discord_id, state FROM role_resync_jobs').toArray(),
+		);
+		expect(resync).toEqual([{ discord_id: 'u1', state: 'queued' }]);
+	});
+
+	it('1人を同期してサーバーにいなければ、退会に遷移して再同期は積まない', async () => {
+		const stub = storeStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (!url.includes('/members/u1')) throw new Error(`unexpected request: ${url}`);
+			return new Response(JSON.stringify({ message: 'Unknown Member' }), {
+				status: 404,
+				headers: { 'content-type': 'application/json' },
+			});
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.syncMembers('u1'));
+
+		expect(result).toEqual({ checked: 1, left: 1, reactivated: 0, enqueued: 0 });
+		const member = await runInDurableObject(stub, (instance) => instance.getMember('u1'));
+		expect(member?.status).toBe('left');
+		const resync = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ discord_id: string }>('SELECT discord_id FROM role_resync_jobs').toArray(),
+		);
+		expect(resync).toEqual([]);
+	});
+
 	it('入部申請は同時に来ても1件しか作らない', async () => {
 		const stub = storeStub();
 		const input = {

@@ -37,6 +37,7 @@ function testApp(runAction: RunAction, agent: Partial<StoreApi> = {}, rest: Reco
 		c.set('store', {
 			getSettings: async () => settings,
 			getMember: async () => member,
+			roleQueueStatus: async () => ({ queued: 0, done: 0, failed: 0, resyncing: 0, resyncFailed: 0 }),
 			...agent,
 		} as unknown as StoreApi);
 		c.set('rest', rest as unknown as DiscordRest);
@@ -239,13 +240,19 @@ describe('PUT /members/:discordId/grade', () => {
 });
 
 describe('POST /members/sync', () => {
-	it('member.membership.sync を action 経由で呼んで件数を返す', async () => {
-		const runAction = mockRunAction('ok', null, { checked: 3, left: 1, reactivated: 2 });
+	it('member.sync を action 経由で呼んで件数とキュー状態を返す', async () => {
+		const runAction = mockRunAction('ok', null, { checked: 3, left: 1, reactivated: 2, enqueued: 1 });
 		const response = await testApp(runAction).request(`/members/sync`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ checked: 3, left: 1, reactivated: 2 });
-		expect(runAction).toHaveBeenCalledWith('member.membership.sync', {});
+		await expect(response.json()).resolves.toEqual({
+			checked: 3,
+			left: 1,
+			reactivated: 2,
+			enqueued: 1,
+			status: { queued: 0, done: 0, failed: 0, resyncing: 0, resyncFailed: 0 },
+		});
+		expect(runAction).toHaveBeenCalledWith('member.sync', {});
 	});
 
 	it('action が unavailable を返したら 502 で error を返す', async () => {

@@ -88,7 +88,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 			);
 		} catch (error) {
 			logError('role sync failed after register', error, { discordId: member.discordId });
-			lines.push('学年ロール: 同期に失敗しました（ダッシュボードの「全員を再同期」でやり直せます）。');
+			lines.push('学年ロール: 同期に失敗しました（ダッシュボードの部員一覧の「Discord と同期」でやり直せます）。');
 		}
 	}
 	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
@@ -171,23 +171,39 @@ export const memberList = defineAction({
 	},
 });
 
-export const memberMembershipSync = defineAction({
-	id: 'member.membership.sync',
-	description: 'Discord の在籍を確認して登録情報へ反映する',
+export const memberSync = defineAction({
+	id: 'member.sync',
+	description: 'Discord と同期する（在籍を反映し、学年ロールも再同期キューに積む）',
 	guidance:
-		'全登録者の Discord 在籍をその場で確認し、不在なら left、復帰なら active＋学年ロール再同期へ遷移させる。普段は日次 cron でも同じ処理が走る。' +
-		'全員不在と判定される異常時は中断する（誤判定で全員を退会扱いにしないガード）。ロール自体の付与・解除はここでは行わない。',
+		'Discord の在籍を確認して登録情報（status / username）へ反映し、そのうえで学年ロールの再同期をキューに積む1つの同期操作。' +
+		'user を省略すると全員、指定すると1人だけが対象。普段は日次 cron でも同じ処理が走る。' +
+		'全員不在と判定される異常時は中断する（誤判定で全員を退会扱いにしないガード）。ロールの付与・解除そのものは非同期キューで順次処理され、完了はロール同期キューで確認する。' +
+		'判定できない人（学年不明・対応なし・対応先削除済み）は自動では同期せず、既存の学年ロールも自動では外さない。退会者の学年ロールも外さない。',
 	permission: 'admin',
 	surfaces: { mcp: true },
 	destructive: true,
 	idempotent: true,
-	input: z.object({}),
-	async run(ctx) {
+	input: z.object({
+		user: snowflake.optional().describe('同期する Discord ユーザー ID（省略時は全員）'),
+	}),
+	async run(ctx, input) {
+		if (input.user !== undefined && (await ctx.store.getMember(input.user)) === null) {
+			return {
+				kind: 'error',
+				code: 'invalid',
+				components: [container([text(truncate(`<@${input.user}> は登録されていません。`))]), separator()],
+			} satisfies Reply;
+		}
 		try {
-			const result = await ctx.store.reconcileMembership();
-			return memberReply(`在籍同期: 確認 ${result.checked} 人 / 退会に遷移 ${result.left} 人 / 復帰 ${result.reactivated} 人`, result);
+			const result = await ctx.store.syncMembers(input.user);
+			const data = input.user === undefined ? result : { user: input.user, ...result };
+			const target = input.user === undefined ? '全員' : `<@${input.user}>`;
+			return memberReply(
+				`同期: 確認 ${result.checked} 人 / 退会に遷移 ${result.left} 人 / 復帰 ${result.reactivated} 人 / 学年ロールの再同期をキューに追加 ${result.enqueued} 人（${target}、順次処理）`,
+				data,
+			);
 		} catch (error) {
-			logError('membership sync failed', error, {});
+			logError('member sync failed', error, {});
 			return {
 				kind: 'error',
 				code: 'unavailable',

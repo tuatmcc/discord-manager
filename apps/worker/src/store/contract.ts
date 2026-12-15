@@ -26,11 +26,13 @@ export type ResetCounts = {
 	queuedRoles: number;
 };
 
-export type MembershipReconcileResult = {
+export type MemberSyncResult = {
 	/** Discord への在籍を確認した部員数。 */
 	checked: number;
 	left: number;
 	reactivated: number;
+	/** 学年ロールの再同期キューに新たに追加した部員数。 */
+	enqueued: number;
 };
 
 /** 部員の登録情報。owned（このシステムが正）。 */
@@ -44,8 +46,12 @@ export type MemberStore = {
 	getMemberDetail(discordId: string): Promise<MemberDetail | null>;
 	upsertMember(input: NewMember): Promise<Member>;
 	setMemberGrade(discordId: string, grade: number | null): Promise<Member | null>;
-	/** Discord の在籍（mirrored）を登録情報へ反映する。 */
-	reconcileMembership(): Promise<MembershipReconcileResult>;
+	/**
+	 * Discord との同期を1つの操作としてまとめたもの。
+	 * 在籍（mirrored）を登録情報へ反映し、在籍者の学年ロール再同期をキューに積む。
+	 * `discordId` を省くと全員、指定すると1人だけを対象にする。
+	 */
+	syncMembers(discordId?: string): Promise<MemberSyncResult>;
 };
 
 /** サーバー設定。owned。 */

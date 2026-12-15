@@ -264,18 +264,19 @@ export const api = new Hono<ApiEnv>()
 		return c.json({ members });
 	})
 	.post('/members/sync', async (c) => {
-		const outcome = await c.get('runAction')('member.membership.sync', {});
+		const outcome = await c.get('runAction')('member.sync', {});
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		return c.json(outcome.data ?? {});
+		const data = (outcome.data ?? {}) as Record<string, unknown>;
+		return c.json({ ...data, status: await c.get('store').roleQueueStatus() });
 	})
-	.post('/members/:discordId/sync-roles', async (c) => {
+	.post('/members/:discordId/sync', async (c) => {
 		const discordId = c.req.param('discordId');
 		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const outcome = await c.get('runAction')('member.roles.sync', { user: discordId });
+		const outcome = await c.get('runAction')('member.sync', { user: discordId });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		const { queued } = outcome.data as { queued: number };
-		return c.json({ queued, status: await c.get('store').roleQueueStatus() });
+		const data = (outcome.data ?? {}) as Record<string, unknown>;
+		return c.json({ ...data, status: await c.get('store').roleQueueStatus() });
 	})
 	.put(
 		'/members/:discordId/grade',
@@ -309,12 +310,6 @@ export const api = new Hono<ApiEnv>()
 		const outcome = await c.get('runAction')('member.reset', { user: discordId });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
-	})
-	.post('/sync-roles', async (c) => {
-		const outcome = await c.get('runAction')('member.roles.syncAll', {});
-		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		const { enqueued } = outcome.data as { enqueued: number };
-		return c.json({ enqueued, status: await c.get('store').roleQueueStatus() });
 	})
 	.get('/members/:discordId', async (c) => {
 		const detail = await c.get('store').getMemberDetail(c.req.param('discordId'));

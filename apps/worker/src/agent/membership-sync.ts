@@ -1,12 +1,18 @@
 import type { DiscordRest } from '../discord/rest';
 import { DiscordApiError } from '../discord/rest';
-import type { MembershipReconcileResult } from '../store/contract';
 import type { Database } from './database';
 import * as queries from './queries';
-import { syncMemberRoles } from './role-sync-service';
 
 const MEMBERSHIP_CHECK_CONCURRENCY = 8;
 
+export type MembershipReconcileResult = {
+	/** Discord への在籍を確認した部員数。 */
+	checked: number;
+	left: number;
+	reactivated: number;
+};
+
+/** 全在籍・退会者の在籍を Discord と突き合わせ、登録情報へ反映する。ロールには触らない。 */
 export async function reconcileMembership(params: { db: Database; rest: DiscordRest }): Promise<MembershipReconcileResult> {
 	const members = queries.listMembers(params.db).filter((member) => member.status === 'active' || member.status === 'left');
 	if (members.length === 0) return { checked: 0, left: 0, reactivated: 0 };
@@ -36,26 +42,22 @@ export async function reconcileMembership(params: { db: Database; rest: DiscordR
 	for (const member of leaving) queries.markMemberLeft(params.db, member.discordId, now);
 	for (const member of returning) queries.markMemberPresent(params.db, member.discordId, now);
 
-	const existingRoleIds = returning.length > 0 ? await guildRoleIds(params) : undefined;
-	for (const member of returning) {
-		try {
-			await syncMemberRoles({ ...params, discordId: member.discordId, existingRoleIds });
-		} catch (error) {
-			console.error('role sync failed after reactivation', { discordId: member.discordId, error: String(error) });
-		}
-	}
-
 	return { checked: members.length, left: leaving.length, reactivated: returning.length };
 }
 
-async function guildRoleIds(params: { rest: DiscordRest }): Promise<ReadonlySet<string> | undefined> {
-	try {
-		const roles = await params.rest.getGuildRoles();
-		return new Set(roles.map((role) => role.id));
-	} catch (error) {
-		console.error('membership sync: failed to fetch guild roles', { error: String(error) });
-		return undefined;
+/** 1人の在籍だけを Discord と突き合わせる。pending は状態を変えない（承認は別操作）。 */
+export async function reconcileMember(params: { db: Database; rest: DiscordRest; discordId: string }): Promise<MembershipReconcileResult> {
+	const member = queries.getMember(params.db, params.discordId);
+	if (!member) return { checked: 0, left: 0, reactivated: 0 };
+
+	const present = await isGuildMember(params, params.discordId);
+	const now = Date.now();
+	if (present) {
+		queries.markMemberPresent(params.db, params.discordId, now);
+		return { checked: 1, left: 0, reactivated: member.status === 'left' ? 1 : 0 };
 	}
+	queries.markMemberLeft(params.db, params.discordId, now);
+	return { checked: 1, left: member.status === 'active' ? 1 : 0, reactivated: 0 };
 }
 
 async function isGuildMember(params: { db: Database; rest: DiscordRest }, discordId: string): Promise<boolean> {

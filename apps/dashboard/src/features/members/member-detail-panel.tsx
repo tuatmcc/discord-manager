@@ -74,15 +74,22 @@ export function MemberDetailPanel({
 				return;
 			}
 			if (input.kind === 'sync') {
-				const response = await client.members[':discordId']['sync-roles'].$post({ param: { discordId } });
+				const response = await client.members[':discordId'].sync.$post({ param: { discordId } });
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
 				if (!response.ok) {
-					showToast(`同期をキューに追加できませんでした（${response.status}）`, true);
+					showToast(`Discord と同期できませんでした（${response.status}）`, true);
 					return;
 				}
-				const queued = typeof body.queued === 'number' ? body.queued : 0;
-				showToast(queued === 0 ? 'ロールの差分はありません。' : `${queued} 件のロール変更をキューに追加しました。`);
+				const left = typeof body.left === 'number' ? body.left : 0;
+				const reactivated = typeof body.reactivated === 'number' ? body.reactivated : 0;
+				const enqueued = typeof body.enqueued === 'number' ? body.enqueued : 0;
+				const parts = [
+					left > 0 ? '脱退に遷移しました' : null,
+					reactivated > 0 ? '在籍に戻しました' : null,
+					enqueued > 0 ? '学年ロールの再同期をキューに追加しました（順次処理）' : null,
+				].filter((part): part is string => part !== null);
+				showToast(parts.length === 0 ? '変更はありませんでした。' : `同期しました（${parts.join('、')}）。`);
 				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
@@ -146,7 +153,7 @@ export function MemberDetailPanel({
 					</dl>
 					<h3>学年</h3>
 					<p className="note">
-						変更すると登録情報に反映され、学年ロールをキューに追加します。ロールのずれは下の「ロールを同期」で修正できます。
+						変更すると登録情報に反映され、学年ロールをキューに追加します。在籍やロールのずれは下の「Discord と同期」で修正できます。
 					</p>
 					<div className="detail-actions">
 						<Select
@@ -172,7 +179,7 @@ export function MemberDetailPanel({
 					</div>
 					<div className="detail-actions">
 						<button id="detail-sync" type="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
-							ロールを同期
+							Discord と同期
 						</button>
 						<button id="detail-reset" type="button" disabled={busy} onClick={reset}>
 							登録の削除を申請

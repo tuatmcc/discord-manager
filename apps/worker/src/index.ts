@@ -9,9 +9,9 @@ export default {
 	fetch: app.fetch,
 	async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
 		try {
-			await getStore(env).reconcileMembership();
+			await getStore(env).syncMembers();
 		} catch (error) {
-			console.error('scheduled membership reconcile failed', { error: String(error) });
+			console.error('scheduled member sync failed', { error: String(error) });
 		}
 		try {
 			await runAutoRolloverIfDue({

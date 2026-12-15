@@ -710,6 +710,12 @@ describe('設定・ロール同期 API', () => {
 		});
 		const clearGradeRole = vi.fn(async () => ({ settings: saved, enqueued: 1 }));
 		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
+		const syncMembers = vi.fn(async (discordId?: string) => ({
+			checked: discordId === undefined ? members.length : 1,
+			left: 0,
+			reactivated: 0,
+			enqueued: members.length,
+		}));
 		const getMember = vi.fn(async (discordId: string) => ({ discordId }));
 		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
@@ -729,6 +735,7 @@ describe('設定・ロール同期 API', () => {
 					clearGradeRole,
 					getSettings,
 					syncMemberRoles,
+					syncMembers,
 					getMember,
 					enqueueRoleResync,
 					roleQueueStatus,
@@ -744,6 +751,7 @@ describe('設定・ロール同期 API', () => {
 			clearGradeRole,
 			getSettings,
 			syncMemberRoles,
+			syncMembers,
 			enqueueRoleResync,
 			roleQueueStatus,
 			listRoleJobs,
@@ -776,8 +784,8 @@ describe('設定・ロール同期 API', () => {
 		const requests = [
 			{ path: `/api/settings/grade-roles/2`, method: 'PUT', body: JSON.stringify({ roleId }) },
 			{ path: `/api/settings/grade-roles/2`, method: 'DELETE' },
-			{ path: `/api/members/${roleId}/sync-roles`, method: 'POST' },
-			{ path: `/api/sync-roles`, method: 'POST' },
+			{ path: `/api/members/${roleId}/sync`, method: 'POST' },
+			{ path: `/api/members/sync`, method: 'POST' },
 		];
 		for (const request of requests) {
 			const response = await app.request(
@@ -932,17 +940,24 @@ describe('設定・ロール同期 API', () => {
 		]);
 	});
 
-	it('POST /api/members/:discordId/sync-roles は1人分をキューに追加して状態を返す', async () => {
-		const { env, syncMemberRoles, roleQueueStatus } = tokenEnv();
+	it('POST /api/members/:discordId/sync は1人を同期して状態を返す', async () => {
+		const { env, syncMembers, roleQueueStatus } = tokenEnv();
 		const response = await app.request(
-			`/api/members/${roleId}/sync-roles`,
+			`/api/members/${roleId}/sync`,
 			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
 		);
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ queued: 1, status: queue });
-		expect(syncMemberRoles).toHaveBeenCalledWith(roleId);
+		await expect(response.json()).resolves.toEqual({
+			user: roleId,
+			checked: 1,
+			left: 0,
+			reactivated: 0,
+			enqueued: 0,
+			status: queue,
+		});
+		expect(syncMembers).toHaveBeenCalledWith(roleId);
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 
@@ -1170,21 +1185,17 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(401);
 	});
 
-	it('POST /api/sync-roles は在籍メンバー全員を再同期キューに追加する', async () => {
-		const { env, enqueueRoleResync, roleQueueStatus, syncMemberRoles } = tokenEnv([
-			{ discordId: '111111111111111111' },
-			{ discordId: '222222222222222222' },
-		]);
+	it('POST /api/members/sync は全員を同期する', async () => {
+		const { env, syncMembers, roleQueueStatus } = tokenEnv([{ discordId: '111111111111111111' }, { discordId: '222222222222222222' }]);
 		const response = await app.request(
-			`/api/sync-roles`,
+			`/api/members/sync`,
 			{ method: 'POST', headers: { authorization: 'Bearer secret' } },
 			env,
 			executionCtx,
 		);
 		expect(response.status).toBe(200);
-		await expect(response.json()).resolves.toEqual({ enqueued: 2, status: queue });
-		expect(enqueueRoleResync).toHaveBeenCalledTimes(1);
-		expect(syncMemberRoles).not.toHaveBeenCalled();
+		await expect(response.json()).resolves.toEqual({ checked: 2, left: 0, reactivated: 0, enqueued: 2, status: queue });
+		expect(syncMembers).toHaveBeenCalledWith(undefined);
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 });

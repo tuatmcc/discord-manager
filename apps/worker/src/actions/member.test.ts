@@ -4,7 +4,7 @@ import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
-import { memberMembershipSync, memberRegisterExecute, memberRoles } from './member';
+import { memberSync, memberRegisterExecute, memberRoles } from './member';
 
 const TARGET = '111111111111111111';
 
@@ -135,28 +135,57 @@ describe('member.roles.check', () => {
 	});
 });
 
-describe('member.membership.sync', () => {
-	it('結果を data でも返す', async () => {
+describe('member.sync', () => {
+	it('全員同期は結果を data でも返す', async () => {
 		const ctx = context().ctx;
-		Object.assign(ctx.store, { reconcileMembership: async () => ({ checked: 3, left: 1, reactivated: 2 }) });
+		const syncMembers = vi.fn(async () => ({ checked: 3, left: 1, reactivated: 2, enqueued: 2 }));
+		Object.assign(ctx.store, { syncMembers });
 
-		const reply = await memberMembershipSync.run(ctx, {});
+		const reply = await memberSync.run(ctx, {});
 
 		expect(reply.kind).toBe('reply');
 		if (reply.kind !== 'reply') return;
-		expect(reply.data).toEqual({ checked: 3, left: 1, reactivated: 2 });
+		expect(reply.data).toEqual({ checked: 3, left: 1, reactivated: 2, enqueued: 2 });
+		expect(syncMembers).toHaveBeenCalledWith(undefined);
+		expect(replyText(reply)).toContain('学年ロールの再同期をキューに追加 2 人');
+	});
+
+	it('1人同期は対象を指定して data に user を含める', async () => {
+		const ctx = context().ctx;
+		const syncMembers = vi.fn(async () => ({ checked: 1, left: 0, reactivated: 1, enqueued: 1 }));
+		Object.assign(ctx.store, { getMember: async () => ({ discordId: TARGET }), syncMembers });
+
+		const reply = await memberSync.run(ctx, { user: TARGET });
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(reply.data).toEqual({ user: TARGET, checked: 1, left: 0, reactivated: 1, enqueued: 1 });
+		expect(syncMembers).toHaveBeenCalledWith(TARGET);
+	});
+
+	it('未登録ユーザーの1人同期は invalid で、同期を呼ばない', async () => {
+		const ctx = context().ctx;
+		const syncMembers = vi.fn(async () => ({ checked: 1, left: 0, reactivated: 0, enqueued: 0 }));
+		Object.assign(ctx.store, { getMember: async () => null, syncMembers });
+
+		const reply = await memberSync.run(ctx, { user: TARGET });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(syncMembers).not.toHaveBeenCalled();
 	});
 
 	it('同期に失敗したら unavailable の error を返す', async () => {
 		const ctx = context().ctx;
 		Object.assign(ctx.store, {
-			reconcileMembership: async () => {
+			syncMembers: async () => {
 				throw new Error('boom');
 			},
 		});
 		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			const reply = await memberMembershipSync.run(ctx, {});
+			const reply = await memberSync.run(ctx, {});
 			expect(reply.kind).toBe('error');
 			if (reply.kind !== 'error') return;
 			expect(reply.code).toBe('unavailable');

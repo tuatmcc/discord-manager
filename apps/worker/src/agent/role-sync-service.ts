@@ -35,9 +35,10 @@ export async function syncMemberRoles(params: {
 	return queueRoleDiff(params.db, { discordId: params.discordId, missing: plan.add, unexpected: plan.remove });
 }
 
+/** 学年ロール同期の対象は在籍者だけなので、再同期キューにも在籍者だけを積む。 */
 export function enqueueAllResync(db: Database): number {
 	let enqueued = 0;
-	for (const member of queries.listMembers(db)) {
+	for (const member of queries.listMembers(db, { status: 'active' })) {
 		if (enqueueResyncJob(db, member.discordId)) enqueued += 1;
 	}
 	return enqueued;

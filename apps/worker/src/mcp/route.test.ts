@@ -42,12 +42,12 @@ describe('MCP route', () => {
 				jsonrpc: '2.0',
 				id: 1,
 				method: 'tools/call',
-				params: { name: 'member_roles_sync', arguments: { user: '111111111111111111' } },
+				params: { name: 'member_sync', arguments: { user: '111111111111111111' } },
 			}),
 		});
 
 		expect(response.status).toBe(200);
-		expect(runAction).toHaveBeenCalledWith('member.roles.sync', { user: '111111111111111111' });
+		expect(runAction).toHaveBeenCalledWith('member.sync', { user: '111111111111111111' });
 		const body = (await response.json()) as { result: { structuredContent: { queued: number } } };
 		expect(body.result.structuredContent).toEqual({ queued: 2 });
 	});

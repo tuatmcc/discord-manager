@@ -1,9 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../api';
-import { errorText, isAuthStatus, readBody } from '../../api/error';
-import { queryKeys, roleQueueQuery, rolesQuery, rolesQueryKey } from '../../api/queries';
-import { useRequireLogin } from '../../app/auth';
-import { useToast } from '../../app/toast';
+import { useQuery } from '@tanstack/react-query';
+import { roleQueueQuery, rolesQuery } from '../../api/queries';
 import { DescriptionList, type DescriptionRow } from '../../components/description-list';
 import { EmptyRow } from '../../components/empty-row';
 import { compactTimeAgo, formatJst } from '../../format';
@@ -14,31 +10,8 @@ const QUEUE_STATE_LABELS: Record<string, string> = { queued: '待ち', done: '�
 const ROLE_OP_LABELS: Record<string, string> = { add: '付与', remove: '解除' };
 
 export function QueueSection() {
-	const queryClient = useQueryClient();
-	const { showToast } = useToast();
-	const requireLogin = useRequireLogin();
 	const roleQueue = useQuery(roleQueueQuery).data;
 	const roles = useQuery(rolesQuery).data?.roles;
-
-	const resync = useMutation({
-		mutationFn: async () => {
-			const response = await api['sync-roles'].$post();
-			if (isAuthStatus(response.status)) return requireLogin();
-			const body = await readBody(response);
-			if (!response.ok || typeof body.enqueued !== 'number') {
-				showToast(`再同期をキューに追加できませんでした（${response.status}）`, true);
-				return;
-			}
-			showToast(
-				body.enqueued === 0
-					? '全員がすでに再同期待ちです。順に処理します。'
-					: `${body.enqueued} 人を再同期キューに追加しました。順に処理します。`,
-			);
-			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
-			await queryClient.invalidateQueries({ queryKey: rolesQueryKey });
-		},
-		onError: (error) => showToast(errorText(error), true),
-	});
 
 	const rows: DescriptionRow[] =
 		roleQueue === undefined
@@ -62,13 +35,8 @@ export function QueueSection() {
 		<section>
 			<h2>ロール同期キュー</h2>
 			<p className="note">
-				全員分の登録情報の学年と Discord
-				のロールを突き合わせ直します。1人ずつ順に処理し、差分は下の一覧に表示されます。学年とロールの対応を保存したときはその学年だけ自動で積まれるので、このボタンは
-				Discord
-				側でロールが外れたときの一括修復に使います。学年不明・対応なし・対応先削除済みの人は判定できないため自動では同期しません（既存の学年ロールを自動で外すこともありません）。対応先のロールが削除済みでも、対応は変更しません。
-				<button id="resync" type="button" className="primary" disabled={resync.isPending} onClick={() => resync.mutate()}>
-					全員を再同期
-				</button>
+				「Discord と同期」で積まれた学年ロールの再同期とロール付与・解除を1人ずつ順に処理し、下の一覧に表示します。同期は部員一覧の「Discord
+				と同期」から実行します。学年不明・対応なし・対応先削除済みの人は判定できないため自動では同期しません（既存の学年ロールを自動で外すこともありません）。対応先のロールが削除済みでも、対応は変更しません。
 			</p>
 			<DescriptionList id="queue" rows={rows} />
 			<table id="jobs">

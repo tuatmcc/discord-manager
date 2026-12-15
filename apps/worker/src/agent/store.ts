@@ -1,10 +1,4 @@
-import type {
-	GradeRoleClearResult,
-	GradeRoleSetResult,
-	PendingApprovalMessage,
-	StoreApi,
-	MembershipReconcileResult,
-} from '../store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult, MemberSyncResult, PendingApprovalMessage, StoreApi } from '../store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
@@ -31,7 +25,7 @@ import {
 	setGradeRole as setGradeRoleRows,
 	syncMemberRoles as syncMemberRolesFor,
 } from './role-sync-service';
-import { reconcileMembership as reconcileMembershipWithDiscord } from './membership-sync';
+import { reconcileMember, reconcileMembership as reconcileMembershipWithDiscord } from './membership-sync';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, migrateDatabase, type Database } from './database';
 import { auditLog, pendingActions, pendingApprovalMessages } from './schema';
@@ -206,8 +200,23 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		await this.ctx.storage.setAlarm(at);
 	}
 
-	reconcileMembership(): Promise<MembershipReconcileResult> {
-		return reconcileMembershipWithDiscord({ db: this.db, rest: discordRestFor(this.env) });
+	async syncMembers(discordId?: string): Promise<MemberSyncResult> {
+		const rest = discordRestFor(this.env);
+		const membership =
+			discordId === undefined
+				? await reconcileMembershipWithDiscord({ db: this.db, rest })
+				: await reconcileMember({ db: this.db, rest, discordId });
+
+		let enqueued = 0;
+		if (discordId === undefined) {
+			enqueued = enqueueAllResync(this.db);
+		} else if (queries.getMember(this.db, discordId)?.status === 'active' && enqueueResyncJob(this.db, discordId)) {
+			enqueued = 1;
+		}
+		if (enqueued > 0 || nextResyncDueDelay(this.db) !== null) {
+			await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		}
+		return { ...membership, enqueued };
 	}
 
 	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {

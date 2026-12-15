@@ -105,7 +105,7 @@ describe('listMcpTools', () => {
 	it('mcp 公開の action だけを出し、internal は出さない', () => {
 		const names = listMcpTools().map((tool) => tool.name);
 		expect(names).toContain(mcpToolName('member.roles.check'));
-		expect(names).toContain(mcpToolName('member.roles.sync'));
+		expect(names).toContain(mcpToolName('member.sync'));
 		expect(names).not.toContain(mcpToolName('member.reset.execute'));
 		expect(names).not.toContain(mcpToolName('year.rollover.start'));
 		expect(names).not.toContain(mcpToolName('member.whoami'));
@@ -115,7 +115,6 @@ describe('listMcpTools', () => {
 		const toolsByName = new Map(listMcpTools().map((tool) => [tool.name, tool]));
 		expect(toolsByName.get(mcpToolName('member.roles.check'))?.annotations.readOnlyHint).toBe(true);
 		expect(toolsByName.get(mcpToolName('member.roles.clear'))?.annotations.destructiveHint).toBe(true);
-		expect(toolsByName.get(mcpToolName('member.roles.sync'))?.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true });
-		expect(toolsByName.get(mcpToolName('member.membership.sync'))?.annotations.destructiveHint).toBe(true);
+		expect(toolsByName.get(mcpToolName('member.sync'))?.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true });
 	});
 });
