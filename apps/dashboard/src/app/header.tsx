@@ -59,7 +59,9 @@ export function Header({
 								) : null}
 								<Link to="/pending" onClick={() => setMenuOpen(false)}>
 									<span>承認待ち</span>
-									{pendingCount > 0 ? <span className="menu-badge">{pendingCount}</span> : null}
+									<span className="menu-badge" data-empty={pendingCount === 0 ? '' : undefined}>
+										{pendingCount}
+									</span>
 								</Link>
 								<Link to="/settings" onClick={() => setMenuOpen(false)}>
 									設定

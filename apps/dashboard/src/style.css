@@ -376,6 +376,11 @@ td {
 	font-variant-numeric: tabular-nums;
 }
 
+.menu-badge[data-empty] {
+	background: transparent;
+	color: var(--color-fg-muted);
+}
+
 .filters {
 	display: flex;
 	flex-wrap: wrap;
