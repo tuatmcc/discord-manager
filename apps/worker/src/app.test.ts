@@ -558,6 +558,7 @@ describe('app', () => {
 			expect(response.headers.get('location')).toBe('/');
 			expect(response.headers.get('set-cookie')).toContain('dm_session=');
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
+			expect((await sessionFrom(response))?.username).toBe('okazu');
 		});
 
 		it('next が /settings なら設定ページへ戻す', async () => {

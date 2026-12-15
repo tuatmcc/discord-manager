@@ -180,6 +180,7 @@ auth.get('/callback', async (c) => {
 
 	const token = await signSession(oauthEnv.SESSION_SECRET, {
 		userId: user.id,
+		username: user.username,
 		name: user.globalName ?? user.username,
 		inGuild,
 		canManage,
@@ -213,6 +214,7 @@ auth.get('/me', async (c) => {
 		user: session
 			? {
 					id: session.userId,
+					username: session.username ?? session.name,
 					name: session.name,
 					inGuild: session.inGuild ?? null,
 					canManage: session.canManage,

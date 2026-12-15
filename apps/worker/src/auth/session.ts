@@ -5,6 +5,7 @@ export const SESSION_COOKIE = 'dm_session';
 export type SessionPayload = {
 	userId: string;
 	name: string;
+	username?: string;
 	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
 	inGuild?: boolean | null;
 	/** このサーバーの管理権限を持つか（ログイン時に確認した結果）。 */

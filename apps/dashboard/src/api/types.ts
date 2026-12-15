@@ -15,5 +15,5 @@ export type ApplyState = InferResponseType<typeof applyApi.$get, 200>;
 
 export type AuthMe = {
 	authenticated: boolean;
-	user: { id: string; name: string; inGuild: boolean | null; canManage: boolean } | null;
+	user: { id: string; username: string; name: string; inGuild: boolean | null; canManage: boolean } | null;
 };

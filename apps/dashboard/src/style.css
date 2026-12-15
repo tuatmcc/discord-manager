@@ -264,11 +264,18 @@ td {
 	font-size: var(--font-size-sm);
 }
 
-.session-menu div {
+.session-menu .session-account {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
 	padding: 0.625rem;
 	border-bottom: 1px solid var(--color-border);
 	color: var(--color-fg-muted);
 	overflow-wrap: anywhere;
+}
+
+.session-account svg {
+	flex: none;
 }
 
 .session-menu button,
