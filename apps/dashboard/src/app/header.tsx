@@ -57,7 +57,7 @@ export function Header({
 										<span>{sessionName}</span>
 									</div>
 								) : null}
-								<Link to="/" search={{ tab: 'pending' }} onClick={() => setMenuOpen(false)}>
+								<Link to="/pending" onClick={() => setMenuOpen(false)}>
 									<span>承認待ち</span>
 									{pendingCount > 0 ? <span className="menu-badge">{pendingCount}</span> : null}
 								</Link>

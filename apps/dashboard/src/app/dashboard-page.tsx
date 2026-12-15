@@ -3,26 +3,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAuthError } from '../api/error';
-import { membersQuery, pendingQuery, rolesQuery } from '../api/queries';
+import { membersQuery, rolesQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
 import { dashboardTabOf, type DashboardTab } from './dashboard-tab';
 import { useFailureNotice } from './failure-notice';
 import { MembersSection } from '../features/members/members-section';
 import { OverviewSection } from '../features/overview/overview-section';
-import { PendingSection } from '../features/pending/pending-section';
 import type { MemberFilter } from '../features/members/members-filter';
 
 export function DashboardPage() {
 	const roles = useQuery(rolesQuery);
 	const members = useQuery(membersQuery);
-	const pending = useQuery(pendingQuery);
 
-	const authError = [roles.error, members.error, pending.error].find(isAuthError);
+	const authError = [roles.error, members.error].find(isAuthError);
 	useAuthGuard(authError);
 
 	useFailureNotice([
 		{ label: 'ロール一覧', error: roles.error },
-		{ label: '承認待ち', error: pending.error },
 		{ label: '部員一覧', error: members.error },
 	]);
 
@@ -45,8 +42,8 @@ export function DashboardPage() {
 		[navigate],
 	);
 	const openPending = useCallback(() => {
-		navigateToTab('pending');
-	}, [navigateToTab]);
+		void navigate({ to: '/pending' });
+	}, [navigate]);
 
 	const mountedWithMember = useRef(member !== undefined);
 	useEffect(() => {
@@ -65,14 +62,11 @@ export function DashboardPage() {
 				<Tabs.Tab className="tabs-tab" value="members">
 					部員
 				</Tabs.Tab>
-				{tab === 'pending' ? null : <Tabs.Indicator className="tabs-indicator" />}
+				<Tabs.Indicator className="tabs-indicator" />
 			</Tabs.List>
 
 			<Tabs.Panel className="tabs-panel" value="overview">
 				<OverviewSection />
-			</Tabs.Panel>
-			<Tabs.Panel className="tabs-panel" value="pending">
-				<PendingSection />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="members">
 				<MembersSection

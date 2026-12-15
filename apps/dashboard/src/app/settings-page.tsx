@@ -21,7 +21,7 @@ export function SettingsPage() {
 	]);
 
 	const openPending = useCallback(() => {
-		void navigate({ to: '/', search: { tab: 'pending' } });
+		void navigate({ to: '/pending' });
 	}, [navigate]);
 	const openMember = useCallback(
 		(discordId: string) => {

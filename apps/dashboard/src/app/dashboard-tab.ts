@@ -1,4 +1,4 @@
-export const dashboardTabs = ['overview', 'pending', 'members'] as const;
+export const dashboardTabs = ['overview', 'members'] as const;
 
 export type DashboardTab = (typeof dashboardTabs)[number];
 
