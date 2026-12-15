@@ -27,10 +27,6 @@ const TOP_LEVEL_DESCRIPTIONS: Record<string, string> = {
 	member: '部員情報',
 };
 
-const GROUP_DESCRIPTIONS: Record<string, string> = {
-	'member.roles': '学年とロールの対応（管理者のみ）',
-};
-
 type JsonRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): JsonRecord {
@@ -123,7 +119,7 @@ export function buildDiscordCommands(): DiscordCommandDefinition[] {
 				[...groups.entries()].map(([groupKey, groupActions]): DiscordCommandOptionDefinition => ({
 					type: ApplicationCommandOptionType.SubcommandGroup,
 					name: groupKey.split('.')[1] as string,
-					description: truncateDescription(GROUP_DESCRIPTIONS[groupKey] ?? groupKey),
+					description: truncateDescription(groupKey),
 					options: groupActions.sort((a, b) => a.id.localeCompare(b.id)).map(toSubcommand),
 				})),
 			)

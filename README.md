@@ -38,7 +38,7 @@ pnpm --filter @discord-manager/worker db:generate
 ## 使い方
 
 `/member apply` は入部申請の Web フォーム（`/apply`）の URL を返し、`/member whoami` は自分の登録内容を返す。
-管理者は `/member list|pending|roles check|reset user` を使う。承認されると登録情報に反映される。
+管理者は `/member reset user` を使う。承認されると登録情報に反映される。
 学年ロールの対応付けと一括進級はダッシュボードから行う。ダッシュボードの概要にある「年次更新」から一括進級を承認すると、対象者の学年を先に進め、対象者へ更新リンク付きの DM を送信する。承認待ちの通知は、ダッシュボードで指定したチャンネルにも承認ボタン付きで送信できる。
 
 ## 手元で interaction を試す
@@ -48,10 +48,6 @@ pnpm --filter @discord-manager/worker db:generate
 ```sh
 # .dev.vars に DISCORD_API_BASE=http://127.0.0.1:8788 を足す（または cf dev -- --var DISCORD_API_BASE:http://127.0.0.1:8788）
 pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member whoami --user 111111111111111111
-
-# 管理者として /member list
-pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 \
-  member list --admin --user 111111111111111111
 ```
 
 初回は `apps/worker/.dev.keys.json` に開発用の鍵を作成する。表示された公開鍵を `.dev.vars` の `DISCORD_PUBLIC_KEY` に設定し、`cf dev` を起動し直す。

@@ -128,7 +128,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 		if (facts?.status !== undefined && facts.status !== 'active') {
 			lines.push('在籍者でないため同期対象外です（学年を設定しても、在籍に戻るまでは同期されません）。');
 		} else {
-			lines.push('ダッシュボードの部員詳細で学年を設定してください（`/member roles check` で再確認できます）。');
+			lines.push('ダッシュボードの部員詳細で学年を設定してください。');
 		}
 	} else if (drift.blocker === 'no-mapping') {
 		lines.push(`${gradeText}のロールが未登録なので、ずれの有無は判定できません。自動では同期しません。`);

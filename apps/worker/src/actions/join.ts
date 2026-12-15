@@ -43,7 +43,7 @@ export const memberPending = defineAction({
 	description: '承認待ちの申請を一覧する',
 	guidance: '開いている承認待ちを一覧する（表示は最大4件まで）。承認・却下はこの操作では行わない。',
 	permission: 'admin',
-	surfaces: { discord: true, mcp: true },
+	surfaces: { mcp: true },
 	readOnly: true,
 	input: z.object({}),
 	async run(ctx) {

@@ -77,11 +77,19 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('member.register')).toBeUndefined();
 	});
 
-	it('学年ロールの登録・解除はコマンドに無い（ダッシュボードの操作は action にある）', () => {
+	it('部員一覧・承認待ち一覧・ロールのずれ確認はコマンドに無い（MCP の action としてはある）', () => {
 		const member = commands.find((command) => command.name === 'member');
-		const roles = member?.options?.find((option) => option.name === 'roles');
-		const names = (roles?.options ?? []).map((option) => option.name);
-		expect(names).toEqual(['check']);
+		const names = (member?.options ?? []).map((option) => option.name);
+		expect(names).not.toContain('list');
+		expect(names).not.toContain('pending');
+		expect(names).not.toContain('roles');
+		for (const id of ['member.list', 'member.pending', 'member.roles.check']) {
+			expect(getAction(id)?.surfaces?.discord, id).not.toBe(true);
+			expect(getAction(id)?.surfaces?.mcp, id).toBe(true);
+		}
+	});
+
+	it('学年ロールの登録・解除はコマンドに無い（ダッシュボードの操作は action にある）', () => {
 		expect(getAction('member.roles.set')).toBeDefined();
 		expect(getAction('member.roles.clear')).toBeDefined();
 		expect(getAction('member.roles.show')).toBeUndefined();

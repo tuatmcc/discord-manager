@@ -42,25 +42,30 @@ describe('interaction の通し確認', () => {
 		expect(result.requests.some((request) => request.method === 'PATCH' && request.path.includes('/messages/'))).toBe(true);
 	});
 
-	it('管理者コマンドは部員一覧を返す', async () => {
+	it('管理者コマンドは登録削除の承認待ちを作る（実行はまだしない）', async () => {
 		const store = await memberStore();
-		await store.upsertMember({ discordId: '222222222222222222', displayName: 'mochi', status: 'pending', grade: 2 });
 
 		const result = await simulateInteraction(
-			commandInteraction({ path: 'member list', user: { id: MEMBER_ID, name: 'okazu', admin: true } }),
+			commandInteraction({
+				path: 'member reset',
+				options: { user: MEMBER_ID },
+				user: { id: MEMBER_ID, name: 'okazu', admin: true },
+			}),
 			{ store },
 		);
 
-		expect(result.replies[0]).toContain('部員 2 人');
-		expect(result.replies[0]).toContain(`<@${MEMBER_ID}>`);
-		expect(result.replies[0]).toContain('<@222222222222222222>');
+		expect(result.replies[0]).toContain('承認待ち');
+		expect(result.replies[0]).toContain('okazu');
+		expect(await store.listPending('open')).toHaveLength(1);
+		expect(await store.getMember(MEMBER_ID)).not.toBeNull();
 	});
 
 	it('権限が無いコマンドは案内を返し、部員を書き換えない', async () => {
 		const store = await memberStore();
 		const result = await simulateInteraction(
 			commandInteraction({
-				path: 'member list',
+				path: 'member reset',
+				options: { user: MEMBER_ID },
 				user: { id: MEMBER_ID, name: 'okazu', admin: false },
 			}),
 			{ store },
@@ -69,6 +74,7 @@ describe('interaction の通し確認', () => {
 		expect(result.replies[0]).toContain('管理者権限');
 		expect(await store.listAudit()).toHaveLength(1);
 		expect(await store.listMembers()).toHaveLength(1);
+		expect(await store.listPending('open')).toHaveLength(0);
 	});
 
 	it('承認ボタンを押すと、承認待ちの action が実行される', async () => {

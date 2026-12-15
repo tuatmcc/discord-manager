@@ -93,7 +93,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	}
 	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
 	if (member.grade === null) {
-		lines.push('※ 学年が未設定です。`/member roles check` ではずれを判定できないため、ダッシュボードの部員詳細で設定してください。');
+		lines.push('※ 学年が未設定のためロールのずれは判定できません。ダッシュボードの部員詳細で設定してください。');
 	}
 	return memberReply(lines.join('\n'));
 }
@@ -140,7 +140,7 @@ export const memberList = defineAction({
 	guidance:
 		'個人情報（本名・学籍番号など）は含まない。表示上限を超えた場合は末尾が省略されるので、grade / status で絞り込んで再取得すること。',
 	permission: 'admin',
-	surfaces: { discord: true, mcp: true },
+	surfaces: { mcp: true },
 	readOnly: true,
 	input: z.object({
 		grade: storedGradeInput.optional().describe('学年で絞る（省略時は全学年）'),
@@ -235,7 +235,7 @@ export const memberRoles = defineAction({
 		'学年不明（非在籍者も同じ扱い）・対応なし・対応先ロール削除済みのときは evaluable=false（blocker あり）で、ずれの有無は判定できず、自動同期でもキューを積まない（剥がさない）。' +
 		'結果は data（grade / expectedRoleId / missing / unexpected / evaluable / blocker / inSync）でも返る。',
 	permission: 'admin',
-	surfaces: { discord: true, mcp: true },
+	surfaces: { mcp: true },
 	readOnly: true,
 	input: z.object({ user: snowflake.optional().describe('対象の Discord ユーザー ID（省略時は実行者本人）') }),
 	async run(ctx, input) {
