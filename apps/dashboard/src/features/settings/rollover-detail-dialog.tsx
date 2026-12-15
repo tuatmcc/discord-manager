@@ -39,11 +39,11 @@ export function RolloverDetailDialog({
 	const queryClient = useQueryClient();
 	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
-	const settings = useQuery(settingsQuery).data;
-	const members = useQuery(membersQuery).data ?? [];
+	const settings = useQuery({ ...settingsQuery, enabled: open }).data;
+	const members = useQuery({ ...membersQuery, enabled: open }).data ?? [];
 	const startMonth = settings?.fiscalStartMonth ?? 4;
 	const rolloverFiscalYear = promotionFiscalYearOf(Date.now(), startMonth);
-	const rolloverStatusResult = useQuery(rolloverStatusQuery(rolloverFiscalYear));
+	const rolloverStatusResult = useQuery({ ...rolloverStatusQuery(rolloverFiscalYear), enabled: open });
 	const rolloverStatus = rolloverStatusResult.data;
 	useAuthGuard(rolloverStatusResult.error);
 

@@ -169,14 +169,12 @@ export function SettingsSection({
 					詳細を見る
 				</button>
 			</p>
-			{rolloverDetailOpen ? (
-				<RolloverDetailDialog
-					open={rolloverDetailOpen}
-					onOpenChange={setRolloverDetailOpen}
-					onPendingCreated={onPendingCreated}
-					onOpenMember={onOpenMember}
-				/>
-			) : null}
+			<RolloverDetailDialog
+				open={rolloverDetailOpen}
+				onOpenChange={setRolloverDetailOpen}
+				onPendingCreated={onPendingCreated}
+				onOpenMember={onOpenMember}
+			/>
 			<UnsavedChangesBar
 				count={pendingCount}
 				saving={save.isPending}

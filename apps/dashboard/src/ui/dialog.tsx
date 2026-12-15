@@ -11,7 +11,7 @@ export function Dialog({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	title: ReactNode;
-	description: ReactNode;
+	description?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
@@ -20,10 +20,12 @@ export function Dialog({
 				<BaseDialog.Backdrop className="dialog-backdrop" />
 				<BaseDialog.Popup className="dialog-popup">
 					<BaseDialog.Title className="dialog-title">{title}</BaseDialog.Title>
-					<BaseDialog.Description className="note">{description}</BaseDialog.Description>
-					{children}
+					{description === undefined ? null : <BaseDialog.Description className="note">{description}</BaseDialog.Description>}
+					<div className="dialog-body">{children}</div>
 					<div className="dialog-footer">
-						<BaseDialog.Close className="dialog-close">閉じる</BaseDialog.Close>
+						<BaseDialog.Close type="button" className="dialog-close">
+							閉じる
+						</BaseDialog.Close>
 					</div>
 				</BaseDialog.Popup>
 			</BaseDialog.Portal>

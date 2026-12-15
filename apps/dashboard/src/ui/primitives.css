@@ -109,6 +109,12 @@
 	inset: 0;
 	z-index: 29;
 	background: rgb(0 0 0 / 0.5);
+	transition: opacity 0.2s ease;
+}
+
+.dialog-backdrop[data-starting-style],
+.dialog-backdrop[data-ending-style] {
+	opacity: 0;
 }
 
 .dialog-popup {
@@ -116,32 +122,90 @@
 	top: 50%;
 	left: 50%;
 	z-index: 30;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
 	width: min(44rem, calc(100vw - 2rem));
 	max-height: 85vh;
-	overflow-y: auto;
+	max-height: 85dvh;
 	padding: 1.5rem;
 	border-radius: var(--radius-md);
 	background: var(--color-surface);
 	box-shadow: var(--shadow-popover);
 	transform: translate(-50%, -50%);
+	transition:
+		opacity 0.2s ease,
+		transform 0.2s ease;
+}
+
+.dialog-popup[data-starting-style],
+.dialog-popup[data-ending-style] {
+	opacity: 0;
+	transform: translate(-50%, -50%) translateY(0.5rem);
 }
 
 .dialog-title {
+	flex: none;
 	margin: 0 0 0.5rem;
 	font-size: 1.2rem;
 	color: var(--color-fg-strong);
 }
 
+.dialog-popup .note {
+	flex: none;
+}
+
+.dialog-body {
+	min-height: 0;
+	overflow-y: auto;
+}
+
 .dialog-footer {
 	display: flex;
+	flex: none;
 	justify-content: flex-end;
 	margin-top: 1.5rem;
 }
 
 .dialog-close {
 	font: inherit;
-	padding: 0.2rem 0.7rem;
+	min-height: 2.75rem;
+	padding: 0.5rem 1rem;
 	cursor: pointer;
+}
+
+@media (max-width: 30rem) {
+	.dialog-popup {
+		top: auto;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		width: auto;
+		max-height: calc(100vh - 3rem);
+		max-height: calc(100dvh - 3rem);
+		padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+		border-radius: 1rem 1rem 0 0;
+		transform: translateY(0);
+	}
+
+	.dialog-popup::before {
+		flex: none;
+		width: 2.5rem;
+		height: 0.25rem;
+		margin: 0 auto 1rem;
+		border-radius: 999px;
+		background: var(--color-border-strong);
+		content: '';
+	}
+
+	.dialog-popup[data-starting-style],
+	.dialog-popup[data-ending-style] {
+		transform: translateY(100%);
+	}
+
+	.dialog-close {
+		flex: 1;
+	}
 }
 
 .check,
@@ -270,6 +334,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+	.dialog-backdrop,
+	.dialog-popup {
+		transition: none;
+	}
+
 	.toggle input[type='checkbox'],
 	.toggle input[type='checkbox']::before {
 		transition: none;
