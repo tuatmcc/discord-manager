@@ -154,7 +154,7 @@ export function SettingsSection({
 				オンにすると、年度開始月の1日に一括進級の承認待ちを自動で追加します。実際の進級は管理者が承認したときだけ行います。年度の途中でオンにしても、その場では追加されず、次に年度開始月の1日になったときにだけ追加します。今すぐ始めたい場合や対象を確認したい場合は、「詳細を見る」から流れの確認と手動での開始ができます。
 			</p>
 			{settings === undefined ? null : (
-				<label className="check">
+				<label className="toggle">
 					<input
 						type="checkbox"
 						checked={autoRolloverDraft ?? savedAutoRollover}
