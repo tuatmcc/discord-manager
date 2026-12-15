@@ -119,58 +119,61 @@ export function MembersSection({
 
 	return (
 		<>
-			<section>
-				<h2>部員</h2>
-				<div className="filters">
-					<label>
-						検索
-						<input
-							id="member-search"
-							type="search"
-							value={search}
-							placeholder="表示名・本名など"
-							onChange={(event) => onSearchChange(event.target.value)}
-						/>
-					</label>
-					<label>
-						状態
-						<Select
-							id="member-status"
-							ariaLabel="状態"
-							value={status}
-							onValueChange={setStatus}
-							options={[
-								{ value: '', label: 'すべて' },
-								{ value: 'pending', label: statusText('pending') },
-								{ value: 'active', label: statusText('active') },
-								{ value: 'left', label: statusText('left') },
-							]}
-						/>
-					</label>
-					<label>
-						学年
-						<Select
-							id="member-grade"
-							ariaLabel="学年"
-							value={grade}
-							onValueChange={setGrade}
-							options={[
-								{ value: '', label: 'すべて' },
-								...gradeChoices(members ?? []).map((choice) => ({
-									value: choice === null ? 'null' : String(choice),
-									label: gradeText(choice),
-								})),
-							]}
-						/>
-					</label>
-					<span id="member-count" className="note">
-						{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
-					</span>
-					<button type="button" id="member-sync" disabled={sync.isPending} onClick={() => sync.mutate()}>
-						{sync.isPending ? '同期中…' : 'Discord と同期'}
-					</button>
+			<section aria-label="部員一覧">
+				<div className="members-toolbar">
+					<div className="members-filters">
+						<label className="members-search-label">
+							検索
+							<input
+								id="member-search"
+								type="search"
+								value={search}
+								placeholder="表示名・本名など"
+								onChange={(event) => onSearchChange(event.target.value)}
+							/>
+						</label>
+						<label>
+							状態
+							<Select
+								id="member-status"
+								ariaLabel="状態"
+								value={status}
+								onValueChange={setStatus}
+								options={[
+									{ value: '', label: 'すべて' },
+									{ value: 'pending', label: statusText('pending') },
+									{ value: 'active', label: statusText('active') },
+									{ value: 'left', label: statusText('left') },
+								]}
+							/>
+						</label>
+						<label>
+							学年
+							<Select
+								id="member-grade"
+								ariaLabel="学年"
+								value={grade}
+								onValueChange={setGrade}
+								options={[
+									{ value: '', label: 'すべて' },
+									...gradeChoices(members ?? []).map((choice) => ({
+										value: choice === null ? 'null' : String(choice),
+										label: gradeText(choice),
+									})),
+								]}
+							/>
+						</label>
+					</div>
+					<div className="members-toolbar-actions">
+						<span id="member-count" className="members-count">
+							{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
+						</span>
+						<button type="button" id="member-sync" disabled={sync.isPending} onClick={() => sync.mutate()}>
+							{sync.isPending ? '同期中…' : 'Discord と同期'}
+						</button>
+					</div>
 				</div>
-				<p className="note">同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍にします。</p>
+				<p className="note members-sync-note">同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍にします。</p>
 				<div id="members" className="data-table members-table">
 					<table>
 						<thead>
