@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorizeUrl, exchangeCode, fetchUser } from './discord-oauth';
+import { authorizeUrl, discordAvatarUrl, exchangeCode, fetchUser } from './discord-oauth';
 
 const config = { clientId: 'app', clientSecret: 'sec', redirectUri: 'https://example.com/auth/callback' };
 
@@ -40,7 +40,7 @@ describe('Discord OAuth', () => {
 	it('code をトークンに交換し、ユーザーを引く', async () => {
 		const { fetcher, calls } = fakeFetcher((call) => {
 			if (call.url.endsWith('/oauth2/token')) return json({ access_token: 'at' });
-			return json({ id: 'u1', username: 'okazu', global_name: 'OKAZU' });
+			return json({ id: 'u1', username: 'okazu', global_name: 'OKAZU', avatar: 'abc123' });
 		});
 		const token = await exchangeCode(config, 'code-1', fetcher);
 		expect(token.accessToken).toBe('at');
@@ -48,8 +48,17 @@ describe('Discord OAuth', () => {
 		expect(typeof body === 'string' ? body : '').toContain('grant_type=authorization_code');
 
 		const user = await fetchUser(token.accessToken, fetcher);
-		expect(user).toEqual({ id: 'u1', username: 'okazu', globalName: 'OKAZU' });
+		expect(user).toEqual({ id: 'u1', username: 'okazu', globalName: 'OKAZU', avatar: 'abc123' });
 		expect(calls[1]?.init?.headers).toMatchObject({ Authorization: 'Bearer at' });
+	});
+
+	it('アバター URL は静止画・アニメーション・未設定を区別する', () => {
+		expect(discordAvatarUrl('123456789012345678', 'hash')).toBe('https://cdn.discordapp.com/avatars/123456789012345678/hash.png?size=64');
+		expect(discordAvatarUrl('123456789012345678', 'a_hash')).toBe(
+			'https://cdn.discordapp.com/avatars/123456789012345678/a_hash.gif?size=64',
+		);
+		expect(discordAvatarUrl('0', null)).toBe('https://cdn.discordapp.com/embed/avatars/0.png');
+		expect(discordAvatarUrl('not-a-snowflake', null)).toBe('https://cdn.discordapp.com/embed/avatars/0.png');
 	});
 
 	it('交換に失敗したら OAuthError', async () => {

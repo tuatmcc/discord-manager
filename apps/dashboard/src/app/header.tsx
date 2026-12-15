@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { logout } from './auth';
 
-export function Header({ sessionName }: { sessionName: string | null }) {
+export function Header({ sessionName, avatarUrl }: { sessionName: string | null; avatarUrl: string | null }) {
 	const [menuOpen, setMenuOpen] = useState(false);
 	return (
 		<header className="bar">
@@ -24,20 +24,24 @@ export function Header({ sessionName }: { sessionName: string | null }) {
 							<Popover.Popup className="session-menu" aria-label="その他の操作">
 								{sessionName !== '' ? (
 									<div className="session-account">
-										<svg
-											width="16"
-											height="16"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											strokeWidth="2"
-											strokeLinecap="round"
-											strokeLinejoin="round"
-											aria-hidden="true"
-										>
-											<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-											<circle cx="12" cy="7" r="4" />
-										</svg>
+										{avatarUrl !== null ? (
+											<img className="session-avatar" src={avatarUrl} alt="" width={24} height={24} referrerPolicy="no-referrer" />
+										) : (
+											<svg
+												width="16"
+												height="16"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												strokeWidth="2"
+												strokeLinecap="round"
+												strokeLinejoin="round"
+												aria-hidden="true"
+											>
+												<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+												<circle cx="12" cy="7" r="4" />
+											</svg>
+										)}
 										<span>{sessionName}</span>
 									</div>
 								) : null}

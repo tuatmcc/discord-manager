@@ -29,7 +29,21 @@ export function authorizeUrl(
 	return url.toString();
 }
 
-export type DiscordUser = { id: string; username: string; globalName: string | null };
+export type DiscordUser = { id: string; username: string; globalName: string | null; avatar: string | null };
+
+export function discordAvatarUrl(userId: string, avatar: string | null): string {
+	if (avatar !== null) {
+		const extension = avatar.startsWith('a_') ? 'gif' : 'png';
+		return `https://cdn.discordapp.com/avatars/${userId}/${avatar}.${extension}?size=64`;
+	}
+	let index = 0n;
+	try {
+		index = (BigInt(userId) >> 22n) % 6n;
+	} catch {
+		index = 0n;
+	}
+	return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
 
 type Fetcher = typeof fetch;
 
@@ -72,6 +86,6 @@ export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): 
 		headers: { Authorization: `Bearer ${accessToken}` },
 	});
 	if (!response.ok) throw new OAuthError(`user fetch failed: ${response.status}`, response.status);
-	const body = (await response.json()) as { id: string; username: string; global_name?: string | null };
-	return { id: body.id, username: body.username, globalName: body.global_name ?? null };
+	const body = (await response.json()) as { id: string; username: string; global_name?: string | null; avatar?: string | null };
+	return { id: body.id, username: body.username, globalName: body.global_name ?? null, avatar: body.avatar ?? null };
 }

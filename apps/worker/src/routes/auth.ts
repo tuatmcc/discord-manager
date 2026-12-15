@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { authorizeUrl, exchangeCode, fetchUser, OAuthError } from '../auth/discord-oauth';
+import { authorizeUrl, discordAvatarUrl, exchangeCode, fetchUser, OAuthError } from '../auth/discord-oauth';
 import { logError } from '../discord/errors';
 import { DiscordApiError, discordRestFor } from '../discord/rest';
 import { canManageGuild, memberPermissionBits } from '../discord/permissions';
@@ -144,7 +144,7 @@ auth.get('/callback', async (c) => {
 		return fail('token', status === 401 ? 'client' : status === 400 ? 'code' : 'exchange', error);
 	}
 
-	let user: { id: string; username: string; globalName: string | null };
+	let user: { id: string; username: string; globalName: string | null; avatar: string | null };
 	try {
 		user = await fetchUser(accessToken);
 	} catch (error) {
@@ -181,6 +181,7 @@ auth.get('/callback', async (c) => {
 	const token = await signSession(oauthEnv.SESSION_SECRET, {
 		userId: user.id,
 		username: user.username,
+		avatar: user.avatar,
 		name: user.globalName ?? user.username,
 		inGuild,
 		canManage,
@@ -215,6 +216,7 @@ auth.get('/me', async (c) => {
 			? {
 					id: session.userId,
 					username: session.username ?? session.name,
+					avatarUrl: session.avatar === undefined ? null : discordAvatarUrl(session.userId, session.avatar),
 					name: session.name,
 					inGuild: session.inGuild ?? null,
 					canManage: session.canManage,

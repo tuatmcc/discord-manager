@@ -3,7 +3,7 @@ import type { AuthMe } from '../api/types';
 import { dashboardScreenOf } from './dashboard-screen';
 
 function signedIn(inGuild: boolean | null, canManage: boolean): AuthMe {
-	return { authenticated: true, user: { id: '1', username: 'hanako', name: 'hanako', inGuild, canManage } };
+	return { authenticated: true, user: { id: '1', username: 'hanako', avatarUrl: null, name: 'hanako', inGuild, canManage } };
 }
 
 const personas = {

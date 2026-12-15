@@ -34,7 +34,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 	return (
 		<>
 			<main>
-				<Header sessionName={auth.data?.authenticated === true ? (auth.data.user?.username ?? '') : null} />
+				<Header
+					sessionName={auth.data?.authenticated === true ? (auth.data.user?.username ?? '') : null}
+					avatarUrl={auth.data?.authenticated === true ? (auth.data.user?.avatarUrl ?? null) : null}
+				/>
 				{children}
 			</main>
 			<ToastViewport />

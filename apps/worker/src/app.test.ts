@@ -212,6 +212,8 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
+			username: 'okazu',
+			avatar: 'avatar-hash',
 			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60_000,
@@ -220,7 +222,14 @@ describe('app', () => {
 		const response = await app.request('/auth/me', { headers: { cookie: `dm_session=${token}` } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { user: Record<string, unknown> };
-		expect(body.user).toMatchObject({ id: 'u1', name: 'okazu', inGuild: true, canManage: true });
+		expect(body.user).toMatchObject({
+			id: 'u1',
+			username: 'okazu',
+			avatarUrl: 'https://cdn.discordapp.com/avatars/u1/avatar-hash.png?size=64',
+			name: 'okazu',
+			inGuild: true,
+			canManage: true,
+		});
 	});
 
 	it('/auth/me はサーバー未参加と参加未確認を区別する', async () => {
@@ -539,7 +548,9 @@ describe('app', () => {
 				const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 				if (url.endsWith('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
 				if (url.endsWith('/users/@me'))
-					return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU' }), { status: 200 });
+					return new Response(JSON.stringify({ id: 'u1', username: 'okazu', global_name: 'OKAZU', avatar: 'avatar-hash' }), {
+						status: 200,
+					});
 				if (url.endsWith('/guilds/1/members/u1')) {
 					if (options.memberStatus === 404) return new Response('Unknown Member', { status: 404 });
 					return new Response(JSON.stringify({ roles: options.memberRoles ?? [] }), { status: 200 });
@@ -558,7 +569,9 @@ describe('app', () => {
 			expect(response.headers.get('location')).toBe('/');
 			expect(response.headers.get('set-cookie')).toContain('dm_session=');
 			expect(response.headers.get('set-cookie')).toContain('dm_oauth_state=;');
-			expect((await sessionFrom(response))?.username).toBe('okazu');
+			const session = await sessionFrom(response);
+			expect(session?.username).toBe('okazu');
+			expect(session?.avatar).toBe('avatar-hash');
 		});
 
 		it('next が /settings なら設定ページへ戻す', async () => {

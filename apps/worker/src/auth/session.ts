@@ -6,6 +6,8 @@ export type SessionPayload = {
 	userId: string;
 	name: string;
 	username?: string;
+	/** Discord のアバターハッシュ。未設定なら null。 */
+	avatar?: string | null;
 	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
 	inGuild?: boolean | null;
 	/** このサーバーの管理権限を持つか（ログイン時に確認した結果）。 */

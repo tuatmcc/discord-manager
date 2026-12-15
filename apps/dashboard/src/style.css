@@ -278,6 +278,12 @@ td {
 	flex: none;
 }
 
+.session-avatar {
+	flex: none;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
 .session-menu button,
 .session-menu a {
 	display: flex;
