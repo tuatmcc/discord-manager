@@ -19,9 +19,28 @@ export function Header({
 	const pendingCount = pending.data?.length ?? 0;
 	return (
 		<header className="bar">
-			<h1>
-				<a href="/">Discord Manager</a>
-			</h1>
+			<div className="brand">
+				<h1>
+					<Link to="/">Discord Manager</Link>
+				</h1>
+				<Link to="/overview" className="brand-help" aria-label="概要" title="概要">
+					<svg
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						aria-hidden="true"
+					>
+						<circle cx="12" cy="12" r="10" />
+						<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+						<path d="M12 17h.01" />
+					</svg>
+				</Link>
+			</div>
 			{sessionName !== null ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
 					<Popover.Trigger className="menu-trigger" aria-label="その他の操作">

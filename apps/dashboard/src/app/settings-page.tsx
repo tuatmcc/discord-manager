@@ -25,7 +25,7 @@ export function SettingsPage() {
 	}, [navigate]);
 	const openMember = useCallback(
 		(discordId: string) => {
-			void navigate({ to: '/', search: { tab: 'members', member: discordId } });
+			void navigate({ to: '/', search: { member: discordId } });
 		},
 		[navigate],
 	);

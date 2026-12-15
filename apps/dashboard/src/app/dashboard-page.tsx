@@ -1,14 +1,11 @@
-import { Tabs } from '@base-ui/react/tabs';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAuthError } from '../api/error';
 import { membersQuery, rolesQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
-import { dashboardTabOf, type DashboardTab } from './dashboard-tab';
 import { useFailureNotice } from './failure-notice';
 import { MembersSection } from '../features/members/members-section';
-import { OverviewSection } from '../features/overview/overview-section';
 import type { MemberFilter } from '../features/members/members-filter';
 
 export function DashboardPage() {
@@ -23,14 +20,8 @@ export function DashboardPage() {
 		{ label: '部員一覧', error: members.error },
 	]);
 
-	const { tab, member } = useSearch({ from: '/' });
+	const { member } = useSearch({ from: '/' });
 	const navigate = useNavigate({ from: '/' });
-	const navigateToTab = useCallback(
-		(value: DashboardTab) => {
-			void navigate({ search: (prev) => ({ ...prev, tab: value, member: undefined }), hash: '' });
-		},
-		[navigate],
-	);
 	const [memberFilter, setMemberFilter] = useState<MemberFilter>({ status: '', grade: '' });
 	const [memberSearch, setMemberSearch] = useState('');
 	const [selectedMemberId, setSelectedMemberId] = useState<string | null>(member ?? null);
@@ -54,31 +45,14 @@ export function DashboardPage() {
 	}, [member, members.data]);
 
 	return (
-		<Tabs.Root className="dashboard-tabs" value={tab} onValueChange={(value) => navigateToTab(dashboardTabOf(value))}>
-			<Tabs.List className="tabs-list" aria-label="ダッシュボードメニュー">
-				<Tabs.Tab className="tabs-tab" value="overview">
-					概要
-				</Tabs.Tab>
-				<Tabs.Tab className="tabs-tab" value="members">
-					部員
-				</Tabs.Tab>
-				<Tabs.Indicator className="tabs-indicator" />
-			</Tabs.List>
-
-			<Tabs.Panel className="tabs-panel" value="overview">
-				<OverviewSection />
-			</Tabs.Panel>
-			<Tabs.Panel className="tabs-panel" value="members">
-				<MembersSection
-					filter={memberFilter}
-					onFilterChange={setMemberFilter}
-					search={memberSearch}
-					onSearchChange={setMemberSearch}
-					selectedId={selectedMemberId}
-					onSelectedIdChange={selectMember}
-					onPendingCreated={openPending}
-				/>
-			</Tabs.Panel>
-		</Tabs.Root>
+		<MembersSection
+			filter={memberFilter}
+			onFilterChange={setMemberFilter}
+			search={memberSearch}
+			onSearchChange={setMemberSearch}
+			selectedId={selectedMemberId}
+			onSelectedIdChange={selectMember}
+			onPendingCreated={openPending}
+		/>
 	);
 }
