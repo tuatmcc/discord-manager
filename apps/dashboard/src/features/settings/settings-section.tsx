@@ -143,7 +143,7 @@ export function SettingsSection({
 			<h3>学年とロールの対応</h3>
 			<p className="note">
 				登録情報の学年に応じて付与する Discord ロールです。候補はサーバーのロール一覧から @everyone と連携アプリのロール、bot
-				の持つ最高位のロール以上を除いたものです。保存すると、その学年の部員のロールをその場で再同期キューに積みます。同じロールは1つの学年にだけ割り当てられ、重複したまま保存しようとするとエラーになります。
+				の持つ最高位のロール以上を除いたものです。保存すると、その学年の部員のロールをその場で再同期します。同じロールは1つの学年にだけ割り当てられ、重複したまま保存しようとするとエラーになります。
 			</p>
 			{missingGradeRoles.length > 0 ? <MissingGradeRolesNotice missing={missingGradeRoles} /> : null}
 			{settings === undefined || roles === undefined ? null : (
@@ -192,7 +192,7 @@ export function SettingsSection({
 }
 
 function savedNotice(changes: SettingsChanges, roles: readonly AssignableRole[] | null, channels: readonly Channel[]): string {
-	const resynced = changes.gradeRoles.length > 0 ? '対象の部員はロール同期キューで反映されます。' : '';
+	const resynced = changes.gradeRoles.length > 0 ? '対象の部員のロールに順に反映されます。' : '';
 	if (changes.approvalChannelId === null && changes.gradeRoles.length === 0 && changes.autoRollover !== null) {
 		return changes.autoRollover
 			? '年度開始月の1日に一括進級の承認待ちを自動で追加するようにしました。実際の進級は承認したときだけ行います。'

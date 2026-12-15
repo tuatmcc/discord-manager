@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from './client';
 import { readJson } from './error';
-import type { AuthMe, Channel, MemberDetail, MemberView, PendingAction, RoleQueue, Roles, RolloverStatus, Settings } from './types';
+import type { AuthMe, Channel, MemberDetail, MemberView, PendingAction, Roles, RolloverStatus, Settings } from './types';
 
 export const authQuery = queryOptions({
 	queryKey: ['auth'],
@@ -21,7 +21,6 @@ export const queryKeys = {
 	memberDetail: (discordId: string) => ['dashboard', 'members', discordId] as const,
 	settings: () => ['dashboard', 'settings'] as const,
 	pending: () => ['dashboard', 'pending'] as const,
-	roleQueue: () => ['dashboard', 'role-queue'] as const,
 	rollover: (fiscalYear: number) => ['dashboard', 'rollover', fiscalYear] as const,
 };
 
@@ -70,11 +69,6 @@ export const pendingQuery = queryOptions({
 		const body = await readJson<{ pending: PendingAction[] }>(await api.pending.$get(), '承認待ちを取得できませんでした');
 		return body.pending;
 	},
-});
-
-export const roleQueueQuery = queryOptions({
-	queryKey: queryKeys.roleQueue(),
-	queryFn: async (): Promise<RoleQueue> => readJson<RoleQueue>(await api['role-queue'].$get(), 'ロール同期キューを取得できませんでした'),
 });
 
 export function rolloverStatusQuery(fiscalYear: number) {

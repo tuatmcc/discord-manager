@@ -10,5 +10,4 @@ export type {
 	MemberView,
 	MissingGradeRole,
 	PendingAction,
-	RoleQueue,
 } from './types';
