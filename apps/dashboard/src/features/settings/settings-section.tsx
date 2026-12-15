@@ -155,13 +155,13 @@ export function SettingsSection({
 			</p>
 			{settings === undefined ? null : (
 				<label className="toggle">
+					自動で始める（年度開始月に承認待ちを自動作成）
 					<input
 						type="checkbox"
 						checked={autoRolloverDraft ?? savedAutoRollover}
 						disabled={save.isPending}
 						onChange={(event) => setAutoRolloverDraft(event.target.checked === savedAutoRollover ? null : event.target.checked)}
 					/>
-					自動で始める（年度開始月に承認待ちを自動作成）
 				</label>
 			)}
 			<p>
