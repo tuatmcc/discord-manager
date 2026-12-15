@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dashboardTabOf, isDashboardTab, parseDashboardSearch } from './dashboard-tab';
 
 describe('dashboardTabOf', () => {
-	it.each(['overview', 'members'] as const)('有効なタブ %s をそのまま返す', (tab) => {
+	it.each(['overview', 'pending', 'members'] as const)('有効なタブ %s をそのまま返す', (tab) => {
 		expect(dashboardTabOf(tab)).toBe(tab);
 	});
 
@@ -28,5 +28,6 @@ describe('parseDashboardSearch', () => {
 		expect(parseDashboardSearch({ tab: 'members', member: '' })).toEqual({ tab: 'members' });
 		expect(parseDashboardSearch({ tab: 'members', member: 123 })).toEqual({ tab: 'members' });
 		expect(parseDashboardSearch({ tab: 'overview', member: '123' })).toEqual({ tab: 'overview' });
+		expect(parseDashboardSearch({ tab: 'pending', member: '123' })).toEqual({ tab: 'pending' });
 	});
 });

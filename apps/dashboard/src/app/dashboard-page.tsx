@@ -1,6 +1,6 @@
 import { Tabs } from '@base-ui/react/tabs';
 import { useQuery } from '@tanstack/react-query';
-import { useLocation, useNavigate, useSearch } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAuthError } from '../api/error';
 import { membersQuery, pendingQuery, rolesQuery } from '../api/queries';
@@ -8,6 +8,7 @@ import { useAuthGuard } from './auth';
 import { dashboardTabOf, type DashboardTab } from './dashboard-tab';
 import { useFailureNotice } from './failure-notice';
 import { MembersSection } from '../features/members/members-section';
+import { OverviewSection } from '../features/overview/overview-section';
 import { PendingSection } from '../features/pending/pending-section';
 import type { MemberFilter } from '../features/members/members-filter';
 
@@ -27,7 +28,6 @@ export function DashboardPage() {
 
 	const pendingCount = pending.data?.length ?? 0;
 	const { tab, member } = useSearch({ from: '/' });
-	const { hash } = useLocation();
 	const navigate = useNavigate({ from: '/' });
 	const navigateToTab = useCallback(
 		(value: DashboardTab) => {
@@ -46,8 +46,7 @@ export function DashboardPage() {
 		[navigate],
 	);
 	const openPending = useCallback(() => {
-		navigateToTab('overview');
-		requestAnimationFrame(() => document.getElementById('pending-section')?.scrollIntoView({ block: 'start' }));
+		navigateToTab('pending');
 	}, [navigateToTab]);
 
 	const mountedWithMember = useRef(member !== undefined);
@@ -58,18 +57,14 @@ export function DashboardPage() {
 		requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('member-detail')?.scrollIntoView({ block: 'start' })));
 	}, [member, members.data]);
 
-	useEffect(() => {
-		if (hash !== 'pending-section') return;
-		requestAnimationFrame(() =>
-			requestAnimationFrame(() => document.getElementById('pending-section')?.scrollIntoView({ block: 'start' })),
-		);
-	}, [hash]);
-
 	return (
 		<Tabs.Root className="dashboard-tabs" value={tab} onValueChange={(value) => navigateToTab(dashboardTabOf(value))}>
 			<Tabs.List className="tabs-list" aria-label="ダッシュボードメニュー">
 				<Tabs.Tab className="tabs-tab" value="overview">
 					概要
+				</Tabs.Tab>
+				<Tabs.Tab className="tabs-tab" value="pending">
+					承認待ち
 					{pendingCount > 0 ? <span className="tabs-badge">{pendingCount}</span> : null}
 				</Tabs.Tab>
 				<Tabs.Tab className="tabs-tab" value="members">
@@ -79,6 +74,9 @@ export function DashboardPage() {
 			</Tabs.List>
 
 			<Tabs.Panel className="tabs-panel" value="overview">
+				<OverviewSection />
+			</Tabs.Panel>
+			<Tabs.Panel className="tabs-panel" value="pending">
 				<PendingSection />
 			</Tabs.Panel>
 			<Tabs.Panel className="tabs-panel" value="members">
