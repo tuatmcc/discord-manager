@@ -53,7 +53,7 @@ describe('member.register.execute', () => {
 			activate: true,
 		});
 		const body = replyText(reply);
-		expect(body).toContain('登録しました。');
+		expect(body).not.toContain('部員として登録しました');
 		expect(body).toContain('学年ロール: <@&222222222222222222> を付与しました。');
 		expect(body).not.toContain('full_name');
 		expect(body).not.toContain('個人情報');
@@ -77,7 +77,6 @@ describe('member.register.execute', () => {
 			display_name: 'OKAZU',
 			activate: true,
 		});
-		expect(replyText(reply)).toContain('登録しました。');
 		expect(replyText(reply)).toContain('同期に失敗しました');
 		expect(upsertMember).toHaveBeenCalled();
 		expect(applyMemberRoles).toHaveBeenCalledWith(TARGET);

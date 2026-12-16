@@ -58,6 +58,7 @@ function pendingView(args: {
 	description?: string;
 	footer?: string;
 	fields?: PendingField[];
+	inlineFields?: boolean;
 }): ReplyView {
 	const buttons = args.canApprove
 		? [
@@ -71,6 +72,7 @@ function pendingView(args: {
 			title: args.title ?? '承認待ち',
 			description: args.description,
 			fields: pendingFieldsOrSummary(args.pending, args.fields),
+			inlineFields: args.inlineFields,
 			footer:
 				args.footer ??
 				(args.canApprove ? '承認すると実行します。内容を確認してから押してください。' : '管理者が承認するまでお待ちください。'),
@@ -190,6 +192,7 @@ async function syncApprovalMessages(
 			canApprove: false,
 			title: resolvedPendingTitle(state, pending),
 			fields: resolvedPendingFields(pending),
+			inlineFields: true,
 			footer,
 		}).components,
 	);
@@ -247,6 +250,7 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 			title: resolvedPendingTitle(state, pending),
 			description,
 			fields: resolvedPendingFields(pending),
+			inlineFields: true,
 			footer: resolvedFooter,
 		});
 

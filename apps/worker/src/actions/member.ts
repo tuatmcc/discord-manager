@@ -78,7 +78,7 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 		profile,
 	});
 
-	const lines = ['部員として登録しました。'];
+	const lines: string[] = [];
 	if (member.status === 'active') {
 		try {
 			const applied = await ctx.store.applyMemberRoles(member.discordId);

@@ -272,7 +272,9 @@ describe('API からの承認', () => {
 		const body = editMessage.mock.calls[0]?.[2] as { components: Parameters<typeof plainText>[0] };
 		const text = plainText(body.components);
 		expect(text).toContain(`**${title}**`);
-		expect(text).toContain(`**申請者**\n<@${member.id}>（OKAZU）`);
+		expect(text).toContain(`**申請者**: <@${member.id}>`);
+		expect(text).toContain('**学年**: 学部4年');
+		expect(text).not.toContain('OKAZU');
 		expect(text).not.toContain('**表示名**');
 		expect(text).not.toContain('**申請の種類**');
 		expect(text).not.toContain('承認すると実行します');
@@ -666,7 +668,7 @@ describe('dispatch', () => {
 		expect(approvedText).toContain('**登録の削除を承認しました**');
 		expect(approvedText).toContain('登録を削除しました');
 		expect(approvedText).toContain('承認した人: <@admin>');
-		expect(approvedText).toContain('**対象**\n<@111111111111111111>');
+		expect(approvedText).toContain('**対象**: <@111111111111111111>');
 		expect(await store.getMember('111111111111111111')).toBeNull();
 		expect((await store.getPending(pending.id))?.state).toBe('approved');
 	});
@@ -706,11 +708,12 @@ describe('dispatch', () => {
 		const body = plainText(reply.components);
 
 		expect(body).toContain('**入部申請を承認しました**');
-		expect(body).toContain('部員として登録しました。');
+		expect(body).not.toContain('部員として登録しました');
 		expect(body).toContain('学年ロール: <@&222222222222222222> を付与しました。');
-		expect(body).toContain('**申請者**\n<@111111111111111111>（OKAZU）');
-		expect(body).toContain('**学年**\n学部2年');
+		expect(body).toContain('**申請者**: <@111111111111111111>');
+		expect(body).toContain('**学年**: 学部2年');
 		expect(body).not.toContain('**表示名**');
+		expect(body).not.toContain('OKAZU');
 		expect(body).not.toContain('**申請の種類**');
 		expect(body).not.toContain('個人情報');
 		expect(body).not.toContain('full_name');

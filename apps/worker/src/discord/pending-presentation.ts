@@ -57,23 +57,10 @@ export function resolvedPendingTitle(state: 'approved' | 'denied' | 'expired', p
 
 /**
  * 決着後の結果カードに並べる項目。申請の種類はタイトルに出すので落とし、
- * 申請者と表示名は1行にまとめる。
+ * 申請者があれば表示名は重ねて出さない。
  */
 export function resolvedPendingFields(pending: PendingPresentationSource): PendingField[] {
 	const fields = visiblePendingFields(pending);
-	const displayName = fields.find((field) => field.label === '表示名')?.value.trim() ?? '';
 	const hasRequester = fields.some((field) => field.label === '申請者');
-	const mergeName = displayName !== '' && hasRequester;
-	const result: PendingField[] = [];
-	for (const field of fields) {
-		if (field.label === '申請の種類') continue;
-		if (mergeName && field.label === '表示名') continue;
-		if (mergeName && field.label === '申請者') {
-			const base = field.value.trim();
-			result.push({ ...field, value: base.includes(displayName) ? base : `${base}（${displayName}）` });
-			continue;
-		}
-		result.push(field);
-	}
-	return result;
+	return fields.filter((field) => !(field.label === '申請の種類' || (hasRequester && field.label === '表示名')));
 }

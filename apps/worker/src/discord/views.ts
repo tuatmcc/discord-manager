@@ -16,6 +16,8 @@ export type DetailViewParams = {
 	title: string;
 	description?: string;
 	fields?: readonly PendingField[];
+	/** 項目を「ラベル: 値」の1行で並べる。未指定ならラベルの下に値を置く。 */
+	inlineFields?: boolean;
 	footer?: string;
 	buttons?: APIComponentInMessageActionRow[];
 };
@@ -25,7 +27,7 @@ export function detailView(params: DetailViewParams): Component[] {
 	if (params.description) children.push(text(params.description));
 	for (const field of params.fields ?? []) {
 		const value = field.emphasis ? `⚠️ **${field.value}**` : field.value;
-		children.push(text(`**${field.label}**\n${value}`));
+		children.push(text(params.inlineFields ? `**${field.label}**: ${value}` : `**${field.label}**\n${value}`));
 	}
 	if (params.footer) {
 		children.push(separator(), text(params.footer));

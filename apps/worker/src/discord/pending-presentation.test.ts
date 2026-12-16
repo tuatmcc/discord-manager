@@ -25,7 +25,7 @@ describe('承認待ちの見出しと項目', () => {
 		expect(resolvedPendingTitle('approved', { summary: 'okazu を処理する', fields: [] })).toBe('承認しました: okazu を処理する');
 	});
 
-	it('結果カードでは申請の種類を落とし、申請者と表示名を1行にまとめる', () => {
+	it('結果カードでは申請の種類と表示名を落とし、申請者はユーザー名だけにする', () => {
 		expect(
 			resolvedPendingFields({
 				summary: base.summary,
@@ -33,7 +33,7 @@ describe('承認待ちの見出しと項目', () => {
 				input: { profile: { full_name: '岡図 太郎' } },
 			}),
 		).toEqual([
-			{ label: '申請者', value: '<@1>（OKAZU）' },
+			{ label: '申請者', value: '<@1>' },
 			{ label: '学年', value: '学部2年' },
 		]);
 	});
