@@ -134,11 +134,11 @@ function discordLink(state: ApplyState): DiscordLink {
 		};
 	}
 	return {
-		status: `${state.user?.username ?? 'Discord アカウント'} で連携済み`,
+		status: state.user?.username === undefined ? 'Discord アカウント で連携済み' : `@${state.user.username} で連携済み`,
 		linked: true,
 		href: '/auth/login?next=/apply&reauth=1',
 		action: '連携し直す',
-		note: 'このアカウントで申請します。別のアカウントにする場合は連携し直してください。',
+		note: '',
 	};
 }
 
@@ -332,9 +332,11 @@ export function ApplyPage() {
 									{link.action}
 								</a>
 							</div>
-							<p id="discord-note" className="field-note" data-tone={discordError === null ? 'muted' : 'error'}>
-								{discordError ?? link.note}
-							</p>
+							{(discordError ?? link.note) ? (
+								<p id="discord-note" className="field-note" data-tone={discordError === null ? 'muted' : 'error'}>
+									{discordError ?? link.note}
+								</p>
+							) : null}
 						</div>
 						<label>
 							本名
