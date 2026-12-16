@@ -230,6 +230,50 @@ td {
 	outline-offset: 2px;
 }
 
+/* 「？」を起点に円が広がって overview になり、戻るときは同じ円へ縮む */
+html:active-view-transition-type(to-overview)::view-transition-old(root) {
+	animation: none;
+}
+
+html:active-view-transition-type(to-overview)::view-transition-new(root) {
+	animation: overview-circle-in 0.5s ease-in-out both;
+}
+
+html:active-view-transition-type(from-overview)::view-transition-old(root) {
+	animation: overview-circle-out 0.5s ease-in-out both;
+}
+
+html:active-view-transition-type(from-overview)::view-transition-new(root) {
+	animation: none;
+}
+
+@keyframes overview-circle-in {
+	from {
+		clip-path: circle(0px at var(--overview-vt-x, 12rem) var(--overview-vt-y, 2.5rem));
+	}
+	to {
+		clip-path: circle(150% at var(--overview-vt-x, 12rem) var(--overview-vt-y, 2.5rem));
+	}
+}
+
+@keyframes overview-circle-out {
+	from {
+		clip-path: circle(150% at var(--overview-vt-x, 12rem) var(--overview-vt-y, 2.5rem));
+	}
+	to {
+		clip-path: circle(0px at var(--overview-vt-x, 12rem) var(--overview-vt-y, 2.5rem));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html:active-view-transition-type(to-overview)::view-transition-old(root),
+	html:active-view-transition-type(to-overview)::view-transition-new(root),
+	html:active-view-transition-type(from-overview)::view-transition-old(root),
+	html:active-view-transition-type(from-overview)::view-transition-new(root) {
+		animation: none;
+	}
+}
+
 .entry-card {
 	margin: 0;
 	padding: clamp(1rem, 3vw, 1.5rem);

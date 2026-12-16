@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link, useMatchRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { pendingQuery } from '../api/queries';
 import { logout } from './auth';
@@ -15,8 +15,10 @@ export function Header({
 	canManage: boolean;
 }) {
 	const [menuOpen, setMenuOpen] = useState(false);
-	const { pathname } = useLocation();
-	const showMenu = sessionName !== null && pathname !== '/overview';
+	const matchRoute = useMatchRoute();
+	// ロケーションではなくマッチ中のルートで判定し、遷移コミットまで旧ページ側に「？」を残す
+	const onOverview = matchRoute({ to: '/overview' }) !== false;
+	const showMenu = sessionName !== null && !onOverview;
 	const pending = useQuery({ ...pendingQuery, enabled: canManage && showMenu });
 	const pendingCount = pending.data?.length ?? 0;
 	return (
@@ -25,23 +27,25 @@ export function Header({
 				<h1>
 					<Link to="/">Discord Manager</Link>
 				</h1>
-				<Link to="/overview" className="brand-help" aria-label="概要" title="概要">
-					<svg
-						width="20"
-						height="20"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						aria-hidden="true"
-					>
-						<circle cx="12" cy="12" r="10" />
-						<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-						<path d="M12 17h.01" />
-					</svg>
-				</Link>
+				{onOverview ? null : (
+					<Link to="/overview" className="brand-help" aria-label="概要" title="概要">
+						<svg
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="2"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							<circle cx="12" cy="12" r="10" />
+							<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+							<path d="M12 17h.01" />
+						</svg>
+					</Link>
+				)}
 			</div>
 			{showMenu ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
