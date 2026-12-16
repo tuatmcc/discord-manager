@@ -108,7 +108,7 @@
 	position: fixed;
 	inset: 0;
 	z-index: 29;
-	background: rgb(0 0 0 / 0.5);
+	background: var(--color-backdrop);
 	transition: opacity 0.2s ease;
 }
 
@@ -128,10 +128,11 @@
 	width: min(44rem, calc(100vw - 2rem));
 	max-height: 85vh;
 	max-height: 85dvh;
-	padding: 1.5rem;
+	padding: var(--space-6);
+	border: 1px solid var(--color-border);
 	border-radius: var(--radius-md);
-	background: var(--color-surface);
-	box-shadow: var(--shadow-popover);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-modal);
 	transform: translate(-50%, -50%);
 	transition:
 		opacity 0.2s ease,
@@ -146,8 +147,9 @@
 
 .dialog-title {
 	flex: none;
-	margin: 0 0 0.5rem;
-	font-size: 1.2rem;
+	margin: 0 0 var(--space-4);
+	font-size: var(--font-size-xl);
+	font-weight: var(--font-weight-bold);
 	color: var(--color-fg-strong);
 }
 
@@ -155,31 +157,44 @@
 	flex: none;
 }
 
+.dialog-popup > .note {
+	margin: 0 0 var(--space-4);
+}
+
 .dialog-body {
 	min-height: 0;
 	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--color-control) transparent;
 }
 
 .dialog-footer {
 	display: flex;
 	flex: none;
 	justify-content: flex-end;
-	margin-top: 1.5rem;
+	gap: var(--space-2);
+	margin-top: var(--space-5);
 }
 
 .dialog-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	font: inherit;
-	min-height: 2.75rem;
-	padding: 0.5rem 1.25rem;
-	border: 1px solid var(--color-border-strong);
+	font-size: var(--font-size-sm);
+	font-weight: var(--font-weight-semibold);
+	min-height: var(--control-height-lg);
+	padding: 0 var(--space-5);
+	border: 0;
 	border-radius: var(--radius-sm);
-	background: transparent;
-	color: inherit;
+	background: var(--color-control);
+	color: var(--color-fg-strong);
 	cursor: pointer;
+	transition: background-color 0.15s ease;
 }
 
 .dialog-close:hover {
-	background: var(--color-highlight);
+	background: var(--color-control-hover);
 }
 
 .dialog-close:focus-visible {
@@ -196,8 +211,8 @@
 		width: auto;
 		max-height: calc(100vh - 3rem);
 		max-height: calc(100dvh - 3rem);
-		padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
-		border-radius: 1rem 1rem 0 0;
+		padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		transform: translateY(0);
 	}
 
@@ -205,8 +220,8 @@
 		flex: none;
 		width: 2.5rem;
 		height: 0.25rem;
-		margin: 0 auto 1rem;
-		border-radius: 999px;
+		margin: 0 auto var(--space-4);
+		border-radius: var(--radius-pill);
 		background: var(--color-border-strong);
 		content: '';
 	}

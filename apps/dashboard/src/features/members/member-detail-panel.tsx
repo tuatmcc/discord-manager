@@ -6,7 +6,7 @@ import { queryKeys, memberDetailQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useToast } from '../../app/toast';
 import { EmptyRow } from '../../components/empty-row';
-import { formatJst, gradeText, profileLabel, statusText } from '../../format';
+import { departmentCode, formatJst, gradeText, profileLabel, statusText } from '../../format';
 import { plainMessage } from '../../plain-message';
 import { Dialog } from '../../ui/dialog';
 import { Select } from '../../ui/select';
@@ -144,11 +144,31 @@ export function MemberDetailPanel({
 				</p>
 				{detail === undefined ? null : (
 					<>
-						<dl id="detail-fields">
-							<dt>表示名</dt>
-							<dd>{detail.member.displayName}</dd>
-							<dt>状態</dt>
-							<dd>{statusText(detail.member.status)}</dd>
+						<header className="member-detail-header">
+							<div className="member-detail-avatar" aria-hidden="true">
+								{Array.from(detail.member.displayName.trim())[0] ?? '?'}
+							</div>
+							<div className="member-detail-identity">
+								<h3 className="member-detail-name">{detail.member.displayName}</h3>
+								<p className="member-detail-username">{detail.member.username ? `@${detail.member.username}` : 'ユーザー名未取得'}</p>
+								<div className="member-detail-badges">
+									<span className="member-status-badge" data-status={detail.member.status}>
+										{statusText(detail.member.status)}
+									</span>
+									<span className="member-grade" data-unknown={detail.member.grade === null || undefined}>
+										{gradeText(detail.member.grade)}
+									</span>
+									{typeof detail.profile.department === 'string' && detail.profile.department !== '' ? (
+										<span className="department" title={detail.profile.department}>
+											{departmentCode(detail.profile.department)}
+										</span>
+									) : (
+										<span className="member-detail-missing">学科未登録</span>
+									)}
+								</div>
+							</div>
+						</header>
+						<dl id="detail-fields" className="member-detail-fields">
 							<dt>承認</dt>
 							<dd>{detail.member.approvedAt === null ? '-' : formatJst(detail.member.approvedAt)}</dd>
 							<dt>参加</dt>
@@ -160,7 +180,7 @@ export function MemberDetailPanel({
 								</>
 							) : null}
 						</dl>
-						<h3>学年</h3>
+						<h3 className="member-detail-section-title">学年</h3>
 						<p className="note">
 							変更すると登録情報に反映され、学年ロールをキューに追加します。在籍やロールのずれは下の「Discord と同期」で修正できます。
 						</p>
@@ -180,6 +200,7 @@ export function MemberDetailPanel({
 							<button
 								id="detail-save"
 								type="button"
+								className="button primary"
 								disabled={busy}
 								onClick={() => mutation.mutate({ kind: 'grade', grade: grade === '' ? null : Number(grade) })}
 							>
@@ -187,15 +208,15 @@ export function MemberDetailPanel({
 							</button>
 						</div>
 						<div className="detail-actions">
-							<button id="detail-sync" type="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
+							<button id="detail-sync" type="button" className="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
 								Discord と同期
 							</button>
-							<button id="detail-reset" type="button" disabled={busy} onClick={reset}>
+							<button id="detail-reset" type="button" className="button danger" disabled={busy} onClick={reset}>
 								登録の削除を申請
 							</button>
 						</div>
-						<h3>個人情報</h3>
-						<dl id="detail-profile">
+						<h3 className="member-detail-section-title">個人情報</h3>
+						<dl id="detail-profile" className="member-detail-profile">
 							{Object.entries(detail.profile).length === 0 ? (
 								<>
 									<dt>個人情報</dt>
@@ -208,7 +229,7 @@ export function MemberDetailPanel({
 								])
 							)}
 						</dl>
-						<h3>一括進級の履歴</h3>
+						<h3 className="member-detail-section-title">一括進級の履歴</h3>
 						<p className="note">一括進級で記録されます。手動の学年変更では記録されません。</p>
 						<div className="member-detail-history">
 							<table id="detail-history">
@@ -222,7 +243,9 @@ export function MemberDetailPanel({
 								</thead>
 								<tbody>
 									{detail.history.length === 0 ? (
-										<EmptyRow colSpan={4}>一括進級の履歴はまだありません。</EmptyRow>
+										<EmptyRow colSpan={4} className="data-table-empty">
+											一括進級の履歴はまだありません。
+										</EmptyRow>
 									) : (
 										detail.history.map((record) => (
 											<tr key={`${record.fiscalYear}:${record.recordedAt}`}>
