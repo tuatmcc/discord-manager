@@ -25,7 +25,11 @@ export function overviewViewTransitionTypes({
 	fromLocation?: ParsedLocation;
 	toLocation: ParsedLocation;
 }): Array<string> | false {
-	const fromOverview = fromLocation?.pathname === overviewPath;
+	// 初回読み込みや再読み込みでは旧ページが無いので遷移として扱わない
+	if (fromLocation === undefined) {
+		return false;
+	}
+	const fromOverview = fromLocation.pathname === overviewPath;
 	const toOverview = toLocation.pathname === overviewPath;
 	if (toOverview && !fromOverview) {
 		syncOriginFromHelpLink();
