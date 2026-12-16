@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { isAuthError } from '../api/error';
 import { membersQuery, rolesQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
@@ -36,13 +36,9 @@ export function DashboardPage() {
 		void navigate({ to: '/pending' });
 	}, [navigate]);
 
-	const mountedWithMember = useRef(member !== undefined);
 	useEffect(() => {
 		setSelectedMemberId(member ?? null);
-		if (!mountedWithMember.current || members.data === undefined) return;
-		mountedWithMember.current = false;
-		requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('member-detail')?.scrollIntoView({ block: 'start' })));
-	}, [member, members.data]);
+	}, [member]);
 
 	return (
 		<MembersSection

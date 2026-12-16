@@ -246,17 +246,15 @@ export function MembersSection({
 					</table>
 				</div>
 			</section>
-			<section id="member-detail" hidden={selectedId === null}>
-				{selectedId === null ? null : (
-					<MemberDetailPanel
-						key={selectedId}
-						discordId={selectedId}
-						members={members ?? []}
-						onClose={closeDetail}
-						onPendingCreated={onPendingCreated}
-					/>
-				)}
-			</section>
+			{selectedId === null ? null : (
+				<MemberDetailPanel
+					key={selectedId}
+					discordId={selectedId}
+					members={members ?? []}
+					onClose={closeDetail}
+					onPendingCreated={onPendingCreated}
+				/>
+			)}
 		</>
 	);
 }

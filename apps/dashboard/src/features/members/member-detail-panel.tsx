@@ -8,6 +8,7 @@ import { useToast } from '../../app/toast';
 import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, profileLabel, statusText } from '../../format';
 import { plainMessage } from '../../plain-message';
+import { Dialog } from '../../ui/dialog';
 import { Select } from '../../ui/select';
 import { BASE_GRADE_CHOICES } from './grade-choices';
 
@@ -130,108 +131,114 @@ export function MemberDetailPanel({
 	};
 
 	return (
-		<>
-			<h2>部員詳細</h2>
-			<p id="detail-error" className="note error" hidden={errorTextValue === ''}>
-				{errorTextValue}
-			</p>
-			{detail === undefined ? null : (
-				<>
-					<dl id="detail-fields">
-						<dt>表示名</dt>
-						<dd>{detail.member.displayName}</dd>
-						<dt>状態</dt>
-						<dd>{statusText(detail.member.status)}</dd>
-						<dt>承認</dt>
-						<dd>{detail.member.approvedAt === null ? '-' : formatJst(detail.member.approvedAt)}</dd>
-						<dt>参加</dt>
-						<dd>{detail.member.joinedAt === null ? '-' : formatJst(detail.member.joinedAt)}</dd>
-						{detail.member.status === 'left' ? (
-							<>
-								<dt>脱退</dt>
-								<dd>{detail.member.leftAt === null ? '-' : formatJst(detail.member.leftAt)}</dd>
-							</>
-						) : null}
-					</dl>
-					<h3>学年</h3>
-					<p className="note">
-						変更すると登録情報に反映され、学年ロールをキューに追加します。在籍やロールのずれは下の「Discord と同期」で修正できます。
-					</p>
-					<div className="detail-actions">
-						<Select
-							id="detail-grade"
-							ariaLabel="学年"
-							triggerRef={selectRef}
-							value={grade}
-							disabled={busy}
-							onValueChange={setGrade}
-							options={BASE_GRADE_CHOICES.map((choice) => ({
-								value: choice === null ? '' : String(choice),
-								label: gradeText(choice),
-							}))}
-						/>
-						<button
-							id="detail-save"
-							type="button"
-							disabled={busy}
-							onClick={() => mutation.mutate({ kind: 'grade', grade: grade === '' ? null : Number(grade) })}
-						>
-							保存
-						</button>
-					</div>
-					<div className="detail-actions">
-						<button id="detail-sync" type="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
-							Discord と同期
-						</button>
-						<button id="detail-reset" type="button" disabled={busy} onClick={reset}>
-							登録の削除を申請
-						</button>
-						<button id="detail-close" type="button" onClick={onClose}>
-							閉じる
-						</button>
-					</div>
-					<h3>個人情報</h3>
-					<dl id="detail-profile">
-						{Object.entries(detail.profile).length === 0 ? (
-							<>
-								<dt>個人情報</dt>
-								<dd>未登録</dd>
-							</>
-						) : (
-							Object.entries(detail.profile).flatMap(([key, value]) => [
-								<dt key={`${key}:label`}>{profileLabel(key)}</dt>,
-								<dd key={`${key}:value`}>{value ?? '未入力'}</dd>,
-							])
-						)}
-					</dl>
-					<h3>一括進級の履歴</h3>
-					<p className="note">一括進級で記録されます。手動の学年変更では記録されません。</p>
-					<table id="detail-history">
-						<thead>
-							<tr>
-								<th>年度</th>
-								<th>学年</th>
-								<th>備考</th>
-								<th>記録</th>
-							</tr>
-						</thead>
-						<tbody>
-							{detail.history.length === 0 ? (
-								<EmptyRow colSpan={4}>一括進級の履歴はまだありません。</EmptyRow>
+		<Dialog
+			open
+			onOpenChange={(open) => {
+				if (!open) onClose();
+			}}
+			title="部員詳細"
+		>
+			<div id="member-detail">
+				<p id="detail-error" className="note error" hidden={errorTextValue === ''}>
+					{errorTextValue}
+				</p>
+				{detail === undefined ? null : (
+					<>
+						<dl id="detail-fields">
+							<dt>表示名</dt>
+							<dd>{detail.member.displayName}</dd>
+							<dt>状態</dt>
+							<dd>{statusText(detail.member.status)}</dd>
+							<dt>承認</dt>
+							<dd>{detail.member.approvedAt === null ? '-' : formatJst(detail.member.approvedAt)}</dd>
+							<dt>参加</dt>
+							<dd>{detail.member.joinedAt === null ? '-' : formatJst(detail.member.joinedAt)}</dd>
+							{detail.member.status === 'left' ? (
+								<>
+									<dt>脱退</dt>
+									<dd>{detail.member.leftAt === null ? '-' : formatJst(detail.member.leftAt)}</dd>
+								</>
+							) : null}
+						</dl>
+						<h3>学年</h3>
+						<p className="note">
+							変更すると登録情報に反映され、学年ロールをキューに追加します。在籍やロールのずれは下の「Discord と同期」で修正できます。
+						</p>
+						<div className="detail-actions">
+							<Select
+								id="detail-grade"
+								ariaLabel="学年"
+								triggerRef={selectRef}
+								value={grade}
+								disabled={busy}
+								onValueChange={setGrade}
+								options={BASE_GRADE_CHOICES.map((choice) => ({
+									value: choice === null ? '' : String(choice),
+									label: gradeText(choice),
+								}))}
+							/>
+							<button
+								id="detail-save"
+								type="button"
+								disabled={busy}
+								onClick={() => mutation.mutate({ kind: 'grade', grade: grade === '' ? null : Number(grade) })}
+							>
+								保存
+							</button>
+						</div>
+						<div className="detail-actions">
+							<button id="detail-sync" type="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
+								Discord と同期
+							</button>
+							<button id="detail-reset" type="button" disabled={busy} onClick={reset}>
+								登録の削除を申請
+							</button>
+						</div>
+						<h3>個人情報</h3>
+						<dl id="detail-profile">
+							{Object.entries(detail.profile).length === 0 ? (
+								<>
+									<dt>個人情報</dt>
+									<dd>未登録</dd>
+								</>
 							) : (
-								detail.history.map((record) => (
-									<tr key={`${record.fiscalYear}:${record.recordedAt}`}>
-										<td>{String(record.fiscalYear)}</td>
-										<td>{gradeText(record.grade)}</td>
-										<td>{record.note ?? '-'}</td>
-										<td>{formatJst(record.recordedAt)}</td>
-									</tr>
-								))
+								Object.entries(detail.profile).flatMap(([key, value]) => [
+									<dt key={`${key}:label`}>{profileLabel(key)}</dt>,
+									<dd key={`${key}:value`}>{value ?? '未入力'}</dd>,
+								])
 							)}
-						</tbody>
-					</table>
-				</>
-			)}
-		</>
+						</dl>
+						<h3>一括進級の履歴</h3>
+						<p className="note">一括進級で記録されます。手動の学年変更では記録されません。</p>
+						<div className="member-detail-history">
+							<table id="detail-history">
+								<thead>
+									<tr>
+										<th>年度</th>
+										<th>学年</th>
+										<th>備考</th>
+										<th>記録</th>
+									</tr>
+								</thead>
+								<tbody>
+									{detail.history.length === 0 ? (
+										<EmptyRow colSpan={4}>一括進級の履歴はまだありません。</EmptyRow>
+									) : (
+										detail.history.map((record) => (
+											<tr key={`${record.fiscalYear}:${record.recordedAt}`}>
+												<td>{String(record.fiscalYear)}</td>
+												<td>{gradeText(record.grade)}</td>
+												<td>{record.note ?? '-'}</td>
+												<td>{formatJst(record.recordedAt)}</td>
+											</tr>
+										))
+									)}
+								</tbody>
+							</table>
+						</div>
+					</>
+				)}
+			</div>
+		</Dialog>
 	);
 }

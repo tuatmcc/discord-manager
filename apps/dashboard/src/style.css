@@ -1028,6 +1028,18 @@ h3 {
 	margin-bottom: 0.5rem;
 }
 
+#member-detail h3 {
+	margin: 1.25rem 0 0.4rem;
+}
+
+.member-detail-history {
+	overflow-x: auto;
+}
+
+#detail-history {
+	min-width: 28rem;
+}
+
 form {
 	max-width: 40rem;
 	margin-bottom: 2rem;
