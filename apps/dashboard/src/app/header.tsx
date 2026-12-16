@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
 import { useState } from 'react';
 import { pendingQuery } from '../api/queries';
 import { logout } from './auth';
@@ -15,7 +15,9 @@ export function Header({
 	canManage: boolean;
 }) {
 	const [menuOpen, setMenuOpen] = useState(false);
-	const pending = useQuery({ ...pendingQuery, enabled: canManage && sessionName !== null });
+	const { pathname } = useLocation();
+	const showMenu = sessionName !== null && pathname !== '/overview';
+	const pending = useQuery({ ...pendingQuery, enabled: canManage && showMenu });
 	const pendingCount = pending.data?.length ?? 0;
 	return (
 		<header className="bar">
@@ -41,7 +43,7 @@ export function Header({
 					</svg>
 				</Link>
 			</div>
-			{sessionName !== null ? (
+			{showMenu ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
 					<Popover.Trigger
 						className="menu-trigger"
