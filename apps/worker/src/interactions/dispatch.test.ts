@@ -227,8 +227,8 @@ describe('API からの承認', () => {
 	});
 
 	it.each([
-		['approve', '承認済み'],
-		['deny', '却下済み'],
+		['approve', '承認しました'],
+		['deny', '却下しました'],
 	] as const)('ダッシュボードから%sすると通知した全メッセージを決着状態へ同期する', async (verb, title) => {
 		const store = fakeStore();
 		const actionId = `test.syncApprovalMessages.${verb}`;
@@ -654,7 +654,11 @@ describe('dispatch', () => {
 			rest: testRest,
 		});
 		if (approved.kind !== 'reply') throw new Error('reply を期待した');
-		expect(firstText(approved.components)).toContain('登録を削除しました');
+		const approvedText = plainText(approved.components);
+		expect(approvedText).toContain('**承認しました**');
+		expect(approvedText).toContain('登録を削除しました');
+		expect(approvedText).toContain('承認した人: <@admin>');
+		expect(approvedText).toContain('**対象**\n<@111111111111111111>');
 		expect(await store.getMember('111111111111111111')).toBeNull();
 		expect((await store.getPending(pending.id))?.state).toBe('approved');
 	});
@@ -674,7 +678,9 @@ describe('dispatch', () => {
 			rest: testRest,
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
-		expect(firstText(reply.components)).toBe('approved by admin');
+		const body = plainText(reply.components);
+		expect(body).toContain('**承認しました**');
+		expect(body).toContain('approved by admin');
 		expect((await store.getPending(created.id))?.state).toBe('approved');
 	});
 
@@ -693,8 +699,10 @@ describe('dispatch', () => {
 			rest: testRest,
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
-		expect(plainText(reply.components)).toContain('却下');
-		expect(plainText(reply.components)).toContain('内容');
+		const body = plainText(reply.components);
+		expect(body).toContain('**却下しました**');
+		expect(body).toContain('却下した人: <@admin>');
+		expect(body).toContain('内容');
 		expect(JSON.stringify(reply.components)).not.toContain('test.needsApproval');
 		expect((await store.getPending(created.id))?.state).toBe('denied');
 	});

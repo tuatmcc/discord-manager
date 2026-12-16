@@ -4,7 +4,7 @@ import type { ActionContext, ActionErrorCode, Reply } from './types';
 import type { PendingAction, PendingField, PendingState } from '../domain/types';
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
 import { logError } from '../discord/errors';
-import { container, text, textButton, truncate, v2Message } from '../discord/components';
+import { container, plainText, text, textButton, truncate, v2Message } from '../discord/components';
 import { isStoredGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
 import { visiblePendingFields } from '../discord/pending-presentation';
@@ -52,7 +52,13 @@ function pendingFieldsOrSummary(pending: PendingAction): PendingField[] {
 	return fields.length > 0 ? fields : [{ label: '内容', value: pending.summary }];
 }
 
-function pendingView(args: { pending: PendingAction; canApprove: boolean; title?: string; footer?: string }): ReplyView {
+function pendingView(args: {
+	pending: PendingAction;
+	canApprove: boolean;
+	title?: string;
+	description?: string;
+	footer?: string;
+}): ReplyView {
 	const buttons = args.canApprove
 		? [
 				textButton(encodeComponentId('pending.approve', args.pending.id), '承認', ButtonStyle.Success),
@@ -63,6 +69,7 @@ function pendingView(args: { pending: PendingAction; canApprove: boolean; title?
 		kind: 'reply',
 		components: detailView({
 			title: args.title ?? '承認待ち',
+			description: args.description,
 			fields: pendingFieldsOrSummary(args.pending),
 			footer:
 				args.footer ??
@@ -159,6 +166,12 @@ const PENDING_STATE_LABELS: Record<string, string> = {
 	expired: '期限切れ',
 };
 
+const PENDING_RESOLVED_TITLES: Record<Exclude<PendingState, 'open'>, string> = {
+	approved: '承認しました',
+	denied: '却下しました',
+	expired: '期限切れ',
+};
+
 /**
  * 承認チャンネルへ通知した全メッセージを決着状態へ同期する（ダッシュボード・Discordボタンのどちらから決着しても）。
  * 同期に失敗しても決着自体は取り消さない。
@@ -177,7 +190,7 @@ async function syncApprovalMessages(
 		return;
 	}
 	if (messages.length === 0) return;
-	const body = v2Message(pendingView({ pending, canApprove: false, title: PENDING_STATE_LABELS[state], footer }).components);
+	const body = v2Message(pendingView({ pending, canApprove: false, title: PENDING_RESOLVED_TITLES[state], footer }).components);
 	for (const message of messages) {
 		try {
 			await args.rest.editMessage(message.channelId, message.messageId, body);
@@ -225,6 +238,15 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 				: `承認した人: <@${args.actor.id}>`;
 	await syncApprovalMessages(args, pending, state, resolvedFooter);
 
+	const resolvedView = (description?: string) =>
+		pendingView({
+			pending,
+			canApprove: false,
+			title: PENDING_RESOLVED_TITLES[state],
+			description,
+			footer: resolvedFooter,
+		});
+
 	if (state === 'expired') {
 		if (unusable !== null) {
 			await args.store.recordAudit({
@@ -233,20 +255,13 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 				target: pending.actionId,
 				detail: { pendingId, reason: 'unusable' },
 			});
-			return errorNotice('conflict', unusable);
 		}
-		const view = pendingView({
-			pending,
-			canApprove: false,
-			title: '期限切れ',
-			footer: 'この申請は期限切れです。もう一度申請からやり直してください。',
-		});
-		return { kind: 'error', code: 'conflict', components: view.components };
+		return { kind: 'error', code: 'conflict', components: resolvedView().components };
 	}
 
 	if (state === 'denied') {
 		await args.store.recordAudit({ actorId: args.actor.id, action: 'pending.deny', target: pending.actionId, detail: { pendingId } });
-		return pendingView({ pending, canApprove: false, title: '却下しました', footer: `却下した人: <@${args.actor.id}>` });
+		return resolvedView();
 	}
 
 	await args.store.recordAudit({ actorId: args.actor.id, action: 'pending.approve', target: pending.actionId, detail: { pendingId } });
@@ -256,14 +271,16 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 			logError('background action failed', error, { actionId: pending.actionId, pendingId }),
 		);
 		args.defer(task);
-		return {
-			kind: 'reply',
-			components: [container([text('承認しました。時間のかかる処理なので裏で続けます。DM を送れなかった人だけ承認待ちに追加されます。')])],
-		};
+		return resolvedView('時間のかかる処理なので裏で続けます。DM を送れなかった人だけ承認待ちに追加されます。');
 	}
 
 	const { reply } = await runActionWithAudit(args, pending.actionId, pending.input, { approvedBy: args.actor.id });
-	return reply;
+	if (reply.kind === 'modal') return resolvedView('モーダルはこの経路では開けません。');
+	const components = resolvedView(plainText(reply.components)).components;
+	if (reply.kind === 'error') {
+		return { kind: 'error', code: reply.code, components, ...(reply.data === undefined ? {} : { data: reply.data }) };
+	}
+	return { kind: 'reply', components, ...(reply.data === undefined ? {} : { data: reply.data }) };
 }
 
 function auditTarget(input: Record<string, unknown>): string | undefined {
