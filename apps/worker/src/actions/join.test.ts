@@ -83,7 +83,12 @@ describe('member.pending', () => {
 						id: 'pa_12345678',
 						actionId: 'member.register.execute',
 						input: {},
-						fields: [],
+						fields: [
+							{ label: '申請の種類', value: '入部申請' },
+							{ label: '申請者', value: '<@1>' },
+							{ label: '表示名', value: 'OKAZU' },
+							{ label: '学年', value: '学部1年' },
+						],
 						summary: '入部申請: <@1>\n学年: 学部1年',
 						requestedBy: '111111111111111111',
 						requestedAt: 1,
@@ -97,7 +102,41 @@ describe('member.pending', () => {
 		};
 		const result = await memberPending.run(ctx, {});
 		if (result.kind !== 'reply') throw new Error('reply を期待した');
-		expect(plainText(result.components)).toContain('承認待ち 1 件');
-		expect(flatten(result.components)[0]?.custom_id).toBe('act:pending.approve:pa_12345678');
+		const body = plainText(result.components);
+		expect(body).toContain('承認待ち 1 件');
+		expect(body).toContain('**入部申請: <@1>**');
+		expect(body).toContain('表示名: OKAZU');
+		expect(body).toContain('学年: 学部1年');
+		expect(body).not.toContain('申請者');
+		expect(body).not.toContain('pa_12345678');
+		const buttons = flatten(result.components);
+		expect(buttons.map((button) => button.label)).toEqual(['承認', '却下']);
+		expect(buttons[0]?.custom_id).toBe('act:pending.approve:pa_12345678');
+		expect(buttons[1]?.custom_id).toBe('act:pending.deny:pa_12345678');
+	});
+
+	it('複数件は番号つきで並べ、ボタンの対象が分かるようにする', async () => {
+		const item = (id: string, name: string) => ({
+			id,
+			actionId: 'member.register.execute',
+			fields: [{ label: '表示名', value: name }],
+			summary: `入部申請: <@1>\n表示名: ${name}`,
+			requestedBy: '1',
+			requestedAt: 1,
+			expiresAt: 2,
+			state: 'open' as const,
+			resolvedBy: null,
+			resolvedAt: null,
+		});
+		const ctx = {
+			...context(),
+			store: { listPending: async () => [item('pa_1', 'OKAZU'), item('pa_2', 'TAKO')] } as unknown as StoreApi,
+		};
+		const result = await memberPending.run(ctx, {});
+		if (result.kind !== 'reply') throw new Error('reply を期待した');
+		const body = plainText(result.components);
+		expect(body).toContain('**1. 入部申請: <@1>**');
+		expect(body).toContain('**2. 入部申請: <@1>**');
+		expect(flatten(result.components).map((button) => button.label)).toEqual(['承認 #1', '却下 #1', '承認 #2', '却下 #2']);
 	});
 });

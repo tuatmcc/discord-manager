@@ -52,4 +52,23 @@ describe('承認依頼の通知', () => {
 		expect(text).toContain('**表示名**\nOKAZU');
 		expect(text).not.toContain('個人情報');
 	});
+
+	it('見出しに含まれる申請の種類と申請者は項目として繰り返さない', async () => {
+		const text = await notifiedText(
+			pending({
+				summary: '入部申請: <@1>',
+				fields: [
+					{ label: '申請の種類', value: '入部申請' },
+					{ label: '申請者', value: '<@1>' },
+					{ label: '表示名', value: 'OKAZU' },
+					{ label: '学年', value: '学部4年' },
+				],
+			}),
+		);
+
+		expect(text).toContain('**入部申請: <@1>**');
+		expect(text.match(/入部申請/g)).toHaveLength(1);
+		expect(text.match(/<@1>/g)).toHaveLength(1);
+		expect(text).toContain('**表示名**\nOKAZU');
+	});
 });

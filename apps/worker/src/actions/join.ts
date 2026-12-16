@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { ButtonStyle } from 'discord-api-types/v10';
 import { defineAction } from './registry';
-import { actionRow, container, linkButton, separator, text, textButton } from '../discord/components';
+import { actionRow, container, linkButton, separator, text, textButton, truncate, type ContainerChild } from '../discord/components';
 import { encodeComponentId } from '../discord/component-id';
+import { pendingDetailFields, pendingTitle } from '../discord/pending-presentation';
 import type { Reply } from './types';
 
 /** Web フォームのパス。dashboard の `/apply` が処理する。 */
@@ -61,18 +62,28 @@ export const memberPending = defineAction({
 		}
 
 		const shown = pending.slice(0, 4);
-		const lines = [`**承認待ち ${pending.length} 件**`];
-		for (const item of shown) {
-			lines.push(`- \`${item.id}\` ${item.summary.split('\n')[0]}（申請者 <@${item.requestedBy}>）`);
-		}
-		if (pending.length > shown.length) lines.push(`…ほか ${pending.length - shown.length} 件`);
-
-		const buttons = shown.map((item) =>
-			textButton(encodeComponentId('pending.approve', item.id), `承認 ${item.id.slice(-4)}`, ButtonStyle.Success),
-		);
+		const multiple = pending.length > 1;
+		const children: ContainerChild[] = [text(`**承認待ち ${pending.length} 件**`), separator()];
+		shown.forEach((item, index) => {
+			if (index > 0) children.push(separator());
+			const lines = [`**${multiple ? `${index + 1}. ` : ''}${pendingTitle(item)}**`];
+			for (const field of pendingDetailFields(item)) {
+				lines.push(`${field.label}: ${field.emphasis ? `⚠️ ${field.value}` : field.value}`);
+			}
+			children.push(text(truncate(lines.join('\n'))));
+			const suffix = multiple ? ` #${index + 1}` : '';
+			children.push(
+				actionRow([
+					textButton(encodeComponentId('pending.approve', item.id), `承認${suffix}`, ButtonStyle.Success),
+					textButton(encodeComponentId('pending.deny', item.id), `却下${suffix}`, ButtonStyle.Danger),
+				]),
+			);
+		});
+		if (pending.length > shown.length) children.push(text(`…ほか ${pending.length - shown.length} 件`));
+		children.push(separator(), text('承認すると実行します。内容を確認してから押してください。'));
 		return {
 			kind: 'reply',
-			components: [container([text(lines.join('\n'))]), separator(), ...(buttons.length > 0 ? [actionRow(buttons)] : [])],
+			components: [container(children)],
 			data,
 		};
 	},

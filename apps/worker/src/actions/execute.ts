@@ -7,7 +7,8 @@ import { logError } from '../discord/errors';
 import { container, text, textButton, truncate, v2Message } from '../discord/components';
 import { isStoredGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
-import { notifyPendingApproval, visiblePendingFields } from '../discord/pending-notification';
+import { visiblePendingFields } from '../discord/pending-presentation';
+import { notifyPendingApproval } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
