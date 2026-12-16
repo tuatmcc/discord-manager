@@ -4,18 +4,20 @@ import type { ReactNode } from 'react';
 export function Dialog({
 	open,
 	onOpenChange,
+	onOpenChangeComplete,
 	title,
 	description,
 	children,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	onOpenChangeComplete?: (open: boolean) => void;
 	title: ReactNode;
 	description?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
-		<BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+		<BaseDialog.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
 			<BaseDialog.Portal>
 				<BaseDialog.Backdrop className="dialog-backdrop" />
 				<BaseDialog.Popup className="dialog-popup">

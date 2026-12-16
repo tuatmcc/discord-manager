@@ -36,7 +36,12 @@ export function MemberDetailPanel({
 	const detail = detailResult.data;
 	const detailError = detailResult.error;
 	const [grade, setGrade] = useState('');
+	const [open, setOpen] = useState(false);
 	const selectRef = useRef<HTMLButtonElement>(null);
+
+	useEffect(() => {
+		setOpen(true);
+	}, []);
 
 	useEffect(() => {
 		if (detail === undefined) return;
@@ -53,9 +58,9 @@ export function MemberDetailPanel({
 		}
 		if (detailError instanceof ApiError && detailError.status === 404) {
 			showToast('部員が見つかりませんでした。');
-			onClose();
+			setOpen(false);
 		}
-	}, [detailError, requireLogin, showToast, onClose]);
+	}, [detailError, requireLogin, showToast]);
 
 	const memberName = members.find((member) => member.discordId === discordId)?.displayName ?? discordId;
 
@@ -132,9 +137,12 @@ export function MemberDetailPanel({
 
 	return (
 		<Dialog
-			open
-			onOpenChange={(open) => {
-				if (!open) onClose();
+			open={open}
+			onOpenChange={(nextOpen) => {
+				if (!nextOpen) setOpen(false);
+			}}
+			onOpenChangeComplete={(nextOpen) => {
+				if (!nextOpen) onClose();
 			}}
 			title="部員詳細"
 		>
