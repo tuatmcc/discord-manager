@@ -14,7 +14,7 @@ export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired'
 
 export type ApplyState = {
 	authenticated: boolean;
-	user: { id: string; name: string } | null;
+	user: { id: string; username: string } | null;
 	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
 	inGuild: boolean | null;
 	needsReauth: boolean;
@@ -97,7 +97,7 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 	const inGuild = session === null ? null : (session.inGuild ?? null);
 	const base: ApplyState = {
 		authenticated: session !== null,
-		user: session ? { id: session.userId, name: session.name } : null,
+		user: session ? { id: session.userId, username: session.username ?? session.name } : null,
 		inGuild,
 		needsReauth: session !== null && inGuild === null,
 		member: null,

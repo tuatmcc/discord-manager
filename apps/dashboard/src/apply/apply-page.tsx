@@ -134,7 +134,7 @@ function discordLink(state: ApplyState): DiscordLink {
 		};
 	}
 	return {
-		status: `${state.user?.name ?? 'Discord アカウント'} で連携済み`,
+		status: `${state.user?.username ?? 'Discord アカウント'} で連携済み`,
 		linked: true,
 		href: '/auth/login?next=/apply&reauth=1',
 		action: '連携し直す',

@@ -93,6 +93,7 @@ async function sessionCookie(overrides: { inGuild?: boolean } = {}) {
 	const token = await signSession(SECRET, {
 		userId: 'u1',
 		name: 'OKAZU',
+		username: 'okazu',
 		inGuild: overrides.inGuild ?? true,
 		canManage: true,
 		exp: Date.now() + 60_000,
@@ -154,8 +155,15 @@ describe('GET /api/apply', () => {
 
 	it('ログイン済みなら CSRF トークンと選択肢を返す', async () => {
 		const response = await app.request('/api/apply', { headers: { cookie: await sessionCookie() } }, env(), executionCtx);
-		const body = (await response.json()) as { authenticated: boolean; inGuild: boolean; status: string; csrf: string };
+		const body = (await response.json()) as {
+			authenticated: boolean;
+			user: { id: string; username: string };
+			inGuild: boolean;
+			status: string;
+			csrf: string;
+		};
 		expect(body.authenticated).toBe(true);
+		expect(body.user).toEqual({ id: 'u1', username: 'okazu' });
 		expect(body.inGuild).toBe(true);
 		expect(body.status).toBe('none');
 		expect(body.csrf).toMatch(/^[A-Za-z0-9_-]{20,}$/);
