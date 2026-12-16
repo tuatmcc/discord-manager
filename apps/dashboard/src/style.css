@@ -240,6 +240,8 @@ html:active-view-transition-type(to-overview)::view-transition-new(root) {
 }
 
 html:active-view-transition-type(from-overview)::view-transition-old(root) {
+	/* 新しいページのスナップショットは古いものより手前に描かれる。縮む overview を見せるため手前へ上げる。 */
+	z-index: 1;
 	animation: overview-circle-out 0.5s ease-in-out both;
 }
 
