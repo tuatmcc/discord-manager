@@ -1,4 +1,5 @@
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
+import type { RoleDriftBlocker } from '../domain/role-sync';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -35,6 +36,20 @@ export type MemberSyncResult = {
 	enqueued: number;
 };
 
+/** 学年ロールの差分をその場で反映した結果。 */
+export type MemberRoleApplyResult = {
+	/** 判定・実行できなかった理由。問題なく処理できたなら null。 */
+	blocker: RoleDriftBlocker | 'not-in-guild' | null;
+	/** 今回付与したロール。 */
+	added: string[];
+	/** 今回外したロール。 */
+	removed: string[];
+	/** 失敗して再試行キューに積んだ操作の件数。 */
+	queued: number;
+	/** 失敗の説明。なければ null。 */
+	error: string | null;
+};
+
 /** 部員の登録情報。owned（このシステムが正）。 */
 export type MemberStore = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
@@ -69,6 +84,8 @@ export type SettingsStore = {
  */
 export type RoleSyncStore = {
 	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
+	/** 1人分の学年ロールの差分をその場で付与・解除し、結果を返す。失敗のうち一時的なものはキューに積む。 */
+	applyMemberRoles(discordId: string): Promise<MemberRoleApplyResult>;
 	/** 削除済みロールの対応は変更しない。 */
 	enqueueRoleResync(): Promise<{ enqueued: number }>;
 	/** `resyncing` / `resyncFailed` は再同期キューの人数。 */

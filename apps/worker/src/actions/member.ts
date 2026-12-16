@@ -6,6 +6,7 @@ import { logError } from '../discord/errors';
 import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
 import type { Member } from '../domain/types';
+import type { MemberRoleApplyResult } from '../store/contract';
 import { describeRoleDrift, diffGradeRoles, gradeForRoleSync } from '../domain/role-sync';
 import { storedGradeLabel } from '../domain/grade';
 import { assignableGradeInput, storedGradeInput } from './grade-input';
@@ -77,25 +78,47 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 		profile,
 	});
 
-	const lines = ['登録しました。', describeMember(member)];
+	const lines = ['部員として登録しました。'];
 	if (member.status === 'active') {
 		try {
-			const sync = await ctx.store.syncMemberRoles(member.discordId);
-			lines.push(
-				sync.queued > 0
-					? `学年ロール: ${sync.queued} 件をキューに追加しました。`
-					: '学年ロール: キューに追加する差分はありません（一致しているか、学年未設定など判定できない状態です）。',
-			);
+			const applied = await ctx.store.applyMemberRoles(member.discordId);
+			lines.push(...describeRoleApply(member, applied));
 		} catch (error) {
 			logError('role sync failed after register', error, { discordId: member.discordId });
 			lines.push('学年ロール: 同期に失敗しました（ダッシュボードの部員一覧の「Discord と同期」でやり直せます）。');
 		}
 	}
-	if (Object.keys(profile).length > 0) lines.push(`個人情報: ${Object.keys(profile).join(', ')}`);
 	if (member.grade === null) {
 		lines.push('※ 学年が未設定のためロールのずれは判定できません。ダッシュボードの部員詳細で設定してください。');
 	}
 	return memberReply(lines.join('\n'));
+}
+
+function describeRoleApply(member: Member, result: MemberRoleApplyResult): string[] {
+	if (result.blocker === 'not-in-guild') return ['学年ロール: Discord サーバーにいないため変更していません。'];
+	if (result.blocker === 'unknown-grade') return [];
+	if (result.blocker === 'no-mapping') {
+		const grade = member.grade === null ? '' : storedGradeLabel(member.grade);
+		return [`学年ロール: ${grade}のロールが未設定のため付与していません（ダッシュボードの「学年ロール」で設定してください）。`];
+	}
+	if (result.blocker === 'missing-role') {
+		return ['学年ロール: 対応するロールが Discord に存在しないため付与していません（ダッシュボードの「学年ロール」で確認してください）。'];
+	}
+
+	const lines: string[] = [];
+	if (result.added.length > 0) {
+		lines.push(`学年ロール: ${result.added.map((roleId) => `<@&${roleId}>`).join('、')} を付与しました。`);
+	}
+	if (result.removed.length > 0) {
+		lines.push(`学年ロール: ${result.removed.map((roleId) => `<@&${roleId}>`).join('、')} を外しました。`);
+	}
+	if (result.error !== null) {
+		const retry = result.queued > 0 ? `（${result.queued} 件を再試行キューに追加しました）` : '';
+		lines.push(`学年ロール: 変更できませんでした${retry}: ${result.error}`);
+	} else if (lines.length === 0) {
+		lines.push('学年ロール: 変更なし（すでに一致しています）。');
+	}
+	return lines;
 }
 
 function describeMember(member: Member): string {

@@ -7,7 +7,7 @@ import { logError } from '../discord/errors';
 import { container, plainText, text, textButton, truncate, v2Message } from '../discord/components';
 import { isStoredGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
-import { visiblePendingFields } from '../discord/pending-presentation';
+import { resolvedPendingFields, resolvedPendingTitle, visiblePendingFields } from '../discord/pending-presentation';
 import { notifyPendingApproval } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
 
@@ -47,8 +47,7 @@ function freezeInput(value: unknown): Record<string, unknown> {
 	return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
-function pendingFieldsOrSummary(pending: PendingAction): PendingField[] {
-	const fields = visiblePendingFields(pending);
+function pendingFieldsOrSummary(pending: PendingAction, fields: PendingField[] = visiblePendingFields(pending)): PendingField[] {
 	return fields.length > 0 ? fields : [{ label: '内容', value: pending.summary }];
 }
 
@@ -58,6 +57,7 @@ function pendingView(args: {
 	title?: string;
 	description?: string;
 	footer?: string;
+	fields?: PendingField[];
 }): ReplyView {
 	const buttons = args.canApprove
 		? [
@@ -70,7 +70,7 @@ function pendingView(args: {
 		components: detailView({
 			title: args.title ?? '承認待ち',
 			description: args.description,
-			fields: pendingFieldsOrSummary(args.pending),
+			fields: pendingFieldsOrSummary(args.pending, args.fields),
 			footer:
 				args.footer ??
 				(args.canApprove ? '承認すると実行します。内容を確認してから押してください。' : '管理者が承認するまでお待ちください。'),
@@ -166,12 +166,6 @@ const PENDING_STATE_LABELS: Record<string, string> = {
 	expired: '期限切れ',
 };
 
-const PENDING_RESOLVED_TITLES: Record<Exclude<PendingState, 'open'>, string> = {
-	approved: '承認しました',
-	denied: '却下しました',
-	expired: '期限切れ',
-};
-
 /**
  * 承認チャンネルへ通知した全メッセージを決着状態へ同期する（ダッシュボード・Discordボタンのどちらから決着しても）。
  * 同期に失敗しても決着自体は取り消さない。
@@ -190,7 +184,15 @@ async function syncApprovalMessages(
 		return;
 	}
 	if (messages.length === 0) return;
-	const body = v2Message(pendingView({ pending, canApprove: false, title: PENDING_RESOLVED_TITLES[state], footer }).components);
+	const body = v2Message(
+		pendingView({
+			pending,
+			canApprove: false,
+			title: resolvedPendingTitle(state, pending),
+			fields: resolvedPendingFields(pending),
+			footer,
+		}).components,
+	);
 	for (const message of messages) {
 		try {
 			await args.rest.editMessage(message.channelId, message.messageId, body);
@@ -242,8 +244,9 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 		pendingView({
 			pending,
 			canApprove: false,
-			title: PENDING_RESOLVED_TITLES[state],
+			title: resolvedPendingTitle(state, pending),
 			description,
+			fields: resolvedPendingFields(pending),
 			footer: resolvedFooter,
 		});
 

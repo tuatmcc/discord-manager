@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { StoreApi } from '../store/contract';
+import type { MemberRoleApplyResult, StoreApi } from '../store/contract';
 import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
@@ -13,7 +13,7 @@ function replyText(result: ActionResult): string {
 	return plainText(result.components);
 }
 
-function context(options: { syncError?: Error } = {}) {
+function context(options: { syncError?: Error; applied?: MemberRoleApplyResult } = {}) {
 	const upsertMember = vi.fn(async (input: NewMember): Promise<Member> => ({
 		discordId: input.discordId,
 		displayName: input.displayName,
@@ -26,23 +26,23 @@ function context(options: { syncError?: Error } = {}) {
 		source: input.source ?? null,
 		updatedAt: 1,
 	}));
-	const syncMemberRoles = vi.fn(async () => {
+	const applyMemberRoles = vi.fn(async (): Promise<MemberRoleApplyResult> => {
 		if (options.syncError) throw options.syncError;
-		return { queued: 1 };
+		return options.applied ?? { blocker: null, added: ['222222222222222222'], removed: [], queued: 0, error: null };
 	});
-	const store = { upsertMember, syncMemberRoles } as unknown as StoreApi;
+	const store = { upsertMember, applyMemberRoles } as unknown as StoreApi;
 	const ctx: ActionContext = {
 		actor: { id: 'admin', name: 'admin', isAdmin: true },
 		store,
 		rest: {} as DiscordRest,
 		approval: { approvedBy: 'admin' },
 	};
-	return { ctx, upsertMember, syncMemberRoles };
+	return { ctx, upsertMember, applyMemberRoles };
 }
 
 describe('member.register.execute', () => {
-	it('承認済み申請を在籍として登録し、ロール付与キューに追加する', async () => {
-		const { ctx, upsertMember, syncMemberRoles } = context();
+	it('承認済み申請を在籍として登録し、学年ロールをその場で付与する', async () => {
+		const { ctx, upsertMember, applyMemberRoles } = context();
 		const reply = await memberRegisterExecute.run(ctx, {
 			user: TARGET,
 			username: 'okazu',
@@ -52,8 +52,11 @@ describe('member.register.execute', () => {
 			student_id: '1234567',
 			activate: true,
 		});
-		expect(replyText(reply)).toContain('登録しました。');
-		expect(replyText(reply)).toContain('学年ロール: 1 件をキューに追加しました。');
+		const body = replyText(reply);
+		expect(body).toContain('登録しました。');
+		expect(body).toContain('学年ロール: <@&222222222222222222> を付与しました。');
+		expect(body).not.toContain('full_name');
+		expect(body).not.toContain('個人情報');
 		expect(upsertMember).toHaveBeenCalledWith(
 			expect.objectContaining({
 				discordId: TARGET,
@@ -64,11 +67,11 @@ describe('member.register.execute', () => {
 				profile: { full_name: '岡図 太郎', student_id: '1234567' },
 			}),
 		);
-		expect(syncMemberRoles).toHaveBeenCalledWith(TARGET);
+		expect(applyMemberRoles).toHaveBeenCalledWith(TARGET);
 	});
 
 	it('ロール同期が失敗しても登録自体は成立させる', async () => {
-		const { ctx, upsertMember, syncMemberRoles } = context({ syncError: new Error('boom') });
+		const { ctx, upsertMember, applyMemberRoles } = context({ syncError: new Error('boom') });
 		const reply = await memberRegisterExecute.run(ctx, {
 			user: TARGET,
 			display_name: 'OKAZU',
@@ -77,13 +80,39 @@ describe('member.register.execute', () => {
 		expect(replyText(reply)).toContain('登録しました。');
 		expect(replyText(reply)).toContain('同期に失敗しました');
 		expect(upsertMember).toHaveBeenCalled();
-		expect(syncMemberRoles).toHaveBeenCalledWith(TARGET);
+		expect(applyMemberRoles).toHaveBeenCalledWith(TARGET);
 	});
 
 	it('学年が未設定ならその場で知らせる', async () => {
-		const { ctx } = context();
+		const { ctx } = context({ applied: { blocker: 'unknown-grade', added: [], removed: [], queued: 0, error: null } });
 		const reply = await memberRegisterExecute.run(ctx, { user: TARGET, display_name: 'OKAZU', activate: true });
 		expect(replyText(reply)).toContain('学年が未設定');
+	});
+
+	it('学年とロールの対応が無ければ、付与できなかった理由を返す', async () => {
+		const { ctx } = context({ applied: { blocker: 'no-mapping', added: [], removed: [], queued: 0, error: null } });
+		const reply = await memberRegisterExecute.run(ctx, {
+			user: TARGET,
+			display_name: 'OKAZU',
+			grade: 3,
+			activate: true,
+		});
+		expect(replyText(reply)).toContain('学部3年のロールが未設定のため付与していません');
+	});
+
+	it('一時的な失敗は再試行に回したことを返す', async () => {
+		const { ctx } = context({
+			applied: { blocker: null, added: [], removed: [], queued: 1, error: 'discord api 500' },
+		});
+		const reply = await memberRegisterExecute.run(ctx, {
+			user: TARGET,
+			display_name: 'OKAZU',
+			grade: 3,
+			activate: true,
+		});
+		const body = replyText(reply);
+		expect(body).toContain('変更できませんでした（1 件を再試行キューに追加しました）');
+		expect(body).toContain('discord api 500');
 	});
 });
 

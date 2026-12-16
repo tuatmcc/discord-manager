@@ -1,4 +1,11 @@
-import type { GradeRoleClearResult, GradeRoleSetResult, MemberSyncResult, PendingApprovalMessage, StoreApi } from '../store/contract';
+import type {
+	GradeRoleClearResult,
+	GradeRoleSetResult,
+	MemberRoleApplyResult,
+	MemberSyncResult,
+	PendingApprovalMessage,
+	StoreApi,
+} from '../store/contract';
 import type { RoleJobView, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
@@ -20,6 +27,7 @@ import {
 	runRoleQueueOnce,
 } from './role-queue';
 import {
+	applyMemberRoles as applyMemberRolesFor,
 	clearGradeRole as clearGradeRoleRows,
 	enqueueAllResync,
 	setGradeRole as setGradeRoleRows,
@@ -229,6 +237,18 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		});
 		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		return { queued };
+	}
+
+	async applyMemberRoles(discordId: string): Promise<MemberRoleApplyResult> {
+		const rest = discordRestFor(this.env);
+		const result = await applyMemberRolesFor({
+			db: this.db,
+			rest,
+			discordId,
+			existingRoleIds: await this.guildRoleIds(rest),
+		});
+		if (result.queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		return result;
 	}
 
 	async enqueueRoleResync(): Promise<{ enqueued: number }> {

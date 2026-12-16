@@ -1,7 +1,7 @@
 import { ComponentType } from 'discord-api-types/v10';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import type { StoreApi } from '../store/contract';
+import type { MemberRoleApplyResult, StoreApi } from '../store/contract';
 import type { AuditEntry, Member, NewMember, PendingAction } from '../domain/types';
 import { defaultSettings } from '../agent/queries';
 import { plainText } from '../discord/components';
@@ -14,7 +14,7 @@ import { dispatch } from './dispatch';
 const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
 const member: Actor = { id: 'member', name: 'member', isAdmin: false };
 
-function fakeStore(): StoreApi {
+function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi {
 	const members = new Map<string, Member>();
 	const profiles = new Map<string, Record<string, string | null>>();
 	const pending = new Map<string, PendingAction>();
@@ -100,6 +100,9 @@ function fakeStore(): StoreApi {
 		},
 		async syncMemberRoles() {
 			return { queued: 0 };
+		},
+		async applyMemberRoles() {
+			return options.applied ?? { blocker: null, added: [], removed: [], queued: 0, error: null };
 		},
 		async enqueueRoleResync() {
 			return { enqueued: 0 };
@@ -227,8 +230,8 @@ describe('API からの承認', () => {
 	});
 
 	it.each([
-		['approve', '承認しました'],
-		['deny', '却下しました'],
+		['approve', '入部申請を承認しました'],
+		['deny', '入部申請を却下しました'],
 	] as const)('ダッシュボードから%sすると通知した全メッセージを決着状態へ同期する', async (verb, title) => {
 		const store = fakeStore();
 		const actionId = `test.syncApprovalMessages.${verb}`;
@@ -245,10 +248,13 @@ describe('API からの承認', () => {
 			actionId,
 			input: { profile: { full_name: '岡図 太郎' } },
 			fields: [
+				{ label: '申請の種類', value: '入部申請' },
+				{ label: '申請者', value: `<@${member.id}>` },
 				{ label: '表示名', value: 'OKAZU' },
+				{ label: '学年', value: '学部4年' },
 				{ label: '個人情報', value: '本名' },
 			],
-			summary: '申請',
+			summary: `入部申請: <@${member.id}>`,
 			requestedBy: member.id,
 		});
 		await store.recordPendingApprovalMessage(created.id, { channelId: 'c1', messageId: 'm1' });
@@ -266,7 +272,9 @@ describe('API からの承認', () => {
 		const body = editMessage.mock.calls[0]?.[2] as { components: Parameters<typeof plainText>[0] };
 		const text = plainText(body.components);
 		expect(text).toContain(`**${title}**`);
-		expect(text).toContain('**表示名**\nOKAZU');
+		expect(text).toContain(`**申請者**\n<@${member.id}>（OKAZU）`);
+		expect(text).not.toContain('**表示名**');
+		expect(text).not.toContain('**申請の種類**');
 		expect(text).not.toContain('承認すると実行します');
 		expect(text).not.toContain('個人情報');
 		expect(text).not.toContain('本名');
@@ -655,12 +663,59 @@ describe('dispatch', () => {
 		});
 		if (approved.kind !== 'reply') throw new Error('reply を期待した');
 		const approvedText = plainText(approved.components);
-		expect(approvedText).toContain('**承認しました**');
+		expect(approvedText).toContain('**登録の削除を承認しました**');
 		expect(approvedText).toContain('登録を削除しました');
 		expect(approvedText).toContain('承認した人: <@admin>');
 		expect(approvedText).toContain('**対象**\n<@111111111111111111>');
 		expect(await store.getMember('111111111111111111')).toBeNull();
 		expect((await store.getPending(pending.id))?.state).toBe('approved');
+	});
+
+	it('入部申請の承認結果に、承認した申請と実際のロール付与結果を出す', async () => {
+		const store = fakeStore({
+			applied: { blocker: null, added: ['222222222222222222'], removed: [], queued: 0, error: null },
+		});
+		const created = await store.createPending({
+			actionId: 'member.register.execute',
+			input: {
+				user: '111111111111111111',
+				username: 'okazu',
+				display_name: 'OKAZU',
+				grade: 2,
+				full_name: '岡図 太郎',
+				student_id: '1234567',
+				profile: { full_name: '岡図 太郎', student_id: '1234567', email: 'okazu@example.com' },
+				activate: true,
+			},
+			fields: [
+				{ label: '申請の種類', value: '入部申請' },
+				{ label: '申請者', value: '<@111111111111111111>' },
+				{ label: '表示名', value: 'OKAZU' },
+				{ label: '学年', value: '学部2年' },
+			],
+			summary: '入部申請: <@111111111111111111>',
+			requestedBy: '111111111111111111',
+		});
+		const reply = await dispatch({
+			actor: admin,
+			resolved: { kind: 'pending', verb: 'approve', pendingId: created.id },
+			store,
+			rest: testRest,
+		});
+		if (reply.kind !== 'reply') throw new Error('reply を期待した');
+		const body = plainText(reply.components);
+
+		expect(body).toContain('**入部申請を承認しました**');
+		expect(body).toContain('部員として登録しました。');
+		expect(body).toContain('学年ロール: <@&222222222222222222> を付与しました。');
+		expect(body).toContain('**申請者**\n<@111111111111111111>（OKAZU）');
+		expect(body).toContain('**学年**\n学部2年');
+		expect(body).not.toContain('**表示名**');
+		expect(body).not.toContain('**申請の種類**');
+		expect(body).not.toContain('個人情報');
+		expect(body).not.toContain('full_name');
+		expect(body).not.toContain('キューに追加');
+		expect(body).toContain('承認した人: <@admin>');
 	});
 
 	it('承認すると元の action が approval つきで再実行される', async () => {
@@ -679,7 +734,7 @@ describe('dispatch', () => {
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		const body = plainText(reply.components);
-		expect(body).toContain('**承認しました**');
+		expect(body).toContain('**承認しました: okazu を処理する**');
 		expect(body).toContain('approved by admin');
 		expect((await store.getPending(created.id))?.state).toBe('approved');
 	});
@@ -700,7 +755,7 @@ describe('dispatch', () => {
 		});
 		if (reply.kind !== 'reply') throw new Error('reply を期待した');
 		const body = plainText(reply.components);
-		expect(body).toContain('**却下しました**');
+		expect(body).toContain('**却下しました: okazu を処理する**');
 		expect(body).toContain('却下した人: <@admin>');
 		expect(body).toContain('内容');
 		expect(JSON.stringify(reply.components)).not.toContain('test.needsApproval');

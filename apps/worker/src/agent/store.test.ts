@@ -419,6 +419,94 @@ describe('Store', () => {
 		expect(jobs).toEqual([]);
 	});
 
+	it('1人分の学年ロールをその場で付与し、実際の結果を返す', async () => {
+		const stub = storeStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r2')");
+		});
+		const calls: string[] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith('/roles')) {
+				return new Response(JSON.stringify([{ id: 'r2', name: '2年', managed: false }]), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			if (url.includes('/members/u1/roles/r2') && init?.method === 'PUT') {
+				calls.push('PUT r2');
+				return new Response(null, { status: 204 });
+			}
+			if (url.includes('/members/u1') && (init?.method ?? 'GET') === 'GET') {
+				return new Response(JSON.stringify({ roles: [], user: { username: 'u1' } }), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			throw new Error(`unexpected request: ${init?.method ?? 'GET'} ${url}`);
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.applyMemberRoles('u1'));
+
+		expect(result).toEqual({ blocker: null, added: ['r2'], removed: [], queued: 0, error: null });
+		expect(calls).toEqual(['PUT r2']);
+		const jobs = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ id: string }>('SELECT id FROM role_jobs').toArray(),
+		);
+		expect(jobs).toEqual([]);
+	});
+
+	it('その場の付与に一時的に失敗したら理由を返し、再試行キューに積む', async () => {
+		const stub = storeStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+			state.storage.sql.exec("INSERT INTO grade_roles (grade, role_id) VALUES (2, 'r2')");
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith('/roles')) {
+				return new Response(JSON.stringify([{ id: 'r2', name: '2年', managed: false }]), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			if (url.includes('/members/u1/roles/r2') && init?.method === 'PUT') {
+				return new Response(JSON.stringify({ message: 'server error' }), { status: 500 });
+			}
+			if (url.includes('/members/u1') && (init?.method ?? 'GET') === 'GET') {
+				return new Response(JSON.stringify({ roles: [], user: { username: 'u1' } }), {
+					status: 200,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			throw new Error(`unexpected request: ${init?.method ?? 'GET'} ${url}`);
+		});
+
+		const result = await runInDurableObject(stub, (instance) => instance.applyMemberRoles('u1'));
+
+		expect(result).toMatchObject({ blocker: null, added: [], removed: [], queued: 1 });
+		expect(result.error).toContain('500');
+		const jobs = await runInDurableObject(stub, (_instance, state) =>
+			state.storage.sql.exec<{ role_id: string; op: string; state: string }>('SELECT role_id, op, state FROM role_jobs').toArray(),
+		);
+		expect(jobs).toEqual([{ role_id: 'r2', op: 'add', state: 'queued' }]);
+	});
+
 	it('1人を同期すると、在籍を確認して学年ロールの再同期を積む', async () => {
 		const stub = storeStub();
 		const now = Date.now();

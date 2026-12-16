@@ -1,9 +1,9 @@
 import type { DiscordRest } from '../discord/rest';
-import type { GradeRoleClearResult, GradeRoleSetResult } from '../store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult, MemberRoleApplyResult } from '../store/contract';
 import { diffGradeRoles, gradeForRoleSync, planRoleSync, type RoleObservation } from '../domain/role-sync';
 import type { Database } from './database';
 import * as queries from './queries';
-import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff } from './role-queue';
+import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff, roleFailureDetail } from './role-queue';
 
 export async function syncMemberRoles(params: {
 	db: Database;
@@ -33,6 +33,71 @@ export async function syncMemberRoles(params: {
 	});
 	const plan = planRoleSync(drift);
 	return queueRoleDiff(params.db, { discordId: params.discordId, missing: plan.add, unexpected: plan.remove });
+}
+
+/**
+ * 1人分の学年ロールをその場で同期する。承認直後の結果表示に実際の付与結果を返すため、
+ * 差分の付与・解除はキューを経由せずに実行する。一時的な失敗だけは再試行キューに積む。
+ */
+export async function applyMemberRoles(params: {
+	db: Database;
+	rest: DiscordRest;
+	discordId: string;
+	existingRoleIds?: ReadonlySet<string>;
+}): Promise<MemberRoleApplyResult> {
+	const member = queries.getMember(params.db, params.discordId);
+	if (!member) return { blocker: null, added: [], removed: [], queued: 0, error: null };
+
+	let actualRoleIds: string[];
+	try {
+		const discordMember = await params.rest.getMember(params.discordId);
+		actualRoleIds = discordMember.roles;
+		queries.setMemberUsername(params.db, params.discordId, discordMember.user.username);
+	} catch (error) {
+		if ((error as { status?: number }).status === 404) {
+			return { blocker: 'not-in-guild', added: [], removed: [], queued: 0, error: null };
+		}
+		throw error;
+	}
+
+	const drift = diffGradeRoles({
+		grade: gradeForRoleSync(member),
+		settings: queries.readSettings(params.db),
+		observation: { actualRoleIds, existingRoleIds: params.existingRoleIds },
+	});
+	if (!drift.evaluable) return { blocker: drift.blocker, added: [], removed: [], queued: 0, error: null };
+
+	const plan = planRoleSync(drift);
+	const added: string[] = [];
+	const removed: string[] = [];
+	const retryAdd: string[] = [];
+	const retryRemove: string[] = [];
+	let error: string | null = null;
+
+	for (const roleId of plan.add) {
+		try {
+			await params.rest.addMemberRole(params.discordId, roleId);
+			added.push(roleId);
+		} catch (caught) {
+			error ??= roleFailureDetail(caught);
+			if ((caught as { status?: number }).status !== 403 && (caught as { status?: number }).status !== 404) retryAdd.push(roleId);
+		}
+	}
+	for (const roleId of plan.remove) {
+		try {
+			await params.rest.removeMemberRole(params.discordId, roleId);
+			removed.push(roleId);
+		} catch (caught) {
+			error ??= roleFailureDetail(caught);
+			if ((caught as { status?: number }).status !== 403 && (caught as { status?: number }).status !== 404) retryRemove.push(roleId);
+		}
+	}
+
+	const queued =
+		retryAdd.length > 0 || retryRemove.length > 0
+			? queueRoleDiff(params.db, { discordId: params.discordId, missing: retryAdd, unexpected: retryRemove })
+			: 0;
+	return { blocker: null, added, removed, queued, error };
 }
 
 /** 学年ロール同期の対象は在籍者だけなので、再同期キューにも在籍者だけを積む。 */

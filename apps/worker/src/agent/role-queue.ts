@@ -170,6 +170,12 @@ function failureDetail(status: number | undefined, message: string): string {
 	return message;
 }
 
+export function roleFailureDetail(error: unknown): string {
+	const message = error instanceof Error ? error.message : String(error);
+	const status = (error as { status?: number }).status;
+	return failureDetail(status, message);
+}
+
 /**
  * 429 は `DiscordRest` 側が retry_after を見て待つ。
  */
@@ -194,9 +200,8 @@ export async function runRoleQueueOnce(params: {
 		markJobDone(params.db, roleJobs, roleJobs.id, job.id, now);
 		processed.push({ id: job.id, op: job.op, discordId: job.discordId, roleId: job.roleId, ok: true });
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
 		const status = (error as { status?: number }).status;
-		const detail = failureDetail(status, message);
+		const detail = roleFailureDetail(error);
 		if (status === 403 || status === 404) {
 			markJobFailed(params.db, roleJobs, roleJobs.id, job.id, detail, now);
 		} else {
