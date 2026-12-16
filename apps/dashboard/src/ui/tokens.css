@@ -19,7 +19,6 @@
 	--color-accent: #5865f2;
 	--color-accent-hover: #4752c4;
 	--color-accent-active: #3c45a5;
-	--color-accent-soft: light-dark(rgb(88 101 242 / 0.1), rgb(88 101 242 / 0.16));
 	--color-on-accent: #ffffff;
 	--color-danger: light-dark(#d83c3e, #f23f43);
 	--color-danger-soft: light-dark(rgb(216 60 62 / 0.1), rgb(242 63 67 / 0.12));
