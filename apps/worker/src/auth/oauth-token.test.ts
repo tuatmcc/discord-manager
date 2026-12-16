@@ -20,7 +20,6 @@ describe('OAuth トークン', () => {
 		expect(await verifyAccessToken(SECRET, pair.accessToken, ORIGIN)).toMatchObject({ sub: user.sub, typ: 'access', scope: 'mcp' });
 		expect(await verifyAccessToken(SECRET, pair.accessToken, 'https://other.example')).toBeNull();
 		expect(await verifyAccessToken(SECRET, `${pair.accessToken}x`, ORIGIN)).toBeNull();
-		// refresh トークンをアクセストークンとして使えない
 		expect(await verifyAccessToken(SECRET, pair.refreshToken, ORIGIN)).toBeNull();
 		expect(await verifyRefreshToken(SECRET, pair.refreshToken, ORIGIN)).toMatchObject({ typ: 'refresh', clientId: 'client-1' });
 	});

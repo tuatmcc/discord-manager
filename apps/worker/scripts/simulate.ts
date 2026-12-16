@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * 起動中の `cf dev` に署名付きの interaction を送り、偽の Discord API が受け取った返信を表示する。
- *
- * 使い方:
- *   pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member whoami --user 123...
- *   pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member reset --admin --user 123... --option user=456...
- */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';

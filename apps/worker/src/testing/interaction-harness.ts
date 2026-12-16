@@ -230,9 +230,6 @@ function fakeDiscordFetch(
 	return Promise.resolve(json(reply.body, reply.status));
 }
 
-/**
- * 署名付きの interaction を実際の `app` に通し、Discord REST だけを記録用の fetch に差し替える。
- */
 export async function simulateInteraction(
 	payload: APIApplicationCommandInteraction | APIMessageComponentInteraction | APIModalSubmitInteraction | APIPingInteraction,
 	options: SimulateOptions,

@@ -20,7 +20,6 @@ export function visiblePendingFields(pending: PendingPresentationSource): Pendin
 	return pending.fields.filter((field) => !(dropProfile && field.label === '個人情報'));
 }
 
-/** summary の見出し行を、Discord のタイトルとして表示できる素の文字列にする。 */
 export function pendingTitle(pending: Pick<PendingActionView, 'summary'>): string {
 	const first = pending.summary.split('\n')[0] ?? '';
 	return first.replaceAll('**', '').trim() || '承認待ち';
@@ -28,7 +27,6 @@ export function pendingTitle(pending: Pick<PendingActionView, 'summary'>): strin
 
 const TITLE_FIELD_LABELS = new Set(['申請の種類', '申請者', '対象', '対象年度']);
 
-/** 見出しに含まれる項目を除き、タイトルと重複しない項目だけを返す。 */
 export function pendingDetailFields(pending: PendingPresentationSource): PendingField[] {
 	const title = pendingTitle(pending);
 	return visiblePendingFields(pending).filter((field) => {
@@ -47,7 +45,6 @@ export function pendingKind(pending: PendingFieldsSource): string | null {
 	return colon > 0 ? title.slice(0, colon).trim() : null;
 }
 
-/** 決着後のタイトル。何を承認・却下したかが単独で分かるようにする。 */
 export function resolvedPendingTitle(state: 'approved' | 'denied' | 'expired', pending: PendingFieldsSource): string {
 	const kind = pendingKind(pending);
 	const verb = state === 'approved' ? '承認しました' : state === 'denied' ? '却下しました' : '期限切れ';
@@ -55,10 +52,6 @@ export function resolvedPendingTitle(state: 'approved' | 'denied' | 'expired', p
 	return `${verb}: ${pendingTitle(pending)}`;
 }
 
-/**
- * 決着後の結果カードに並べる項目。申請の種類はタイトルに出すので落とし、
- * 申請者があれば表示名は重ねて出さない。
- */
 export function resolvedPendingFields(pending: PendingPresentationSource): PendingField[] {
 	const fields = visiblePendingFields(pending);
 	const hasRequester = fields.some((field) => field.label === '申請者');

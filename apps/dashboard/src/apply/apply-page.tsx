@@ -35,14 +35,13 @@ const EMPTY_DRAFT: ApplyDraft = {
 	consent: false,
 };
 
-/** Discord 連携の OAuth 往復で入力内容を失わないための退避先（タブを閉じると消える）。 */
-const FORM_STORAGE_KEY = 'apply-form:v1';
+const OAUTH_DRAFT_STORAGE_KEY = 'apply-form:v1';
 
 const SELECT_PLACEHOLDER = '選択してください';
 
 function loadDraft(): ApplyDraft | null {
 	try {
-		const stored = sessionStorage.getItem(FORM_STORAGE_KEY);
+		const stored = sessionStorage.getItem(OAUTH_DRAFT_STORAGE_KEY);
 		if (stored === null) return null;
 		const values = JSON.parse(stored) as Record<string, unknown>;
 		const text = (key: keyof ApplyDraft): string => (typeof values[key] === 'string' ? (values[key] as string) : '');
@@ -87,13 +86,13 @@ function draftFromMember(member: NonNullable<ApplyState['member']>, options: App
 
 function saveDraft(draft: ApplyDraft): void {
 	try {
-		sessionStorage.setItem(FORM_STORAGE_KEY, JSON.stringify(draft));
+		sessionStorage.setItem(OAUTH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
 	} catch {}
 }
 
 function clearDraft(): void {
 	try {
-		sessionStorage.removeItem(FORM_STORAGE_KEY);
+		sessionStorage.removeItem(OAUTH_DRAFT_STORAGE_KEY);
 	} catch {}
 }
 

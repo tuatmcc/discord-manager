@@ -100,7 +100,6 @@ export async function applyMemberRoles(params: {
 	return { blocker: null, added, removed, queued, error };
 }
 
-/** 学年ロール同期の対象は在籍者だけなので、再同期キューにも在籍者だけを積む。 */
 export function enqueueAllResync(db: Database): number {
 	let enqueued = 0;
 	for (const member of queries.listMembers(db, { status: 'active' })) {
@@ -158,7 +157,6 @@ function queueRemovalsForGrade(db: Database, grade: number, roleId: string): voi
 	}
 }
 
-/** ロール一覧を取得できていなければ、存在確認はしない（外して 404 になるだけ）。 */
 function roleExists(roleId: string, existingRoleIds: ReadonlySet<string> | undefined): boolean {
 	return existingRoleIds === undefined || existingRoleIds.has(roleId);
 }

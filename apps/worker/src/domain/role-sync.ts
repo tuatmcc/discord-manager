@@ -28,10 +28,7 @@ export type RoleObservation = {
 	existingRoleIds?: ReadonlySet<string>;
 };
 
-/**
- * ロール同期で使う学年。在籍者（active）以外は学年なしとして扱う。
- * 表示（check）と実際の同期キュー投入で同じ条件を使うための単一の定義。
- */
+/** 在籍者（active）以外は学年なしとして扱う。 */
 export function gradeForRoleSync(member: { grade: number | null; status: string }): number | null {
 	return member.status === 'active' ? member.grade : null;
 }

@@ -50,7 +50,6 @@ describe('Store', () => {
 				requestedBy: 'u1',
 			});
 			instance.recordPendingApprovalMessage(created.id, { channelId: 'c1', messageId: 'm1' });
-			// 同じメッセージの二重記録は無視する。
 			instance.recordPendingApprovalMessage(created.id, { channelId: 'c1', messageId: 'm1' });
 			instance.recordPendingApprovalMessage(created.id, { channelId: 'c2', messageId: 'm2' });
 			return instance.listPendingApprovalMessages(created.id);
@@ -370,7 +369,6 @@ describe('Store', () => {
 				now,
 			);
 		});
-		// Discord には問い合わせない（対応表は owned なので、観測で書き換えない）。
 		const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
 		const result = await runInDurableObject(stub, (instance) => instance.enqueueRoleResync());

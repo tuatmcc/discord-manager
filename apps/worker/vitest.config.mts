@@ -7,7 +7,6 @@ export default defineConfig({
 			config: true,
 			remoteBindings: false,
 			miniflare: {
-				// 本番の secret を要求させず、テストでは固定値で起動する。
 				bindings: {
 					DISCORD_PUBLIC_KEY: 'test-public-key',
 					DISCORD_BOT_TOKEN: 'test-bot-token',

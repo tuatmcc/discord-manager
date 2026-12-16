@@ -8,7 +8,6 @@ export const DEFAULT_MEMBER_SORT: MemberSort = { key: 'grade', direction: 'asc' 
 
 const STATUS_ORDER: Record<string, number> = { pending: 0, active: 1, left: 2 };
 
-/** 同じ列を押したら方向を反転し、別の列を押したら昇順で始める。 */
 export function nextMemberSort(current: MemberSort, key: MemberSortKey): MemberSort {
 	if (current.key === key) return { key, direction: current.direction === 'asc' ? 'desc' : 'asc' };
 	return { key, direction: 'asc' };
@@ -22,7 +21,6 @@ function compareName(a: MemberView, b: MemberView): number {
 	return a.displayName.localeCompare(b.displayName, 'ja') || a.discordId.localeCompare(b.discordId);
 }
 
-/** 方向は主キーにだけ効かせ、null（学年不明・日付なし）は常に末尾に寄せる。 */
 function compareNullable(a: number | null, b: number | null, direction: MemberSortDirection): number {
 	if (a === null && b === null) return 0;
 	if (a === null) return 1;

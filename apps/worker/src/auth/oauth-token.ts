@@ -122,7 +122,6 @@ export function verifyAuthorizationCode(
 	return verifyTyped<AuthorizationCodePayload>(secret, code, origin, 'code', now);
 }
 
-/** PKCE (S256): verifier の SHA-256 の base64url が challenge と一致するか。 */
 export async function pkceMatches(verifier: string, challenge: string): Promise<boolean> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
 	return base64urlEncode(new Uint8Array(digest)) === challenge;

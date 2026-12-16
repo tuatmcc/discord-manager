@@ -64,7 +64,6 @@ function parseFiscalYear(value: string): number | null {
 	return Number.isInteger(fiscalYear) && fiscalYear >= 2000 && fiscalYear <= 2100 ? fiscalYear : null;
 }
 
-/** 承認待ちの入力スナップショットから、個人情報の値だけを取り出す。 */
 function pendingProfile(input: Record<string, unknown>): Record<string, string> {
 	const profile = input.profile;
 	if (typeof profile !== 'object' || profile === null || Array.isArray(profile)) return {};

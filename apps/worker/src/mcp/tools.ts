@@ -20,7 +20,6 @@ export function mcpToolName(actionId: string): string {
 	return actionId.replace(/\./g, '_').toLowerCase();
 }
 
-/** ID 解決だけならスキーマ生成なしで済むよう、registry を直接引く。 */
 export function actionIdForToolName(toolName: string): string | undefined {
 	const entry = listActions().find(
 		(candidate) => candidate.surfaces?.mcp === true && candidate.internal !== true && mcpToolName(candidate.id) === toolName,

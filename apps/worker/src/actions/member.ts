@@ -282,7 +282,6 @@ export const memberRoles = defineAction({
 			logError('role check: failed to fetch guild roles', error);
 		}
 		const drift = diffGradeRoles({
-			// 同期と同じ条件で判定する（非在籍者は学年なし扱い）。これにより check が同期の予測になる。
 			grade: gradeForRoleSync(detail.member),
 			settings,
 			observation: { actualRoleIds: discordMember.roles, existingRoleIds },

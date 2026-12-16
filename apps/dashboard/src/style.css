@@ -231,7 +231,6 @@ td {
 	outline-offset: 2px;
 }
 
-/* 「？」を起点に円が広がって overview になり、戻るときは同じ円へ縮む */
 html:active-view-transition-type(to-overview)::view-transition-old(root) {
 	animation: none;
 }

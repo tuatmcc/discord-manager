@@ -16,7 +16,6 @@ export function Header({
 }) {
 	const [menuOpen, setMenuOpen] = useState(false);
 	const matchRoute = useMatchRoute();
-	// ロケーションではなくマッチ中のルートで判定し、遷移コミットまで旧ページ側に「？」を残す
 	const onOverview = matchRoute({ to: '/overview' }) !== false;
 	const showMenu = sessionName !== null && !onOverview;
 	const pending = useQuery({ ...pendingQuery, enabled: canManage && showMenu });

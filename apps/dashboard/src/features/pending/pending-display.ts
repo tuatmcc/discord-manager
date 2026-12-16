@@ -20,11 +20,9 @@ export type PendingDisplay = {
 	fields: { label: string; value: string; emphasis: boolean }[];
 	/** 申請された個人情報。承認判断のためダッシュボードだけで表示する。 */
 	profile: { label: string; value: string }[];
-	/** 項目に含まれない補足（承認時の注意など）。 */
 	notes: string[];
 };
 
-/** メンションと Markdown を、ダッシュボードで読める素の文字列にする。 */
 function readableText(value: string): string {
 	return value
 		.replaceAll('**', '')
@@ -44,7 +42,6 @@ export function pendingDisplay(pending: PendingAction): PendingDisplay {
 		.filter((line) => line !== '');
 	const fieldLines = new Set(pending.fields.map((field) => readableText(`${field.label}: ${field.value}`)));
 	const requester = fieldValue(pending, REQUESTER_LABEL);
-	// 旧形式の入部申請は「個人情報」項目に項目名だけを持つ。実値の表示に置き換える。
 	const hasProfile = Object.keys(pending.profile).length > 0;
 	const definedFields = pending.fields.filter(
 		(field) =>

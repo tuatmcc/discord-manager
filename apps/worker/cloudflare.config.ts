@@ -1,10 +1,6 @@
 import { bindings, defineConfig, defineWorker, exports, triggers } from 'cf/config';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
-/**
- * サーバーの登録情報を持つ Durable Object を自分自身にバインドするので、いったん worker 定義を作ってから env で参照する。
- * こうすると `bindings.durableObject({ worker })` が Store の型まで推論される。
- */
 const worker = defineWorker({
 	name: 'discord-manager',
 	compatibilityDate: '2026-09-25',

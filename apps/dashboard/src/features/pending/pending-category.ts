@@ -24,10 +24,6 @@ const SYSTEM_GROUP_LABEL = 'システム側の承認要求';
 const JOIN_KIND = '入部申請';
 const UPDATE_KIND = '部員情報の更新申請';
 
-/**
- * 承認待ちを「誰から来た申請か」と「何の承認か」で分類する。
- * メンバー本人からの申請と、システム／管理者側の承認要求を混ぜないためのもの。
- */
 export function pendingCategory(pending: PendingAction): PendingCategory {
 	if (pending.actionId === 'member.register.execute') {
 		const kind = pendingDisplay(pending).kind ?? (pending.summary.includes(UPDATE_KIND) ? UPDATE_KIND : JOIN_KIND);
@@ -52,7 +48,6 @@ const GROUP_LABELS: Record<PendingGroupId, string> = {
 	system: SYSTEM_GROUP_LABEL,
 };
 
-/** 件数がある分類だけを、メンバー申請 → システム側承認要求の順でまとめる。 */
 export function groupPending(pending: PendingAction[]): PendingGroup[] {
 	const byCategory = new Map<PendingCategoryId, PendingCategory & { items: PendingAction[] }>();
 	for (const item of pending) {

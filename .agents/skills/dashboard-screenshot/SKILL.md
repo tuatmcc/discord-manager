@@ -93,7 +93,6 @@ node .agents/skills/dashboard-screenshot/scripts/screenshot.mjs --mobile --url h
 
 撮ったら画像を read ツールで実際に見て、部員一覧と承認待ちと設定の内容が映っているか確認する。
 UI を変更したときは報告にスクリーンショットを添付する。
-これはリポジトリの AGENTS.md の規則である。
 
 ## トラブルシューティング
 

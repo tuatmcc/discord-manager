@@ -16,7 +16,6 @@ const LOGIN_DETAILS: Record<string, string> = {
 	guilds: 'Discord サーバーの権限を確認できませんでした。bot の権限か接続状態を確認してください。',
 };
 
-/** `?login=` と `?reason=` は worker の /auth/callback が付ける。 */
 export function loginNotice(): ReactNode | null {
 	const params = new URLSearchParams(location.search);
 	const reason = params.get('login');

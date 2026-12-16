@@ -18,7 +18,6 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 	return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-/** JSON ペイロードに HMAC 署名を付けた `<body>.<signature>` を作る。 */
 export async function signPayload(secret: string, payload: Record<string, unknown>): Promise<string> {
 	const body = base64urlEncode(encoder.encode(JSON.stringify(payload)));
 	const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body));

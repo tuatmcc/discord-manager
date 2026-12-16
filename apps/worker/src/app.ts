@@ -46,7 +46,6 @@ app.route('/discord/interactions', interactions);
 app.route('/auth', auth);
 app.route('/', oauthServer);
 
-/** 認証済み actor に対する実行基盤（store/rest/dispatch）を入口共通で用意する。 */
 function setupExecution(c: Parameters<MiddlewareHandler<AppEnv>>[0], actor: Actor): void {
 	c.set('actor', actor);
 	c.set('runAction', (actionId, input) =>
@@ -84,7 +83,6 @@ const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
 	const session = secret ? await verifySession(secret, readCookie(sessionCookie, SESSION_COOKIE) ?? '') : null;
 	const token = c.env.DASHBOARD_TOKEN;
 	const authorized = token !== undefined && c.req.header('authorization') === `Bearer ${token}`;
-	// 入部フォームは未ログインでも「ログインしてください」を返せるようにする（POST は自分で 401 にする）。
 	const isApply = c.req.path === '/api/apply' || c.req.path.startsWith('/api/apply/');
 
 	if (!session && !authorized && !isApply) {

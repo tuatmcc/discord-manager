@@ -21,9 +21,6 @@ export type PromotionDmBatch = {
 	unreachable: PromotionTarget[] | null;
 };
 
-/**
- * alarm が途中で切れても、送信済みの印を都度付けるので次の tick で続きから再開できる。
- */
 export async function deliverPromotionDms(params: {
 	db: Database;
 	campaign: PromotionCampaign;
