@@ -25,9 +25,9 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.11.3",
-		"@types/node": "^26.6.11",
-		"cf": "1.0.0-rc.9",
-		"discord-api-types": "^0.38.55",
+		"@types/node": "^26.6.12",
+		"cf": "1.1.0",
+		"discord-api-types": "^0.38.63",
 		"drizzle-kit": "0.31.11",
 		"esbuild": "^0.28.2",
 		"typescript": "^7.0.2",
