@@ -99,12 +99,12 @@ export function Header({
 										{pendingCount}
 									</span>
 								</Link>
-								<Link to="/settings" onClick={() => setMenuOpen(false)}>
-									設定
-								</Link>
 								<a href="/apply" onClick={() => setMenuOpen(false)}>
 									入部・更新フォーム
 								</a>
+								<Link to="/settings" onClick={() => setMenuOpen(false)}>
+									設定
+								</Link>
 								<button type="button" onClick={() => void logout()}>
 									ログアウト
 								</button>
