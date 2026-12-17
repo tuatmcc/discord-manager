@@ -22,8 +22,8 @@ import {
 	markMemberPresent,
 	readSettings,
 	setGradeRole,
+	setMemberDiscordProfile,
 	setMemberGrade,
-	setMemberUsername,
 	setProfileField,
 	upsertMember,
 	upsertYearRecord,
@@ -91,20 +91,29 @@ describe('登録情報と個人情報の分離', () => {
 describe('upsertMember', () => {
 	it('ユーザー名は表示名と区別して保存し、省略時は維持する', () =>
 		withTestDatabase((db) => {
-			upsertMember(db, { discordId: 'u1', displayName: '表示名', username: 'discord_user' });
-			expect(listMembers(db)[0]).toMatchObject({ displayName: '表示名', username: 'discord_user' });
+			upsertMember(db, { discordId: 'u1', displayName: '表示名', username: 'discord_user', avatar: 'avatar_hash' });
+			expect(listMembers(db)[0]).toMatchObject({ displayName: '表示名', username: 'discord_user', avatar: 'avatar_hash' });
 			upsertMember(db, { discordId: 'u1', displayName: '変更後' });
 			expect(getMember(db, 'u1')?.username).toBe('discord_user');
-			upsertMember(db, { discordId: 'u1', displayName: '変更後', username: null });
+			expect(getMember(db, 'u1')?.avatar).toBe('avatar_hash');
+			upsertMember(db, { discordId: 'u1', displayName: '変更後', username: null, avatar: null });
 			expect(getMember(db, 'u1')?.username).toBeNull();
+			expect(getMember(db, 'u1')?.avatar).toBeNull();
 		}));
 
-	it('既存部員のユーザー名を補完しても表示名と登録情報を維持する', () =>
+	it('既存部員のユーザー名とアバターを補完しても表示名と登録情報を維持する', () =>
 		withTestDatabase((db) => {
 			upsertMember(db, { discordId: 'u1', displayName: '登録名', status: 'active', grade: 3 });
 			expect(getMember(db, 'u1')?.username).toBeNull();
-			setMemberUsername(db, 'u1', 'current_username');
-			expect(getMember(db, 'u1')).toMatchObject({ username: 'current_username', displayName: '登録名', status: 'active', grade: 3 });
+			expect(getMember(db, 'u1')?.avatar).toBeNull();
+			setMemberDiscordProfile(db, 'u1', { username: 'current_username', avatar: 'avatar_hash' });
+			expect(getMember(db, 'u1')).toMatchObject({
+				username: 'current_username',
+				avatar: 'avatar_hash',
+				displayName: '登録名',
+				status: 'active',
+				grade: 3,
+			});
 		}));
 
 	it('プロフィール保存が失敗したら登録情報と保存済み項目も復元する', () =>

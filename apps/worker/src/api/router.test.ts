@@ -667,6 +667,18 @@ describe('GET /years/:fiscalYear/rollover', () => {
 		expect(response.headers.get('cache-control')).toContain('no-store');
 		await expect(response.json()).resolves.toMatchObject({
 			profile: { full_name: '山田太郎', student_id: '12345678' },
+			avatarUrl: `https://cdn.discordapp.com/embed/avatars/${(BigInt(DISCORD_ID) >> 22n) % 6n}.png`,
+		});
+	});
+
+	it('部員詳細のアバター URL は保存したハッシュから作る', async () => {
+		const response = await testApp(mockRunAction(), {
+			getMemberDetail: async () => ({ member: { ...member, avatar: 'a_avatar_hash' }, profile: {}, history: [] }),
+		}).request(`/members/${DISCORD_ID}`);
+
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toMatchObject({
+			avatarUrl: `https://cdn.discordapp.com/avatars/${DISCORD_ID}/a_avatar_hash.gif?size=64`,
 		});
 	});
 

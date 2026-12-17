@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias, type SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { GradeRoleUpdate, ResetCounts } from '../store/contract';
 import type {
@@ -61,6 +61,7 @@ export function upsertMember(db: Database, input: NewMember, now: number = Date.
 		const existing = getMember(db, input.discordId);
 		const status = input.status ?? existing?.status ?? 'pending';
 		const username = input.username === undefined ? (existing?.username ?? null) : input.username;
+		const avatar = input.avatar === undefined ? (existing?.avatar ?? null) : input.avatar;
 		const grade = input.grade === undefined ? (existing?.grade ?? null) : input.grade;
 		const joinedAt = input.joinedAt ?? existing?.joinedAt ?? now;
 		const approvedAt = status === 'active' ? (existing?.approvedAt ?? now) : (existing?.approvedAt ?? null);
@@ -71,6 +72,7 @@ export function upsertMember(db: Database, input: NewMember, now: number = Date.
 			discordId: input.discordId,
 			displayName: input.displayName,
 			username,
+			avatar,
 			status,
 			grade,
 			joinedAt,
@@ -98,10 +100,20 @@ export function upsertMember(db: Database, input: NewMember, now: number = Date.
 	});
 }
 
-export function setMemberUsername(db: Database, discordId: string, username: string, now: number = Date.now()): void {
+export function setMemberDiscordProfile(
+	db: Database,
+	discordId: string,
+	profile: { username: string; avatar: string | null },
+	now: number = Date.now(),
+): void {
 	db.update(tables.members)
-		.set({ username, updatedAt: now })
-		.where(and(eq(tables.members.discordId, discordId), sql`${tables.members.username} IS NOT ${username}`))
+		.set({ username: profile.username, avatar: profile.avatar, updatedAt: now })
+		.where(
+			and(
+				eq(tables.members.discordId, discordId),
+				or(sql`${tables.members.username} IS NOT ${profile.username}`, sql`${tables.members.avatar} IS NOT ${profile.avatar}`),
+			),
+		)
 		.run();
 }
 

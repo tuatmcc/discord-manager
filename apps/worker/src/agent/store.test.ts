@@ -38,7 +38,7 @@ describe('Store', () => {
 				.map((row) => row.hash),
 		);
 
-		expect(hashes).toHaveLength(3);
+		expect(hashes).toHaveLength(4);
 	});
 
 	it('承認通知メッセージを記録して申請ごとに列挙できる', async () => {

@@ -1081,16 +1081,13 @@ h3 {
 }
 
 .member-detail-avatar {
-	display: grid;
+	display: block;
 	flex: none;
-	place-items: center;
 	width: 4rem;
 	height: 4rem;
 	border-radius: var(--radius-pill);
 	background: var(--color-accent);
-	color: var(--color-on-accent);
-	font-size: var(--font-size-xl);
-	font-weight: var(--font-weight-bold);
+	object-fit: cover;
 }
 
 .member-detail-identity {

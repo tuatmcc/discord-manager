@@ -153,9 +153,7 @@ export function MemberDetailPanel({
 				{detail === undefined ? null : (
 					<>
 						<header className="member-detail-header">
-							<div className="member-detail-avatar" aria-hidden="true">
-								{Array.from(detail.member.displayName.trim())[0] ?? '?'}
-							</div>
+							<img className="member-detail-avatar" src={detail.avatarUrl} alt="" width={64} height={64} referrerPolicy="no-referrer" />
 							<div className="member-detail-identity">
 								<h3 className="member-detail-name">{detail.member.displayName}</h3>
 								<p className="member-detail-username">{detail.member.username ? `@${detail.member.username}` : 'ユーザー名未取得'}</p>

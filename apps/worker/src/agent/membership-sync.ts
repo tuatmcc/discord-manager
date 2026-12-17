@@ -63,7 +63,10 @@ export async function reconcileMember(params: { db: Database; rest: DiscordRest;
 async function isGuildMember(params: { db: Database; rest: DiscordRest }, discordId: string): Promise<boolean> {
 	try {
 		const member = await params.rest.getMember(discordId);
-		queries.setMemberUsername(params.db, discordId, member.user.username);
+		queries.setMemberDiscordProfile(params.db, discordId, {
+			username: member.user.username,
+			avatar: member.user.avatar ?? null,
+		});
 		return true;
 	} catch (error) {
 		if (error instanceof DiscordApiError && error.status === 404) return false;

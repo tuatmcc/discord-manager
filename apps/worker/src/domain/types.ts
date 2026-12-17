@@ -16,6 +16,8 @@ export type Member = {
 	displayName: string;
 	/** Discord のユーザー名。サーバー表示名とは別に保存する。 */
 	username?: string | null;
+	/** Discord のアバター画像のハッシュ。未取得なら null。 */
+	avatar?: string | null;
 	/** Discord の在籍が正。これはその写しで、日次の在籍同期で更新する。 */
 	status: MemberStatus;
 	/** 学年。これが正（1〜4=学部、5〜6=修士、10=OB・OG）。null は不明。 */
@@ -69,6 +71,7 @@ export type NewMember = {
 	discordId: string;
 	displayName: string;
 	username?: string | null;
+	avatar?: string | null;
 	status?: MemberStatus;
 	/** 学年。undefined なら変更せず、null なら不明にする。 */
 	grade?: number | null;

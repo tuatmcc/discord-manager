@@ -19,7 +19,10 @@ export async function syncMemberRoles(params: {
 	try {
 		const discordMember = await params.rest.getMember(params.discordId);
 		actualRoleIds = discordMember.roles;
-		queries.setMemberUsername(params.db, params.discordId, discordMember.user.username);
+		queries.setMemberDiscordProfile(params.db, params.discordId, {
+			username: discordMember.user.username,
+			avatar: discordMember.user.avatar ?? null,
+		});
 	} catch (error) {
 		if ((error as { status?: number }).status === 404) return 0;
 		throw error;
@@ -52,7 +55,10 @@ export async function applyMemberRoles(params: {
 	try {
 		const discordMember = await params.rest.getMember(params.discordId);
 		actualRoleIds = discordMember.roles;
-		queries.setMemberUsername(params.db, params.discordId, discordMember.user.username);
+		queries.setMemberDiscordProfile(params.db, params.discordId, {
+			username: discordMember.user.username,
+			avatar: discordMember.user.avatar ?? null,
+		});
 	} catch (error) {
 		if ((error as { status?: number }).status === 404) {
 			return { blocker: 'not-in-guild', added: [], removed: [], queued: 0, error: null };

@@ -14,6 +14,7 @@ import type { DiscordRest } from '../discord/rest';
 import type { ActionErrorCode } from '../actions/error';
 import type { ActionOutcome } from '../actions/outcome';
 import { actionCatalog } from '../actions/registry';
+import { discordAvatarUrl } from '../auth/discord-oauth';
 export type { ApplyApiType } from './apply';
 
 const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
@@ -316,6 +317,7 @@ export const api = new Hono<ApiEnv>()
 		c.header('Cache-Control', 'private, no-store');
 		return c.json({
 			member: detail.member,
+			avatarUrl: discordAvatarUrl(detail.member.discordId, detail.member.avatar ?? null),
 			profile: detail.profile,
 			history: detail.history,
 		});

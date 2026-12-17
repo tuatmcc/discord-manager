@@ -23,6 +23,7 @@ export const members = sqliteTable(
 		discordId: text('discord_id').primaryKey(),
 		displayName: text('display_name').notNull(),
 		username: text('username'),
+		avatar: text('avatar'),
 		status: text('status').$type<MemberStatus>().notNull().default('pending'),
 		grade: integer('grade'),
 		joinedAt: integer('joined_at'),
