@@ -102,6 +102,9 @@ export function Header({
 								<Link to="/settings" onClick={() => setMenuOpen(false)}>
 									設定
 								</Link>
+								<a href="/apply" onClick={() => setMenuOpen(false)}>
+									入部・更新フォーム
+								</a>
 								<button type="button" onClick={() => void logout()}>
 									ログアウト
 								</button>
