@@ -113,7 +113,7 @@ function describeRoleApply(member: Member, result: MemberRoleApplyResult): strin
 		lines.push(`学年ロール: ${result.removed.map((roleId) => `<@&${roleId}>`).join('、')} を外しました。`);
 	}
 	if (result.error !== null) {
-		const retry = result.queued > 0 ? `（${result.queued} 件を再試行キューに追加しました）` : '';
+		const retry = result.queued > 0 ? `（${result.queued} 件はあとで再試行します）` : '';
 		lines.push(`学年ロール: 変更できませんでした${retry}: ${result.error}`);
 	} else if (lines.length === 0) {
 		lines.push('学年ロール: 変更なし（すでに一致しています）。');
@@ -196,11 +196,11 @@ export const memberList = defineAction({
 
 export const memberSync = defineAction({
 	id: 'member.sync',
-	description: 'Discord と同期する（在籍を反映し、学年ロールも再同期キューに積む）',
+	description: 'Discord と同期する（在籍を反映し、学年ロールも再同期する）',
 	guidance:
-		'Discord の在籍を確認して登録情報（status / username）へ反映し、そのうえで学年ロールの再同期をキューに積む1つの同期操作。' +
+		'Discord の在籍を確認して登録情報（status / username）へ反映し、そのうえで学年ロールの再同期を開始する1つの同期操作。' +
 		'user を省略すると全員、指定すると1人だけが対象。普段は日次 cron でも同じ処理が走る。' +
-		'全員不在と判定される異常時は中断する（誤判定で全員を退会扱いにしないガード）。ロールの付与・解除そのものは非同期キューで順次処理され、完了はロール同期キューで確認する。' +
+		'全員不在と判定される異常時は中断する（誤判定で全員を退会扱いにしないガード）。ロールの付与・解除そのものは時間をおいて順番に反映され、完了はロール同期の状態で確認する。' +
 		'判定できない人（学年不明・対応なし・対応先削除済み）は自動では同期せず、既存の学年ロールも自動では外さない。退会者の学年ロールも外さない。',
 	permission: 'admin',
 	surfaces: { mcp: true },
@@ -222,7 +222,7 @@ export const memberSync = defineAction({
 			const data = input.user === undefined ? result : { user: input.user, ...result };
 			const target = input.user === undefined ? '全員' : `<@${input.user}>`;
 			return memberReply(
-				`同期: 確認 ${result.checked} 人 / 退会に遷移 ${result.left} 人 / 復帰 ${result.reactivated} 人 / 学年ロールの再同期をキューに追加 ${result.enqueued} 人（${target}、順次処理）`,
+				`同期: 確認 ${result.checked} 人 / 退会に遷移 ${result.left} 人 / 復帰 ${result.reactivated} 人 / 学年ロールの再同期 ${result.enqueued} 人（${target}、順番に反映）`,
 				data,
 			);
 		} catch (error) {
@@ -240,7 +240,7 @@ export const memberRegisterExecute = defineAction({
 	id: REGISTER_EXECUTE_ACTION_ID,
 	description: '承認済みの入部申請から部員を登録する',
 	guidance:
-		'承認専用。入部申請の承認フローを経たときだけ実行される。通常の入口（Discord/API/MCP）からは実行できない。登録時は本人の同意範囲で個人情報を保存し、在籍者なら学年ロールの同期キューも積む。',
+		'承認専用。入部申請の承認フローを経たときだけ実行される。通常の入口（Discord/API/MCP）からは実行できない。登録時は本人の同意範囲で個人情報を保存し、在籍者なら学年ロールの再同期も行う。',
 	permission: 'admin',
 	surfaces: {},
 	internal: true,
@@ -255,7 +255,7 @@ export const memberRoles = defineAction({
 	description: '登録情報の学年と実際のロールのずれを確認する',
 	guidance:
 		'読み取り専用。ロールは変更しない。正は登録情報の学年と「学年→ロール対応」、実際のロールは Discord の観測値。比較対象は対応表にある学年ロールだけで、それ以外のロールには触らない。' +
-		'学年不明（非在籍者も同じ扱い）・対応なし・対応先ロール削除済みのときは evaluable=false（blocker あり）で、ずれの有無は判定できず、自動同期でもキューを積まない（剥がさない）。' +
+		'学年不明（非在籍者も同じ扱い）・対応なし・対応先ロール削除済みのときは evaluable=false（blocker あり）で、ずれの有無は判定できず、自動同期でも再同期しない（剥がさない）。' +
 		'結果は data（grade / expectedRoleId / missing / unexpected / evaluable / blocker / inSync）でも返る。',
 	permission: 'admin',
 	surfaces: { mcp: true },

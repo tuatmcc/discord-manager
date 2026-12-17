@@ -97,7 +97,7 @@ export function MembersSection({
 			const parts = [
 				left > 0 ? `脱退 ${left} 人` : null,
 				reactivated > 0 ? `在籍に戻した人 ${reactivated} 人` : null,
-				enqueued > 0 ? `学年ロールの再同期 ${enqueued} 人（順次処理）` : null,
+				enqueued > 0 ? `学年ロールの再同期 ${enqueued} 人（順番に反映）` : null,
 			].filter((part): part is string => part !== null);
 			showToast(parts.length === 0 ? 'Discord の在籍状況に変更はありませんでした。' : `同期しました（${parts.join('、')}）。`);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
@@ -176,7 +176,7 @@ export function MembersSection({
 					</div>
 				</div>
 				<p className="note members-sync-note">
-					同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍に戻し、全員の学年ロールも登録情報に合わせて直します（ロールは順次処理されます）。
+					同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍に戻し、全員の学年ロールも登録情報に合わせて直します（ロールは順番に反映されます）。
 				</p>
 				<div id="members" className="data-table members-table">
 					<table>

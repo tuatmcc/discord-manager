@@ -24,8 +24,8 @@ export const gradeRoleSet = defineAction({
 	id: 'member.roles.set',
 	description: '学年にロールを対応付ける',
 	guidance:
-		'学年→ロールの対応を設定する。@everyone・連携アプリ管理ロール・他学年と重複するロールは不可。その学年の在籍者を再同期キューへ積み、旧ロールは明示的に解除キューへ積む（明示操作のため fail-safe の対象外）。' +
-		'キュー投入は非同期で、実際の付与・解除は順次処理される（完了はロール同期キューで確認）。対応のない学年・学年不明者は自動同期されず、自動で剥がされることもない。',
+		'学年→ロールの対応を設定する。@everyone・連携アプリ管理ロール・他学年と重複するロールは不可。その学年の在籍者を再同期し、旧ロールは外す（明示操作のため fail-safe の対象外）。' +
+		'再同期は時間をおいて順番に反映され（完了はロール同期の状態で確認）。対応のない学年・学年不明者は自動同期されず、自動で剥がされることもない。',
 	permission: 'admin',
 	surfaces: { mcp: true },
 	destructive: true,
@@ -69,7 +69,7 @@ export const gradeRoleSet = defineAction({
 			[
 				`**${gradeLabel(input.grade)} → <@&${input.roleId}>** を設定しました。`,
 				result.enqueued > 0
-					? `在籍中の${gradeLabel(input.grade)}の部員 ${result.enqueued} 人を再同期キューに追加しました。`
+					? `在籍中の${gradeLabel(input.grade)}の部員 ${result.enqueued} 人の再同期を開始しました。`
 					: `在籍中の${gradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
 			].join('\n'),
 			{ settings: result.settings },
@@ -81,7 +81,7 @@ export const gradeRoleClear = defineAction({
 	id: 'member.roles.clear',
 	description: '学年とロールの対応を削除する',
 	guidance:
-		'学年→ロールの対応を解除する。その学年の在籍者を再同期キューへ積み、旧ロールは明示的に解除キューへ積む。対応を外しただけでは自動同期の対象から外れるため、この明示解除が唯一の剥離経路。キュー投入は非同期。',
+		'学年→ロールの対応を解除する。その学年の在籍者を再同期し、旧ロールは外す。対応を外しただけでは自動同期の対象から外れるため、この明示解除が唯一の剥離経路。再同期は時間をおいて順番に反映される。',
 	permission: 'admin',
 	surfaces: { mcp: true },
 	destructive: true,
@@ -95,7 +95,7 @@ export const gradeRoleClear = defineAction({
 			[
 				`**${storedGradeLabel(input.grade)}** の対応を削除しました。`,
 				result.enqueued > 0
-					? `在籍中の${storedGradeLabel(input.grade)}の部員 ${result.enqueued} 人を再同期キューに追加しました。`
+					? `在籍中の${storedGradeLabel(input.grade)}の部員 ${result.enqueued} 人の再同期を開始しました。`
 					: `在籍中の${storedGradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
 			].join('\n'),
 			{ settings: result.settings },
@@ -199,7 +199,7 @@ export const memberReset = defineAction({
 export const memberResetExecute = defineAction({
 	id: 'member.reset.execute',
 	description: '承認済みの登録の削除を実行する',
-	guidance: '承認専用。登録・個人情報・年度履歴・承認待ち・進級対象を削除し、学年ロールを外すキューを積む。元に戻せない。',
+	guidance: '承認専用。登録・個人情報・年度履歴・承認待ち・進級対象を削除し、学年ロールを外す処理を開始する。元に戻せない。',
 	permission: 'admin',
 	surfaces: {},
 	internal: true,
@@ -230,7 +230,7 @@ export const memberResetExecute = defineAction({
 				roleJobs = (await ctx.store.queueRoleRemovals(input.user, gradeRoleIds)).queued;
 			} catch (error) {
 				logError('reset: failed to queue grade role removals', error, { discordId: input.user });
-				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外すキューに追加できませんでした。ダッシュボードの部員一覧の「Discord と同期」でやり直してください。`;
+				roleFailure = `学年ロール（${gradeRoleIds.length} 件）を外す処理を開始できませんでした。ダッシュボードの部員一覧の「Discord と同期」でやり直してください。`;
 			}
 		}
 
@@ -244,7 +244,7 @@ export const memberResetExecute = defineAction({
 				`未処理のロール同期: ${counts.queuedRoles} 件`,
 				roleFailure ??
 					(roleJobs > 0
-						? `学年ロール: ${roleJobs} 件を外すキューに追加しました（ダッシュボードのロール同期で確認できます）。`
+						? `学年ロール: ${roleJobs} 件を外す処理を開始しました（ダッシュボードのロール同期で確認できます）。`
 						: '学年ロール: 外すものはありません。'),
 				'もう一度 `/member apply` から登録を試せます。',
 			].join('\n'),
@@ -256,7 +256,7 @@ export const memberGrade = defineAction({
 	id: 'member.grade',
 	description: '学年を設定する（省略すると学年不明に戻す）',
 	guidance:
-		'学年を変更し、その人の学年ロール再同期をキューに積む。省略時は学年不明に戻す。学年不明化しても自動では学年ロールを剥がさない（fail-safe）。在籍者でない人も自動同期の対象外。',
+		'学年を変更し、その人の学年ロール再同期を開始する。省略時は学年不明に戻す。学年不明化しても自動では学年ロールを剥がさない（fail-safe）。在籍者でない人も自動同期の対象外。',
 	permission: 'admin',
 	surfaces: { mcp: true },
 	destructive: true,
@@ -286,10 +286,10 @@ export const memberGrade = defineAction({
 				syncFailure
 					? '学年ロール: 同期に失敗しました（ダッシュボードの部員一覧の「Discord と同期」でやり直せます）。'
 					: queued > 0
-						? `学年ロール: ${queued} 件をキューに追加しました。`
+						? `学年ロール: ${queued} 件の反映を開始しました。`
 						: grade === undefined
 							? '学年ロール: 学年不明では自動同期しません（既存の学年ロールは自動では外しません）。'
-							: '学年ロール: キューに追加する差分はありません（同期済みか、対応なし・対応先削除済み・非在籍のため判定できず未投入の可能性があります）。',
+							: '学年ロール: 反映する変更はありません（同期済みか、対応なし・対応先削除済み・非在籍のため判定できず反映していない可能性があります）。',
 			]
 				.filter(Boolean)
 				.join('\n'),

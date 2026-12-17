@@ -23,7 +23,7 @@ export const yearRollover = defineAction({
 	id: 'year.rollover',
 	description: '一括進級のプレビューを承認待ちに追加する',
 	guidance:
-		'この操作自体は進級しない。対象者と進める学年のプレビューを承認待ちに追加する。承認されると year.rollover.start が学年を進め、対象者へ DM を送り、学年ロール再同期を積む（裏で実行され完了通知は無い）。同一年度は二重実行できない。',
+		'この操作自体は進級しない。対象者と進める学年のプレビューを承認待ちに追加する。承認されると year.rollover.start が学年を進め、対象者へ DM を送り、学年ロールを再同期する（裏で実行され完了通知は無い）。同一年度は二重実行できない。',
 	permission: 'admin',
 	surfaces: { mcp: true },
 	input: fiscalYearInput,
@@ -92,7 +92,7 @@ export const yearRollover = defineAction({
 
 export const yearRolloverStart = defineAction({
 	id: 'year.rollover.start',
-	description: '承認済みの一括進級を適用し、対象者への DM をキューに追加する',
+	description: '承認済みの一括進級を適用し、対象者への DM を送る',
 	guidance: '承認専用。裏で実行され、結果はログと監査のみ（呼び出し元へ完了結果は返らない）。origin（更新リンク用 URL の起点）が必須。',
 	permission: 'admin',
 	surfaces: {},
@@ -141,7 +141,7 @@ export const yearRolloverStart = defineAction({
 			[
 				`**${campaign.fiscalYear}年度の一括進級を適用しました**`,
 				`- 学年: ${targets.length} 名を1つ進めました`,
-				`- 学年ロール: ${enqueued} 名を再同期キューに追加しました`,
+				`- 学年ロール: ${enqueued} 名の再同期を開始しました`,
 				`- DM: ${targets.length} 名に順次送信します（時間がかかります）`,
 				`- 更新期限: ${formatJst(campaign.deadlineAt)}（JST）`,
 				'- DM を送信できなかった人は、まとめて承認待ちに追加します',

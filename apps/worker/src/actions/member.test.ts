@@ -110,7 +110,7 @@ describe('member.register.execute', () => {
 			activate: true,
 		});
 		const body = replyText(reply);
-		expect(body).toContain('変更できませんでした（1 件を再試行キューに追加しました）');
+		expect(body).toContain('変更できませんでした（1 件はあとで再試行します）');
 		expect(body).toContain('discord api 500');
 	});
 });
@@ -175,7 +175,7 @@ describe('member.sync', () => {
 		if (reply.kind !== 'reply') return;
 		expect(reply.data).toEqual({ checked: 3, left: 1, reactivated: 2, enqueued: 2 });
 		expect(syncMembers).toHaveBeenCalledWith(undefined);
-		expect(replyText(reply)).toContain('学年ロールの再同期をキューに追加 2 人');
+		expect(replyText(reply)).toContain('学年ロールの再同期 2 人');
 	});
 
 	it('1人同期は対象を指定して data に user を含める', async () => {

@@ -161,7 +161,7 @@ describe('member.roles.set', () => {
 
 			expect(reply.kind).toBe('reply');
 			expect(replyText(reply)).toContain('学部3年');
-			expect(replyText(reply)).toContain('2 人を再同期キューに追加しました');
+			expect(replyText(reply)).toContain('2 人の再同期を開始しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
 		}));
 
@@ -264,7 +264,7 @@ describe('member.roles.clear', () => {
 			const reply = await gradeRoleClear.run(context(db), { grade: 7 });
 
 			expect(replyText(reply)).toContain('7年');
-			expect(replyText(reply)).toContain('2 人を再同期キューに追加しました');
+			expect(replyText(reply)).toContain('2 人の再同期を開始しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 		}));
 });

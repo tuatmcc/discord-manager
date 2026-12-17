@@ -717,7 +717,7 @@ describe('dispatch', () => {
 		expect(body).not.toContain('**申請の種類**');
 		expect(body).not.toContain('個人情報');
 		expect(body).not.toContain('full_name');
-		expect(body).not.toContain('キューに追加');
+		expect(body).not.toContain('キュー');
 		expect(body).toContain('承認した人: <@admin>');
 	});
 

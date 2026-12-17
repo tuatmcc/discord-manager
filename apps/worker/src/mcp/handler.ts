@@ -45,7 +45,7 @@ async function handleSingle(message: unknown, deps: McpHandlerDeps): Promise<Rec
 				capabilities: { tools: { listChanged: false } },
 				serverInfo: { name: 'discord-manager', version: '0.0.0' },
 				instructions:
-					'部員管理ボットの操作と判別用ツール。承認専用の実行系アクションは公開されていません。ロール同期は即時反映ではなく非同期キューへの投入で、判定できない人（学年不明・対応なし・対応先削除済み）には差分を積みません。個別の注意点は各ツールの説明（guidance）に従ってください。',
+					'部員管理ボットの操作と判別用ツール。承認専用の実行系アクションは公開されていません。ロール同期は即時反映ではなく順番に反映され、判定できない人（学年不明・対応なし・対応先削除済み）には変更を加えません。個別の注意点は各ツールの説明（guidance）に従ってください。',
 			});
 		}
 		case 'ping':

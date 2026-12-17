@@ -93,7 +93,7 @@ export function MemberDetailPanel({
 				const parts = [
 					left > 0 ? '脱退に遷移しました' : null,
 					reactivated > 0 ? '在籍に戻しました' : null,
-					enqueued > 0 ? '学年ロールの再同期をキューに追加しました（順次処理）' : null,
+					enqueued > 0 ? '学年ロールの再同期を開始しました（順番に反映されます）' : null,
 				].filter((part): part is string => part !== null);
 				showToast(parts.length === 0 ? '変更はありませんでした。' : `同期しました（${parts.join('、')}）。`);
 				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
@@ -190,7 +190,7 @@ export function MemberDetailPanel({
 						</dl>
 						<h3 className="member-detail-section-title">学年</h3>
 						<p className="note">
-							変更すると登録情報に反映され、学年ロールをキューに追加します。在籍やロールのずれは下の「Discord と同期」で修正できます。
+							変更すると登録情報に反映され、学年ロールも順番に反映されます。在籍やロールのずれは下の「Discord と同期」で修正できます。
 						</p>
 						<div className="detail-actions">
 							<Select

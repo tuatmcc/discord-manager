@@ -1143,7 +1143,7 @@ describe('設定・ロール同期 API', () => {
 		expect(response.status).toBe(200);
 		const json = (await response.json()) as { actions: { id: string; guidance: string | null }[] };
 		const check = json.actions.find((action) => action.id === 'member.roles.check');
-		expect(check?.guidance).toContain('自動同期でもキューを積まない');
+		expect(check?.guidance).toContain('自動同期でも再同期しない');
 	});
 
 	it('GET /api/roles は @everyone と連携アプリのロール、bot より上のロールを除いて返す', async () => {
