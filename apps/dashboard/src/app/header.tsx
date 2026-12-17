@@ -46,7 +46,11 @@ export function Header({
 					</Link>
 				)}
 			</div>
-			{showMenu ? (
+			{onOverview ? (
+				<Link to="/" className="button primary">
+					ダッシュボードを開く
+				</Link>
+			) : showMenu ? (
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
 					<Popover.Trigger
 						className="menu-trigger"
