@@ -105,6 +105,14 @@ export function Header({
 								<Link to="/settings" onClick={() => setMenuOpen(false)}>
 									設定
 								</Link>
+								<a
+									href="https://github.com/tuatmcc/discord-manager/issues/new"
+									target="_blank"
+									rel="noopener noreferrer"
+									onClick={() => setMenuOpen(false)}
+								>
+									フィードバック
+								</a>
 								<button type="button" onClick={() => void logout()}>
 									ログアウト
 								</button>
