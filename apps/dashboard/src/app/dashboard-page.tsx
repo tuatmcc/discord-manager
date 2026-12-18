@@ -20,7 +20,7 @@ export function DashboardPage() {
 		{ label: '部員一覧', error: members.error },
 	]);
 
-	const { member } = useSearch({ from: '/' });
+	const { member } = useSearch({ from: '/_dashboard/' });
 	const navigate = useNavigate({ from: '/' });
 	const [memberFilter, setMemberFilter] = useState<MemberFilter>({ status: '', grade: '' });
 	const [memberSearch, setMemberSearch] = useState('');

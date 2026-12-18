@@ -9,105 +9,183 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as OverviewRouteImport } from './routes/overview'
-import { Route as PendingRouteImport } from './routes/pending'
-import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SplatRouteImport } from './routes/$'
+import { Route as DashboardRouteImport } from './routes/_dashboard'
+import { Route as ApplyRouteImport } from './routes/apply'
+import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
+import { Route as DashboardOverviewRouteImport } from './routes/_dashboard/overview'
+import { Route as DashboardPendingRouteImport } from './routes/_dashboard/pending'
+import { Route as DashboardSettingsRouteImport } from './routes/_dashboard/settings'
 
-const IndexRoute = IndexRouteImport.update({
+const SplatRoute = SplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/_dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApplyRoute = ApplyRouteImport.update({
+  id: '/apply',
+  path: '/apply',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => DashboardRoute,
 } as any)
-const OverviewRoute = OverviewRouteImport.update({
+const DashboardOverviewRoute = DashboardOverviewRouteImport.update({
   id: '/overview',
   path: '/overview',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => DashboardRoute,
 } as any)
-const PendingRoute = PendingRouteImport.update({
+const DashboardPendingRoute = DashboardPendingRouteImport.update({
   id: '/pending',
   path: '/pending',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => DashboardRoute,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
+const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => DashboardRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/overview': typeof OverviewRoute
-  '/pending': typeof PendingRoute
-  '/settings': typeof SettingsRoute
+  '/$': typeof SplatRoute
+  '/': typeof DashboardIndexRoute
+  '/apply': typeof ApplyRoute
+  '/overview': typeof DashboardOverviewRoute
+  '/pending': typeof DashboardPendingRoute
+  '/settings': typeof DashboardSettingsRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/overview': typeof OverviewRoute
-  '/pending': typeof PendingRoute
-  '/settings': typeof SettingsRoute
+  '/$': typeof SplatRoute
+  '/apply': typeof ApplyRoute
+  '/overview': typeof DashboardOverviewRoute
+  '/pending': typeof DashboardPendingRoute
+  '/settings': typeof DashboardSettingsRoute
+  '/': typeof DashboardIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/overview': typeof OverviewRoute
-  '/pending': typeof PendingRoute
-  '/settings': typeof SettingsRoute
+  '/$': typeof SplatRoute
+  '/_dashboard': typeof DashboardRouteWithChildren
+  '/apply': typeof ApplyRoute
+  '/_dashboard/overview': typeof DashboardOverviewRoute
+  '/_dashboard/pending': typeof DashboardPendingRoute
+  '/_dashboard/settings': typeof DashboardSettingsRoute
+  '/_dashboard/': typeof DashboardIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/overview' | '/pending' | '/settings'
+  fullPaths: '/$' | '/' | '/apply' | '/overview' | '/pending' | '/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/overview' | '/pending' | '/settings'
-  id: '__root__' | '/' | '/overview' | '/pending' | '/settings'
+  to: '/$' | '/apply' | '/overview' | '/pending' | '/settings' | '/'
+  id:
+    | '__root__'
+    | '/$'
+    | '/_dashboard'
+    | '/apply'
+    | '/_dashboard/overview'
+    | '/_dashboard/pending'
+    | '/_dashboard/settings'
+    | '/_dashboard/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  OverviewRoute: typeof OverviewRoute
-  PendingRoute: typeof PendingRoute
-  SettingsRoute: typeof SettingsRoute
+  SplatRoute: typeof SplatRoute
+  DashboardRoute: typeof DashboardRouteWithChildren
+  ApplyRoute: typeof ApplyRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_dashboard': {
+      id: '/_dashboard'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apply': {
+      id: '/apply'
+      path: '/apply'
+      fullPath: '/apply'
+      preLoaderRoute: typeof ApplyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_dashboard/': {
+      id: '/_dashboard/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
     }
-    '/overview': {
-      id: '/overview'
+    '/_dashboard/overview': {
+      id: '/_dashboard/overview'
       path: '/overview'
       fullPath: '/overview'
-      preLoaderRoute: typeof OverviewRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof DashboardOverviewRouteImport
+      parentRoute: typeof DashboardRoute
     }
-    '/pending': {
-      id: '/pending'
+    '/_dashboard/pending': {
+      id: '/_dashboard/pending'
       path: '/pending'
       fullPath: '/pending'
-      preLoaderRoute: typeof PendingRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof DashboardPendingRouteImport
+      parentRoute: typeof DashboardRoute
     }
-    '/settings': {
-      id: '/settings'
+    '/_dashboard/settings': {
+      id: '/_dashboard/settings'
       path: '/settings'
       fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof DashboardSettingsRouteImport
+      parentRoute: typeof DashboardRoute
     }
   }
 }
 
+interface DashboardRouteChildren {
+  DashboardOverviewRoute: typeof DashboardOverviewRoute
+  DashboardPendingRoute: typeof DashboardPendingRoute
+  DashboardSettingsRoute: typeof DashboardSettingsRoute
+  DashboardIndexRoute: typeof DashboardIndexRoute
+}
+
+const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardOverviewRoute: DashboardOverviewRoute,
+  DashboardPendingRoute: DashboardPendingRoute,
+  DashboardSettingsRoute: DashboardSettingsRoute,
+  DashboardIndexRoute: DashboardIndexRoute,
+}
+
+const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
+  DashboardRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  OverviewRoute: OverviewRoute,
-  PendingRoute: PendingRoute,
-  SettingsRoute: SettingsRoute,
+  SplatRoute: SplatRoute,
+  DashboardRoute: DashboardRouteWithChildren,
+  ApplyRoute: ApplyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}

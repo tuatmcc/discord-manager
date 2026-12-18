@@ -146,5 +146,5 @@ app.route('/mcp', mcp);
 
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404));
 
-// runWorkerFirst と notFoundHandling を設定しているため、SPA のルーティングではファイルが無ければ index.html が返る。
+// 各ルートはビルド時に prerender 済み。存在しないパスは notFoundHandling で 404.html が返る。
 app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));

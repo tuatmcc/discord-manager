@@ -39,6 +39,18 @@ const OAUTH_DRAFT_STORAGE_KEY = 'apply-form:v1';
 
 const SELECT_PLACEHOLDER = '選択してください';
 
+const INITIAL_STATE: ApplyState = {
+	authenticated: false,
+	user: null,
+	inGuild: null,
+	needsReauth: false,
+	member: null,
+	status: 'none',
+	pending: null,
+	csrf: null,
+	options: { grades: [], departments: [], genders: [], insurances: [] },
+};
+
 function loadDraft(): ApplyDraft | null {
 	try {
 		const stored = sessionStorage.getItem(OAUTH_DRAFT_STORAGE_KEY);
@@ -179,7 +191,7 @@ function urlNotice(): string | null {
 
 export function ApplyPage() {
 	const { showToast, dismissToast } = useToast();
-	const [state, setState] = useState<ApplyState | null>(null);
+	const [state, setState] = useState<ApplyState>(INITIAL_STATE);
 	const initialStoredRef = useRef<ApplyDraft | null | undefined>(undefined);
 	if (initialStoredRef.current === undefined) initialStoredRef.current = loadDraft();
 	const [draft, setDraft] = useState<ApplyDraft>(() => initialStoredRef.current ?? EMPTY_DRAFT);
@@ -224,7 +236,6 @@ export function ApplyPage() {
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		const current = state;
-		if (current === null) return;
 
 		if (!current.authenticated) {
 			markDiscordInvalid('送信するには Discord 連携が必要です。連携しても入力内容はそのまま残ります。');
@@ -289,10 +300,10 @@ export function ApplyPage() {
 		}
 	};
 
-	const status = state === null ? null : statusView(state);
-	const link = state === null ? null : discordLink(state);
-	const showForm = state !== null && !(state.authenticated && state.status === 'pending');
-	const updating = state?.status === 'approved';
+	const status = statusView(state);
+	const link = discordLink(state);
+	const showForm = !(state.authenticated && state.status === 'pending');
+	const updating = state.status === 'approved';
 
 	return (
 		<main>
@@ -305,7 +316,7 @@ export function ApplyPage() {
 				</Section>
 			)}
 
-			{state === null || link === null || !showForm ? null : (
+			{!showForm ? null : (
 				<Section
 					title={updating ? '登録情報の更新申請' : '入部申請'}
 					description={

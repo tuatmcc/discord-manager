@@ -17,15 +17,17 @@ function stringifySearch(search: Record<string, unknown>): string {
 	return query === '' ? '' : `?${query}`;
 }
 
-export const router = createRouter({
-	routeTree,
-	defaultViewTransition: { types: overviewViewTransitionTypes },
-	parseSearch,
-	stringifySearch,
-});
+export function getRouter() {
+	return createRouter({
+		routeTree,
+		defaultViewTransition: { types: overviewViewTransitionTypes },
+		parseSearch,
+		stringifySearch,
+	});
+}
 
 declare module '@tanstack/react-router' {
 	interface Register {
-		router: typeof router;
+		router: ReturnType<typeof getRouter>;
 	}
 }

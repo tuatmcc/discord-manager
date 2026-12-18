@@ -14,7 +14,7 @@ const worker = defineWorker({
 	},
 	assets: {
 		runWorkerFirst: true,
-		notFoundHandling: 'single-page-application',
+		notFoundHandling: '404-page',
 	},
 	exports: {
 		Store: exports.durableObject({

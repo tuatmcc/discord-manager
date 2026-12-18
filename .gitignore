@@ -1,6 +1,7 @@
 node_modules/
 .agents/skills/
 dist/
+.tanstack/
 .cloudflare/
 .wrangler/
 .dev.vars

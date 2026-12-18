@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Section } from '../../ui/section';
 
 const features: { title: string; description: string; icon: ReactNode }[] = [
@@ -72,7 +72,10 @@ const features: { title: string; description: string; icon: ReactNode }[] = [
 ];
 
 export function OverviewSection() {
-	const origin = window.location.origin;
+	const [origin, setOrigin] = useState('');
+	useEffect(() => {
+		setOrigin(window.location.origin);
+	}, []);
 	const mcpUrl = `${origin}/mcp`;
 	const applyUrl = `${origin}/apply`;
 	const mcpConfig = JSON.stringify(
