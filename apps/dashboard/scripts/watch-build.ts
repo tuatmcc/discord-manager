@@ -6,9 +6,9 @@ const root = resolve(import.meta.dirname, '..');
 
 let running = false;
 let pending = false;
-let timer;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
-function rebuild() {
+function rebuild(): void {
 	if (running) {
 		pending = true;
 		return;
@@ -29,7 +29,7 @@ function rebuild() {
 	});
 }
 
-function schedule() {
+function schedule(): void {
 	clearTimeout(timer);
 	timer = setTimeout(rebuild, 100);
 }

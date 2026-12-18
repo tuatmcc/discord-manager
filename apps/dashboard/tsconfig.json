@@ -8,5 +8,5 @@
 			"@worker/api/router": ["../worker/src/api/router.ts"]
 		}
 	},
-	"include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]
+	"include": ["src/**/*.ts", "src/**/*.tsx", "scripts/**/*.ts", "vite.config.ts"]
 }
