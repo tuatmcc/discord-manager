@@ -48,9 +48,17 @@ export const membersQuery = queryOptions({
 	},
 });
 
+const SYNC_STATUS_POLL_INTERVAL_MS = 3_000;
+
 export const syncStatusQuery = queryOptions({
 	queryKey: queryKeys.syncStatus(),
 	queryFn: async (): Promise<SyncStatus> => readJson<SyncStatus>(await api.members['sync-status'].$get(), '同期状態を取得できませんでした'),
+	refetchInterval: (query) => {
+		if (query.state.status === 'error') return 30_000;
+		const status = query.state.data;
+		if (status === undefined) return false;
+		return status.queue.resyncing > 0 || status.queue.queued > 0 ? SYNC_STATUS_POLL_INTERVAL_MS : false;
+	},
 });
 
 export function memberDetailQuery(discordId: string) {

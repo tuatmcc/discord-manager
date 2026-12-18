@@ -1,50 +1,19 @@
 import { Popover } from '@base-ui/react/popover';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import type { MemberView, SyncStatus } from '../../api';
+import type { MemberView } from '../../api';
 import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, membersQuery, syncStatusQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useToast } from '../../app/toast';
-import { compactTimeAgo, departmentCode, formatJst, gradeText, statusText } from '../../format';
+import { departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 import { activeMemberFilters, clearMemberFilter, type MemberFilter } from './members-filter';
 import { DEFAULT_MEMBER_SORT, nextMemberSort, sortMembers, type MemberSort, type MemberSortKey } from './members-sort';
-
-type SyncIndicatorState = 'unknown' | 'synced' | 'pending' | 'failed';
-
-type SyncIndicator = { state: SyncIndicatorState; label: string; title?: string };
-type SyncBadge = { label: string; tone: 'pending' | 'failed' };
-
-function syncIndicator(status: SyncStatus | undefined): SyncIndicator | null {
-	if (status === undefined) return null;
-	if (status.lastSyncedAt === null || status.lastSyncSource === null) {
-		return { state: 'unknown', label: 'まだ同期されていません' };
-	}
-	const { queue } = status;
-	const state: SyncIndicatorState =
-		queue.resyncFailed > 0 || queue.failed > 0 ? 'failed' : queue.resyncing > 0 || queue.queued > 0 ? 'pending' : 'synced';
-	const source = status.lastSyncSource === 'auto' ? '自動' : '手動';
-	return {
-		state,
-		label: `最終同期: ${compactTimeAgo(Date.now() - status.lastSyncedAt)}（${source}）`,
-		title: `${formatJst(status.lastSyncedAt)} に同期`,
-	};
-}
-
-function syncBadges(status: SyncStatus | undefined): SyncBadge[] {
-	if (status === undefined) return [];
-	const { queue } = status;
-	const badges: SyncBadge[] = [];
-	if (queue.resyncing > 0) badges.push({ label: `学年ロール再同期待ち ${queue.resyncing} 人`, tone: 'pending' });
-	if (queue.queued > 0) badges.push({ label: `ロール変更待ち ${queue.queued} 件`, tone: 'pending' });
-	if (queue.resyncFailed > 0) badges.push({ label: `学年ロール再同期失敗 ${queue.resyncFailed} 人`, tone: 'failed' });
-	if (queue.failed > 0) badges.push({ label: `ロール変更失敗 ${queue.failed} 件`, tone: 'failed' });
-	return badges;
-}
+import { syncBadges, syncButtonLabel, syncIndicator, syncQueuePending } from './members-sync';
 
 function memberTimestamp(member: MemberView): string {
 	if (member.approvedAt !== null) return `承認 ${formatJst(member.approvedAt)}`;
@@ -154,6 +123,8 @@ export function MembersSection({
 	const applySort = (key: MemberSortKey) => setSort((current) => nextMemberSort(current, key));
 	const indicator = syncIndicator(syncStatus.data);
 	const badges = syncBadges(syncStatus.data);
+	const queuePending = syncQueuePending(syncStatus.data);
+	const syncDisabled = sync.isPending || queuePending;
 	const activeFilters = activeMemberFilters(filter);
 	const clearAllFilters = () => onFilterChange({ status: '', grade: '' });
 
@@ -279,8 +250,9 @@ export function MembersSection({
 							type="button"
 							id="member-sync"
 							className="members-sync-button"
-							disabled={sync.isPending}
-							aria-busy={sync.isPending || undefined}
+							disabled={syncDisabled}
+							aria-busy={syncDisabled || undefined}
+							title={queuePending ? 'ロールを反映中のため、終わるまで同期できません' : undefined}
 							onClick={() => sync.mutate()}
 						>
 							<svg
@@ -297,7 +269,7 @@ export function MembersSection({
 								<path d="M21 12a9 9 0 1 1-2.64-6.36" />
 								<path d="M21 3v6h-6" />
 							</svg>
-							{sync.isPending ? '同期中…' : '今すぐ同期'}
+							{syncButtonLabel(syncStatus.data, sync.isPending)}
 						</button>
 					</div>
 				</section>
