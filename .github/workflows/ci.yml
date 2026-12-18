@@ -31,7 +31,10 @@ jobs:
           gh extension install github/gh-actions-lock --pin v0.5.1
           gh actions-lock --verify
 
+      # 開発環境の pnpm は nixpkgs（flake.lock）由来。package.json ではピンせず、CI はメジャーのみ追従する。
       - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 12
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
