@@ -1,11 +1,11 @@
 packages:
   - apps/*
 
+# 公開から3日経過したバージョンだけを解決する（サプライチェーン対策）
+minimumReleaseAge: 4320
+
 allowBuilds:
   core-js-pure: false
   esbuild: true
   protobufjs: false
   workerd: true
-
-minimumReleaseAgeExclude:
-  - cf@1.0.0-rc.9
