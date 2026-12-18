@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import type { MemberView } from '../../api';
+import type { MemberView, SyncStatus } from '../../api';
 import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
-import { queryKeys, membersQuery } from '../../api/queries';
+import { queryKeys, membersQuery, syncStatusQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useToast } from '../../app/toast';
 import { departmentCode, formatJst, gradeText, statusText } from '../../format';
@@ -12,6 +12,19 @@ import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 import type { MemberFilter } from './members-filter';
 import { DEFAULT_MEMBER_SORT, nextMemberSort, sortMembers, type MemberSort, type MemberSortKey } from './members-sort';
+
+function syncSummaryText(status: SyncStatus | undefined): string {
+	if (status === undefined) return '';
+	if (status.lastSyncedAt === null || status.lastSyncSource === null) return 'まだ同期されていません';
+	const source = status.lastSyncSource === 'auto' ? '自動' : '手動';
+	const parts = [`最終同期: ${formatJst(status.lastSyncedAt)}（${source}）`];
+	const { queue } = status;
+	if (queue.resyncing > 0) parts.push(`学年ロール再同期待ち ${queue.resyncing} 人`);
+	if (queue.queued > 0) parts.push(`ロール変更待ち ${queue.queued} 件`);
+	if (queue.resyncFailed > 0) parts.push(`学年ロール再同期失敗 ${queue.resyncFailed} 人`);
+	if (queue.failed > 0) parts.push(`ロール変更失敗 ${queue.failed} 件`);
+	return parts.join('・');
+}
 
 function memberTimestamp(member: MemberView): string {
 	if (member.approvedAt !== null) return `承認 ${formatJst(member.approvedAt)}`;
@@ -63,6 +76,7 @@ export function MembersSection({
 	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const membersResult = useQuery(membersQuery);
+	const syncStatus = useQuery(syncStatusQuery);
 	const members = membersResult.data;
 	const status = filter.status;
 	const grade = filter.grade;
@@ -171,13 +185,20 @@ export function MembersSection({
 							{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
 						</span>
 						<button type="button" id="member-sync" disabled={sync.isPending} onClick={() => sync.mutate()}>
-							{sync.isPending ? '同期中…' : 'Discord と同期'}
+							{sync.isPending ? '同期中…' : '今すぐ同期'}
 						</button>
 					</div>
 				</div>
-				<p className="note members-sync-note">
-					同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍に戻し、全員の学年ロールも登録情報に合わせて直します（ロールは順番に反映されます）。
-				</p>
+				<div className="members-sync-status">
+					<p className="note members-sync-summary">{syncSummaryText(syncStatus.data)}</p>
+					<details className="members-sync-help">
+						<summary>同期について</summary>
+						<p className="note">
+							毎日 3:00
+							ごろに自動でも同期されます。手動で同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍に戻し、全員の学年ロールも登録情報に合わせて直します（ロールは順番に反映されます）。
+						</p>
+					</details>
+				</div>
 				<div id="members" className="data-table members-table">
 					<table>
 						<thead>

@@ -12,6 +12,8 @@ import type {
 	PendingAction,
 	PendingActionView,
 	PendingState,
+	SyncSource,
+	SyncStateView,
 } from '../domain/types';
 
 export type GradeRoleUpdate = { settings: Settings; conflictGrade: number | null };
@@ -65,8 +67,11 @@ export type MemberStore = {
 	 * Discord との同期を1つの操作としてまとめたもの。
 	 * 在籍（mirrored）を登録情報へ反映し、在籍者の学年ロール再同期をキューに積む。
 	 * `discordId` を省くと全員、指定すると1人だけを対象にする。
+	 * 全員同期が成功したときだけ、最後に成功した時刻と `source` を記録する（1人同期では更新しない）。
+	 * `source` を省くと手動同期として扱う。
 	 */
-	syncMembers(discordId?: string): Promise<MemberSyncResult>;
+	syncMembers(discordId?: string, source?: SyncSource): Promise<MemberSyncResult>;
+	getSyncState(): Promise<SyncStateView>;
 };
 
 /** サーバー設定。owned。 */

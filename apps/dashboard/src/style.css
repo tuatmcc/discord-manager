@@ -560,8 +560,31 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	cursor: default;
 }
 
-.members-sync-note {
+.members-sync-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 1rem;
 	margin: 0 0 0.75rem;
+}
+
+.members-sync-summary {
+	margin: 0;
+}
+
+.members-sync-help summary {
+	color: var(--color-fg-muted);
+	font-size: var(--font-size-sm);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.members-sync-help[open] {
+	flex-basis: 100%;
+}
+
+.members-sync-help .note {
+	margin: 0.35rem 0 0;
 }
 
 .members-table {

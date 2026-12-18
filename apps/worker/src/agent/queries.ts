@@ -9,6 +9,8 @@ import type {
 	Settings,
 	PromotionCampaign,
 	PromotionTarget,
+	SyncSource,
+	SyncStateView,
 	YearRecord,
 } from '../domain/types';
 import { DEFAULT_FISCAL_START_MONTH } from '../domain/fiscal-year';
@@ -47,6 +49,18 @@ export function listDashboardMembers(db: Database, filter: MemberFilter = {}) {
 		.where(and(...memberConditions(filter)))
 		.orderBy(...memberOrder)
 		.all();
+}
+
+export function readSyncState(db: Database): SyncStateView {
+	const row = db.select().from(tables.syncState).where(eq(tables.syncState.id, 1)).get();
+	return row ? { lastSyncedAt: row.lastSyncedAt, lastSyncSource: row.lastSyncSource } : { lastSyncedAt: null, lastSyncSource: null };
+}
+
+export function recordSync(db: Database, source: SyncSource, now: number = Date.now()): void {
+	db.insert(tables.syncState)
+		.values({ id: 1, lastSyncedAt: now, lastSyncSource: source })
+		.onConflictDoUpdate({ target: tables.syncState.id, set: { lastSyncedAt: now, lastSyncSource: source } })
+		.run();
 }
 
 export function getMember(db: Database, discordId: string) {

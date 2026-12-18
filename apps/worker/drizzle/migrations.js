@@ -3,6 +3,7 @@ import m0000 from './0000_baseline.sql';
 import m0001 from './0001_flawless_silver_surfer.sql';
 import m0002 from './0002_fearless_korvac.sql';
 import m0003 from './0003_spotty_sentinel.sql';
+import m0004 from './0004_spicy_payback.sql';
 
 export default {
 	journal,
@@ -11,5 +12,6 @@ export default {
 		m0001,
 		m0002,
 		m0003,
+		m0004,
 	},
 };

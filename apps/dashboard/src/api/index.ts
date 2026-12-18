@@ -8,6 +8,7 @@ export type {
 	Settings,
 	MemberDetail,
 	MemberView,
+	SyncStatus,
 	MissingGradeRole,
 	PendingAction,
 } from './types';

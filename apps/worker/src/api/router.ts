@@ -252,6 +252,12 @@ export const api = new Hono<ApiEnv>()
 		}
 		return c.json({ queue, jobs });
 	})
+	.get('/members/sync-status', async (c) => {
+		const store = c.get('store');
+		const [sync, queue] = await Promise.all([store.getSyncState(), store.roleQueueStatus()]);
+		c.header('Cache-Control', 'private, no-store');
+		return c.json({ ...sync, queue });
+	})
 	.get('/members', async (c) => {
 		const status = c.req.query('status');
 		const gradeRaw = c.req.query('grade');

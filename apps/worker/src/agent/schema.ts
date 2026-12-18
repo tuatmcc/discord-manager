@@ -1,5 +1,5 @@
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import type { MemberStatus, PendingState, PromotionChoice } from '../domain/types';
+import type { MemberStatus, PendingState, PromotionChoice, SyncSource } from '../domain/types';
 import type { RoleOp, RoleQueueState } from '../domain/role-job';
 
 /**
@@ -8,7 +8,7 @@ import type { RoleOp, RoleQueueState } from '../domain/role-job';
  *
  * - owned: このシステムが正。`config`, `grade_roles`, `members.grade`,
  *   `member_profile_fields`, `member_year_records`, `pending_actions`,
- *   `pending_approval_messages`, `audit_log`, `promotion_*`。
+ *   `pending_approval_messages`, `audit_log`, `promotion_*`, `sync_state`。
  * - mirrored: 外部が正で、写しを持つ。`members.status` と `members.username` は
  *   Discord の在籍・ユーザー名が正。外部で消えたらここも消す。
  * - outbox: 外部への反映待ち。`role_jobs`, `role_resync_jobs`。正ではなく、まだ
@@ -73,6 +73,13 @@ export const config = sqliteTable('config', {
 export const gradeRoles = sqliteTable('grade_roles', {
 	grade: integer('grade').primaryKey(),
 	roleId: text('role_id').notNull().unique(),
+});
+
+/** 行は常に1つ（id = 1）。全員同期が成功するたびに上書きする。 */
+export const syncState = sqliteTable('sync_state', {
+	id: integer('id').primaryKey(),
+	lastSyncedAt: integer('last_synced_at').notNull(),
+	lastSyncSource: text('last_sync_source').$type<SyncSource>().notNull(),
 });
 
 export const pendingActions = sqliteTable(

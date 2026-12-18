@@ -51,6 +51,8 @@ import type {
 	PendingAction,
 	PendingActionView,
 	PendingState,
+	SyncSource,
+	SyncStateView,
 } from '../domain/types';
 import { newId } from '../lib/id';
 
@@ -208,12 +210,13 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		await this.ctx.storage.setAlarm(at);
 	}
 
-	async syncMembers(discordId?: string): Promise<MemberSyncResult> {
+	async syncMembers(discordId?: string, source: SyncSource = 'manual'): Promise<MemberSyncResult> {
 		const rest = discordRestFor(this.env);
 		const membership =
 			discordId === undefined
 				? await reconcileMembershipWithDiscord({ db: this.db, rest })
 				: await reconcileMember({ db: this.db, rest, discordId });
+		if (discordId === undefined) queries.recordSync(this.db, source);
 
 		let enqueued = 0;
 		if (discordId === undefined) {
@@ -225,6 +228,10 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			await this.scheduleAlarm(ROLE_START_DELAY_MS);
 		}
 		return { ...membership, enqueued };
+	}
+
+	getSyncState(): SyncStateView {
+		return queries.readSyncState(this.db);
 	}
 
 	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {

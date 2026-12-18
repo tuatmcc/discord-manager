@@ -29,6 +29,13 @@
 			"when": 1797473100566,
 			"tag": "0003_spotty_sentinel",
 			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "6",
+			"when": 1797604080131,
+			"tag": "0004_spicy_payback",
+			"breakpoints": true
 		}
 	]
 }

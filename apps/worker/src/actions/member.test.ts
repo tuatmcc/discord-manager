@@ -174,7 +174,7 @@ describe('member.sync', () => {
 		expect(reply.kind).toBe('reply');
 		if (reply.kind !== 'reply') return;
 		expect(reply.data).toEqual({ checked: 3, left: 1, reactivated: 2, enqueued: 2 });
-		expect(syncMembers).toHaveBeenCalledWith(undefined);
+		expect(syncMembers).toHaveBeenCalledWith(undefined, 'manual');
 		expect(replyText(reply)).toContain('学年ロールの再同期 2 人');
 	});
 
@@ -188,7 +188,7 @@ describe('member.sync', () => {
 		expect(reply.kind).toBe('reply');
 		if (reply.kind !== 'reply') return;
 		expect(reply.data).toEqual({ user: TARGET, checked: 1, left: 0, reactivated: 1, enqueued: 1 });
-		expect(syncMembers).toHaveBeenCalledWith(TARGET);
+		expect(syncMembers).toHaveBeenCalledWith(TARGET, 'manual');
 	});
 
 	it('未登録ユーザーの1人同期は invalid で、同期を呼ばない', async () => {

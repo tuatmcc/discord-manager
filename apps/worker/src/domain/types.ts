@@ -81,6 +81,15 @@ export type NewMember = {
 	profile?: ProfileFields;
 };
 
+/** 全員同期の起点。日次の自動同期か、画面やコマンドからの手動同期か。 */
+export type SyncSource = 'auto' | 'manual';
+
+/** 最後に全員同期が成功した時刻と起点。まだ一度も成功していなければ両方 null。 */
+export type SyncStateView = {
+	lastSyncedAt: number | null;
+	lastSyncSource: SyncSource | null;
+};
+
 export const PendingState = {
 	Open: 'open',
 	Approved: 'approved',

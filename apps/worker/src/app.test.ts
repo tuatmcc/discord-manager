@@ -731,6 +731,7 @@ describe('設定・ロール同期 API', () => {
 			reactivated: 0,
 			enqueued: members.length,
 		}));
+		const getSyncState = vi.fn(async () => ({ lastSyncedAt: 1_000, lastSyncSource: 'auto' as const }));
 		const getMember = vi.fn(async (discordId: string) => ({ discordId }));
 		const enqueueRoleResync = vi.fn(async () => ({ enqueued: members.length }));
 		const roleQueueStatus = vi.fn(async () => queue);
@@ -752,6 +753,7 @@ describe('設定・ロール同期 API', () => {
 					syncMemberRoles,
 					applyMemberRoles,
 					syncMembers,
+					getSyncState,
 					getMember,
 					enqueueRoleResync,
 					roleQueueStatus,
@@ -769,6 +771,7 @@ describe('設定・ロール同期 API', () => {
 			syncMemberRoles,
 			applyMemberRoles,
 			syncMembers,
+			getSyncState,
 			enqueueRoleResync,
 			roleQueueStatus,
 			listRoleJobs,
@@ -974,7 +977,16 @@ describe('設定・ロール同期 API', () => {
 			enqueued: 0,
 			status: queue,
 		});
-		expect(syncMembers).toHaveBeenCalledWith(roleId);
+		expect(syncMembers).toHaveBeenCalledWith(roleId, 'manual');
+		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
+	});
+
+	it('GET /api/members/sync-status は最終同期とキュー状態を返す', async () => {
+		const { env, getSyncState, roleQueueStatus } = tokenEnv();
+		const response = await app.request('/api/members/sync-status', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual({ lastSyncedAt: 1_000, lastSyncSource: 'auto', queue });
+		expect(getSyncState).toHaveBeenCalledTimes(1);
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 
@@ -1212,7 +1224,7 @@ describe('設定・ロール同期 API', () => {
 		);
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ checked: 2, left: 0, reactivated: 0, enqueued: 2, status: queue });
-		expect(syncMembers).toHaveBeenCalledWith(undefined);
+		expect(syncMembers).toHaveBeenCalledWith(undefined, 'manual');
 		expect(roleQueueStatus).toHaveBeenCalledTimes(1);
 	});
 });

@@ -38,7 +38,7 @@ describe('Store', () => {
 				.map((row) => row.hash),
 		);
 
-		expect(hashes).toHaveLength(4);
+		expect(hashes).toHaveLength(5);
 	});
 
 	it('承認通知メッセージを記録して申請ごとに列挙できる', async () => {
@@ -567,6 +567,42 @@ describe('Store', () => {
 			state.storage.sql.exec<{ discord_id: string }>('SELECT discord_id FROM role_resync_jobs').toArray(),
 		);
 		expect(resync).toEqual([]);
+	});
+
+	it('全員同期が成功したときだけ最終同期時刻と起点を更新する', async () => {
+		const stub = storeStub();
+		const now = Date.now();
+		await runInDurableObject(stub, (_instance, state) => {
+			state.storage.sql.exec(
+				`INSERT INTO members (discord_id, display_name, status, grade, joined_at, approved_at, left_at, consent_at, source, updated_at, username)
+				 VALUES ('u1', 'u1', 'active', 2, ?, ?, NULL, NULL, NULL, ?, NULL)`,
+				now,
+				now,
+				now,
+			);
+		});
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (!url.includes('/members/u1')) throw new Error(`unexpected request: ${url}`);
+			return new Response(JSON.stringify({ roles: [], user: { username: 'u1' } }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		});
+
+		expect(await stub.getSyncState()).toEqual({ lastSyncedAt: null, lastSyncSource: null });
+		await stub.syncMembers('u1', 'manual');
+		expect(await stub.getSyncState()).toEqual({ lastSyncedAt: null, lastSyncSource: null });
+
+		await stub.syncMembers(undefined, 'auto');
+		const auto = await stub.getSyncState();
+		expect(auto.lastSyncSource).toBe('auto');
+		expect(auto.lastSyncedAt).toBeGreaterThanOrEqual(now);
+
+		await stub.syncMembers(undefined, 'manual');
+		const manual = await stub.getSyncState();
+		expect(manual.lastSyncSource).toBe('manual');
+		expect(manual.lastSyncedAt).toBeGreaterThanOrEqual(auto.lastSyncedAt ?? 0);
 	});
 
 	it('入部申請は同時に来ても1件しか作らない', async () => {

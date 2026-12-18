@@ -9,7 +9,7 @@ export default {
 	fetch: app.fetch,
 	async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
 		try {
-			await getStore(env).syncMembers();
+			await getStore(env).syncMembers(undefined, 'auto');
 		} catch (error) {
 			console.error('scheduled member sync failed', { error: String(error) });
 		}

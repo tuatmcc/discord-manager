@@ -218,7 +218,7 @@ export const memberSync = defineAction({
 			} satisfies Reply;
 		}
 		try {
-			const result = await ctx.store.syncMembers(input.user);
+			const result = await ctx.store.syncMembers(input.user, 'manual');
 			const data = input.user === undefined ? result : { user: input.user, ...result };
 			const target = input.user === undefined ? '全員' : `<@${input.user}>`;
 			return memberReply(

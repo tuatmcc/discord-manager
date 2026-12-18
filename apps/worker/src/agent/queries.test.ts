@@ -57,6 +57,7 @@ describe('スキーマ', () => {
 				'promotion_targets',
 				'role_jobs',
 				'role_resync_jobs',
+				'sync_state',
 			]);
 		}));
 });

@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from './client';
 import { readJson } from './error';
-import type { AuthMe, Channel, MemberDetail, MemberView, PendingAction, Roles, RolloverStatus, Settings } from './types';
+import type { AuthMe, Channel, MemberDetail, MemberView, PendingAction, Roles, RolloverStatus, Settings, SyncStatus } from './types';
 
 export const authQuery = queryOptions({
 	queryKey: ['auth'],
@@ -18,6 +18,7 @@ export const channelsQueryKey = ['dashboard', 'channels'] as const;
 export const queryKeys = {
 	all: () => ['dashboard'] as const,
 	members: () => ['dashboard', 'members'] as const,
+	syncStatus: () => ['dashboard', 'sync-status'] as const,
 	memberDetail: (discordId: string) => ['dashboard', 'members', discordId] as const,
 	settings: () => ['dashboard', 'settings'] as const,
 	pending: () => ['dashboard', 'pending'] as const,
@@ -45,6 +46,11 @@ export const membersQuery = queryOptions({
 		const body = await readJson<{ members: MemberView[] }>(await api.members.$get(), '部員一覧を取得できませんでした');
 		return body.members;
 	},
+});
+
+export const syncStatusQuery = queryOptions({
+	queryKey: queryKeys.syncStatus(),
+	queryFn: async (): Promise<SyncStatus> => readJson<SyncStatus>(await api.members['sync-status'].$get(), '同期状態を取得できませんでした'),
 });
 
 export function memberDetailQuery(discordId: string) {

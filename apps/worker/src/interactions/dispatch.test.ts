@@ -63,6 +63,9 @@ function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi 
 		async syncMembers() {
 			return { checked: 0, left: 0, reactivated: 0, enqueued: 0 };
 		},
+		async getSyncState() {
+			return { lastSyncedAt: null, lastSyncSource: null };
+		},
 		async getSettings() {
 			return settings;
 		},
