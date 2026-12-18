@@ -1,3 +1,4 @@
+import { Popover } from '@base-ui/react/popover';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import type { MemberView, SyncStatus } from '../../api';
@@ -10,7 +11,7 @@ import { compactTimeAgo, departmentCode, formatJst, gradeText, statusText } from
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
-import type { MemberFilter } from './members-filter';
+import { activeMemberFilters, clearMemberFilter, type MemberFilter } from './members-filter';
 import { DEFAULT_MEMBER_SORT, nextMemberSort, sortMembers, type MemberSort, type MemberSortKey } from './members-sort';
 
 type SyncIndicatorState = 'unknown' | 'synced' | 'pending' | 'failed';
@@ -153,6 +154,8 @@ export function MembersSection({
 	const applySort = (key: MemberSortKey) => setSort((current) => nextMemberSort(current, key));
 	const indicator = syncIndicator(syncStatus.data);
 	const badges = syncBadges(syncStatus.data);
+	const activeFilters = activeMemberFilters(filter);
+	const clearAllFilters = () => onFilterChange({ status: '', grade: '' });
 
 	return (
 		<>
@@ -169,37 +172,66 @@ export function MembersSection({
 								onChange={(event) => onSearchChange(event.target.value)}
 							/>
 						</label>
-						<label>
-							状態
-							<Select
-								id="member-status"
-								ariaLabel="状態"
-								value={status}
-								onValueChange={setStatus}
-								options={[
-									{ value: '', label: 'すべて' },
-									{ value: 'pending', label: statusText('pending') },
-									{ value: 'active', label: statusText('active') },
-									{ value: 'left', label: statusText('left') },
-								]}
-							/>
-						</label>
-						<label>
-							学年
-							<Select
-								id="member-grade"
-								ariaLabel="学年"
-								value={grade}
-								onValueChange={setGrade}
-								options={[
-									{ value: '', label: 'すべて' },
-									...gradeChoices(members ?? []).map((choice) => ({
-										value: choice === null ? 'null' : String(choice),
-										label: gradeText(choice),
-									})),
-								]}
-							/>
-						</label>
+						<Popover.Root>
+							<Popover.Trigger
+								className="members-filter-trigger"
+								data-active={activeFilters.length > 0 ? '' : undefined}
+								aria-label={activeFilters.length > 0 ? `絞り込み（${activeFilters.length} 件適用中）` : '絞り込み'}
+							>
+								絞り込み
+								{activeFilters.length > 0 ? (
+									<span className="members-filter-count" aria-hidden="true">
+										{activeFilters.length}
+									</span>
+								) : null}
+							</Popover.Trigger>
+							<Popover.Portal>
+								<Popover.Positioner align="start" sideOffset={6} className="members-filter-positioner">
+									<Popover.Popup className="members-filter-popup" aria-label="絞り込み条件">
+										<div className="members-filter-fields">
+											<label className="members-filter-field">
+												状態
+												<Select
+													id="member-status"
+													ariaLabel="状態"
+													value={status}
+													onValueChange={setStatus}
+													options={[
+														{ value: '', label: 'すべて' },
+														{ value: 'pending', label: statusText('pending') },
+														{ value: 'active', label: statusText('active') },
+														{ value: 'left', label: statusText('left') },
+													]}
+												/>
+											</label>
+											<label className="members-filter-field">
+												学年
+												<Select
+													id="member-grade"
+													ariaLabel="学年"
+													value={grade}
+													onValueChange={setGrade}
+													options={[
+														{ value: '', label: 'すべて' },
+														...gradeChoices(members ?? []).map((choice) => ({
+															value: choice === null ? 'null' : String(choice),
+															label: gradeText(choice),
+														})),
+													]}
+												/>
+											</label>
+										</div>
+										{activeFilters.length > 0 ? (
+											<div className="members-filter-popup-footer">
+												<button type="button" className="members-filter-clear" onClick={clearAllFilters}>
+													すべて解除
+												</button>
+											</div>
+										) : null}
+									</Popover.Popup>
+								</Popover.Positioner>
+							</Popover.Portal>
+						</Popover.Root>
 					</div>
 					<div className="members-toolbar-actions">
 						<span id="member-count" className="members-count">
@@ -207,6 +239,25 @@ export function MembersSection({
 						</span>
 					</div>
 				</div>
+				{activeFilters.length > 0 ? (
+					<div className="members-filter-chips" aria-label="適用中の絞り込み">
+						{activeFilters.map((chip) => (
+							<span key={chip.key} className="members-filter-chip">
+								{chip.label}: {chip.value}
+								<button
+									type="button"
+									aria-label={`${chip.label}「${chip.value}」の絞り込みを解除`}
+									onClick={() => onFilterChange(clearMemberFilter(filter, chip.key))}
+								>
+									<span aria-hidden="true">×</span>
+								</button>
+							</span>
+						))}
+						<button type="button" className="members-filter-chips-clear" onClick={clearAllFilters}>
+							すべて解除
+						</button>
+					</div>
+				) : null}
 				<section className="members-sync-bar" data-state={indicator?.state ?? 'unknown'} aria-label="Discord との同期状態">
 					<div className="members-sync-main">
 						<span className="members-sync-dot" aria-hidden="true" />
