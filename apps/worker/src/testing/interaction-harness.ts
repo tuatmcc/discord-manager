@@ -13,7 +13,7 @@ import { bytesToHex } from '../lib/hex';
 import type { StoreApi } from '../store/contract';
 import { fakeDiscordReply } from './fake-discord';
 
-export const DEFAULT_GUILD_ID = '967510601578446941';
+export const DEFAULT_GUILD_ID = '900000000000000001';
 
 type ManifestOption = {
 	type: number;
@@ -124,7 +124,7 @@ function commandPayload(path: string[], options: Record<string, unknown>) {
 function baseInteraction(input: { user: SimulationUser; id: string }) {
 	return {
 		id: input.id,
-		application_id: '1579856792328999015',
+		application_id: '900000000000000002',
 		token: `sim-token-${input.id}`,
 		version: 1,
 		guild_id: DEFAULT_GUILD_ID,
@@ -178,7 +178,7 @@ export function modalSubmitInteraction(input: {
 export function pingInteraction(): APIPingInteraction {
 	return {
 		id: 'sim-ping',
-		application_id: '1579856792328999015',
+		application_id: '900000000000000002',
 		token: 'sim-token-ping',
 		type: InteractionType.Ping,
 		version: 1,

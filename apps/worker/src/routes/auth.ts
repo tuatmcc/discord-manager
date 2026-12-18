@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { authorizeUrl, discordAvatarUrl, exchangeCode, fetchUser, OAuthError } from '../auth/discord-oauth';
+import { authorizeUrl, discordAvatarUrl, exchangeCode, fetchUser, OAuthError, type OAuthConfig } from '../auth/discord-oauth';
 import { logError } from '../discord/errors';
+import { discordApiBaseFor } from '../discord/api-base';
 import { DiscordApiError, discordRestFor } from '../discord/rest';
 import { canManageGuild, memberPermissionBits } from '../discord/permissions';
 import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession } from '../auth/session';
@@ -20,6 +21,7 @@ type OAuthEnv = {
 	DISCORD_CLIENT_SECRET?: string;
 	DISCORD_BOT_TOKEN: string;
 	DISCORD_GUILD_ID: string;
+	DISCORD_API_BASE?: string;
 	SESSION_SECRET?: string;
 };
 
@@ -28,11 +30,11 @@ function clientSecret(env: Env): string | null {
 	return !value || value === NOT_CONFIGURED ? null : value;
 }
 
-function config(env: Env): { clientId: string; clientSecret: string } | null {
+function config(env: Env): Omit<OAuthConfig, 'redirectUri'> | null {
 	const oauthEnv = env as unknown as OAuthEnv;
 	const secret = clientSecret(env);
 	if (!secret) return null;
-	return { clientId: oauthEnv.DISCORD_APPLICATION_ID, clientSecret: secret };
+	return { clientId: oauthEnv.DISCORD_APPLICATION_ID, clientSecret: secret, apiBase: discordApiBaseFor(oauthEnv) };
 }
 
 /**
@@ -146,7 +148,7 @@ auth.get('/callback', async (c) => {
 
 	let user: { id: string; username: string; globalName: string | null; avatar: string | null };
 	try {
-		user = await fetchUser(accessToken);
+		user = await fetchUser(accessToken, { apiBase: oauth.apiBase });
 	} catch (error) {
 		return fail('user', 'user', error);
 	}

@@ -18,8 +18,14 @@ export const memberApply = defineAction({
 	readOnly: true,
 	input: z.object({}),
 	async run(ctx) {
-		const origin = ctx.origin ?? 'https://discord-manager.tuatmcc-com.workers.dev';
-		const url = `${origin}${APPLY_PATH}`;
+		if (ctx.origin === undefined) {
+			return {
+				kind: 'error',
+				code: 'invalid',
+				components: [container([text('入部フォームの URL を組み立てられません。')]), separator()],
+			};
+		}
+		const url = `${ctx.origin}${APPLY_PATH}`;
 		return {
 			kind: 'reply',
 			components: [

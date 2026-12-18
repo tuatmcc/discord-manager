@@ -7,7 +7,7 @@ import type { ActionErrorCode } from '../actions/error';
 import type { DiscordRest } from '../discord/rest';
 import { api, type RunAction } from './router';
 
-const GUILD_ID = '967510601578446941';
+const GUILD_ID = '900000000000000001';
 const DISCORD_ID = '111111111111111111';
 const ROLE_ID = '123456789012345678';
 

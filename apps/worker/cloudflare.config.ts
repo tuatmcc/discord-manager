@@ -1,4 +1,5 @@
 import { bindings, defineConfig, defineWorker, exports, triggers } from 'cf/config';
+import { DISCORD_API_BASE } from './src/discord/api-base.ts';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
 const worker = defineWorker({
@@ -30,12 +31,12 @@ export default defineConfig({
 		// 毎日 03:00 JST に Discord の在籍状況を登録情報へ反映する。
 		triggers: [triggers.scheduled({ schedule: '0 18 * * *' })],
 		env: {
-			DISCORD_APPLICATION_ID: bindings.text('1579856792328999015'),
-			DISCORD_GUILD_ID: bindings.text('967510601578446941'),
+			DISCORD_APPLICATION_ID: bindings.secret(),
+			DISCORD_GUILD_ID: bindings.secret(),
 			DISCORD_PUBLIC_KEY: bindings.secret(),
 			DISCORD_BOT_TOKEN: bindings.secret(),
 			// ローカルで偽の Discord API に向けるための差し替え口。本番は既定のまま。
-			DISCORD_API_BASE: bindings.text('https://discord.com/api/v10'),
+			DISCORD_API_BASE: bindings.text(DISCORD_API_BASE),
 			// dashboard の Discord OAuth（identify）。未設定なら /auth/login が 503 を返す。
 			DISCORD_CLIENT_SECRET: bindings.secret(),
 			// セッション Cookie の HMAC 鍵。未設定なら OAuth ログインは無効。

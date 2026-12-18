@@ -15,6 +15,7 @@ export function Header({
 	canManage: boolean;
 }) {
 	const [menuOpen, setMenuOpen] = useState(false);
+	const feedbackUrl = import.meta.env.VITE_FEEDBACK_URL?.trim();
 	const matchRoute = useMatchRoute();
 	const onOverview = matchRoute({ to: '/overview' }) !== false;
 	const showMenu = sessionName !== null && !onOverview;
@@ -105,14 +106,11 @@ export function Header({
 								<Link to="/settings" onClick={() => setMenuOpen(false)}>
 									設定
 								</Link>
-								<a
-									href="https://github.com/tuatmcc/discord-manager/issues/new"
-									target="_blank"
-									rel="noopener noreferrer"
-									onClick={() => setMenuOpen(false)}
-								>
-									フィードバック
-								</a>
+								{feedbackUrl ? (
+									<a href={feedbackUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)}>
+										フィードバック
+									</a>
+								) : null}
 								<button type="button" onClick={() => void logout()}>
 									ログアウト
 								</button>

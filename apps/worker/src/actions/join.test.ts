@@ -45,10 +45,9 @@ describe('member.apply', () => {
 		expect(buttons[0]?.label).toBe('入部フォームを開く');
 	});
 
-	it('origin が無ければ本番の URL を使う', async () => {
+	it('origin が無ければ URL を組み立てずエラーを返す', async () => {
 		const result = await memberApply.run(context(), {});
-		if (result.kind !== 'reply') throw new Error('reply を期待した');
-		expect(flatten(result.components)[0]?.url).toBe('https://discord-manager.tuatmcc-com.workers.dev/apply');
+		expect(result).toMatchObject({ kind: 'error', code: 'invalid' });
 	});
 
 	it('廃止したモーダル用の action は登録されていない', async () => {

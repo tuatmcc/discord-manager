@@ -8,11 +8,9 @@
 ```sh
 direnv allow
 pnpm install
-cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # Public Key と Bot Token を設定する
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # Application ID・Guild ID・Public Key・Bot Token を設定する
 pnpm dev                                                  # http://127.0.0.1:8787
 ```
-
-`apps/worker/cloudflare.config.ts` の `DISCORD_APPLICATION_ID` と `DISCORD_GUILD_ID` を書き換える。
 
 開発は `main` を trunk として直接 commit する。push の前に品質ゲートを通すため、nix を使わない環境では `git config core.hooksPath .githooks` を実行して pre-push hook を有効化する。
 
@@ -62,7 +60,7 @@ main への push で GitHub Actions が自動デプロイする。リポジト�
 `cf auth login` 済みの環境でデプロイする場合は `pnpm run deploy` を実行する。事前に本番の secrets を登録する。
 
 ```sh
-for name in DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN DISCORD_CLIENT_SECRET SESSION_SECRET DASHBOARD_TOKEN; do
+for name in DISCORD_APPLICATION_ID DISCORD_GUILD_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN DISCORD_CLIENT_SECRET SESSION_SECRET DASHBOARD_TOKEN; do
   cf workers secrets update "$name" --worker discord-manager --type secret_text
 done
 ```

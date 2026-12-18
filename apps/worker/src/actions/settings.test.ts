@@ -9,7 +9,7 @@ import type { DiscordRest } from '../discord/rest';
 import { approvalChannelClear, approvalChannelSet, autoRolloverSet, gradeRoleClear, gradeRoleSet } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
-const GUILD_ID = '967510601578446941';
+const GUILD_ID = '900000000000000001';
 const ROLE_A = '123456789012345678';
 const ROLE_B = '987654321098765432';
 const CHANNEL_A = '111111111111111111';

@@ -5,7 +5,7 @@ import { ADMINISTRATOR, MANAGE_GUILD } from './discord/permissions';
 import { bytesToHex } from './lib/hex';
 import { signSession } from './auth/session';
 
-const GUILD_ID = '967510601578446941';
+const GUILD_ID = '900000000000000001';
 
 const encoder = new TextEncoder();
 const executionCtx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;

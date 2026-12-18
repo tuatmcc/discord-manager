@@ -8,8 +8,7 @@ import type {
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageResult,
 } from 'discord-api-types/v10';
-
-export const DISCORD_API_BASE = 'https://discord.com/api/v10';
+import { DISCORD_API_BASE, discordApiBaseFor } from './api-base';
 
 export class DiscordApiError extends Error {
 	constructor(
@@ -154,6 +153,6 @@ export function discordRestFor(env: RestEnv): DiscordRest {
 	return new DiscordRest({
 		token: env.DISCORD_BOT_TOKEN,
 		guildId: env.DISCORD_GUILD_ID,
-		apiBase: env.DISCORD_API_BASE || DISCORD_API_BASE,
+		apiBase: discordApiBaseFor(env),
 	});
 }

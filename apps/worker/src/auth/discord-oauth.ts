@@ -1,10 +1,11 @@
 import { Routes } from 'discord-api-types/v10';
-import { DISCORD_API_BASE } from '../discord/rest';
+import { DISCORD_API_BASE } from '../discord/api-base';
 
 export type OAuthConfig = {
 	clientId: string;
 	clientSecret: string;
 	redirectUri: string;
+	apiBase?: string;
 };
 
 export const OAUTH_SCOPES = ['identify'] as const;
@@ -61,8 +62,15 @@ export type TokenResult = {
 	accessToken: string;
 };
 
-export async function exchangeCode(config: OAuthConfig, code: string, fetcher: Fetcher = fetch): Promise<TokenResult> {
-	const response = await fetcher.call(globalThis, `${DISCORD_API_BASE}${Routes.oauth2TokenExchange()}`, {
+type OAuthRequestOptions = {
+	fetcher?: Fetcher;
+	apiBase?: string;
+};
+
+export async function exchangeCode(config: OAuthConfig, code: string, options: OAuthRequestOptions = {}): Promise<TokenResult> {
+	const fetcher = options.fetcher ?? fetch;
+	const apiBase = options.apiBase ?? config.apiBase ?? DISCORD_API_BASE;
+	const response = await fetcher.call(globalThis, `${apiBase}${Routes.oauth2TokenExchange()}`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 		body: new URLSearchParams({
@@ -81,8 +89,10 @@ export async function exchangeCode(config: OAuthConfig, code: string, fetcher: F
 	return { accessToken: body.access_token };
 }
 
-export async function fetchUser(accessToken: string, fetcher: Fetcher = fetch): Promise<DiscordUser> {
-	const response = await fetcher.call(globalThis, `${DISCORD_API_BASE}${Routes.user()}`, {
+export async function fetchUser(accessToken: string, options: OAuthRequestOptions = {}): Promise<DiscordUser> {
+	const fetcher = options.fetcher ?? fetch;
+	const apiBase = options.apiBase ?? DISCORD_API_BASE;
+	const response = await fetcher.call(globalThis, `${apiBase}${Routes.user()}`, {
 		headers: { Authorization: `Bearer ${accessToken}` },
 	});
 	if (!response.ok) throw new OAuthError(`user fetch failed: ${response.status}`, response.status);

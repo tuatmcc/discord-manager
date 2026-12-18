@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 15
     env:
       CF_SEND_TELEMETRY: 'false'
+      VITE_FEEDBACK_URL: https://github.com/${{ github.repository }}/issues/new
     steps:
       - uses: actions/checkout@v7.0.1
         with:

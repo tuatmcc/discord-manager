@@ -12,7 +12,7 @@ function command(permissions?: string): APIApplicationCommandInteraction {
 		token: 't',
 		version: 1,
 		type: InteractionType.ApplicationCommand,
-		guild_id: '967510601578446941',
+		guild_id: '900000000000000001',
 		member: {
 			user: { id: 'u1', username: 'okazu', global_name: 'OKAZU' },
 			roles: [],
