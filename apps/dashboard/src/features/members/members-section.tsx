@@ -6,24 +6,43 @@ import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error
 import { queryKeys, membersQuery, syncStatusQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useToast } from '../../app/toast';
-import { departmentCode, formatJst, gradeText, statusText } from '../../format';
+import { compactTimeAgo, departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 import type { MemberFilter } from './members-filter';
 import { DEFAULT_MEMBER_SORT, nextMemberSort, sortMembers, type MemberSort, type MemberSortKey } from './members-sort';
 
-function syncSummaryText(status: SyncStatus | undefined): string {
-	if (status === undefined) return '';
-	if (status.lastSyncedAt === null || status.lastSyncSource === null) return 'まだ同期されていません';
-	const source = status.lastSyncSource === 'auto' ? '自動' : '手動';
-	const parts = [`最終同期: ${formatJst(status.lastSyncedAt)}（${source}）`];
+type SyncIndicatorState = 'unknown' | 'synced' | 'pending' | 'failed';
+
+type SyncIndicator = { state: SyncIndicatorState; label: string; title?: string };
+type SyncBadge = { label: string; tone: 'pending' | 'failed' };
+
+function syncIndicator(status: SyncStatus | undefined): SyncIndicator | null {
+	if (status === undefined) return null;
+	if (status.lastSyncedAt === null || status.lastSyncSource === null) {
+		return { state: 'unknown', label: 'まだ同期されていません' };
+	}
 	const { queue } = status;
-	if (queue.resyncing > 0) parts.push(`学年ロール再同期待ち ${queue.resyncing} 人`);
-	if (queue.queued > 0) parts.push(`ロール変更待ち ${queue.queued} 件`);
-	if (queue.resyncFailed > 0) parts.push(`学年ロール再同期失敗 ${queue.resyncFailed} 人`);
-	if (queue.failed > 0) parts.push(`ロール変更失敗 ${queue.failed} 件`);
-	return parts.join('・');
+	const state: SyncIndicatorState =
+		queue.resyncFailed > 0 || queue.failed > 0 ? 'failed' : queue.resyncing > 0 || queue.queued > 0 ? 'pending' : 'synced';
+	const source = status.lastSyncSource === 'auto' ? '自動' : '手動';
+	return {
+		state,
+		label: `最終同期: ${compactTimeAgo(Date.now() - status.lastSyncedAt)}（${source}）`,
+		title: `${formatJst(status.lastSyncedAt)} に同期`,
+	};
+}
+
+function syncBadges(status: SyncStatus | undefined): SyncBadge[] {
+	if (status === undefined) return [];
+	const { queue } = status;
+	const badges: SyncBadge[] = [];
+	if (queue.resyncing > 0) badges.push({ label: `学年ロール再同期待ち ${queue.resyncing} 人`, tone: 'pending' });
+	if (queue.queued > 0) badges.push({ label: `ロール変更待ち ${queue.queued} 件`, tone: 'pending' });
+	if (queue.resyncFailed > 0) badges.push({ label: `学年ロール再同期失敗 ${queue.resyncFailed} 人`, tone: 'failed' });
+	if (queue.failed > 0) badges.push({ label: `ロール変更失敗 ${queue.failed} 件`, tone: 'failed' });
+	return badges;
 }
 
 function memberTimestamp(member: MemberView): string {
@@ -132,6 +151,8 @@ export function MembersSection({
 	});
 	const sorted = sortMembers(filtered, sort);
 	const applySort = (key: MemberSortKey) => setSort((current) => nextMemberSort(current, key));
+	const indicator = syncIndicator(syncStatus.data);
+	const badges = syncBadges(syncStatus.data);
 
 	return (
 		<>
@@ -184,21 +205,51 @@ export function MembersSection({
 						<span id="member-count" className="members-count">
 							{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
 						</span>
-						<button type="button" id="member-sync" disabled={sync.isPending} onClick={() => sync.mutate()}>
+					</div>
+				</div>
+				<section className="members-sync-bar" data-state={indicator?.state ?? 'unknown'} aria-label="Discord との同期状態">
+					<div className="members-sync-main">
+						<span className="members-sync-dot" aria-hidden="true" />
+						<div className="members-sync-text">
+							<p className="members-sync-label" title={indicator?.title}>
+								{indicator?.label ?? '同期状態を確認中…'}
+							</p>
+							{badges.length > 0 ? (
+								<span className="members-sync-badges">
+									{badges.map((badge) => (
+										<span key={badge.label} className="members-sync-badge" data-tone={badge.tone}>
+											{badge.label}
+										</span>
+									))}
+								</span>
+							) : null}
+						</div>
+						<button
+							type="button"
+							id="member-sync"
+							className="members-sync-button"
+							disabled={sync.isPending}
+							aria-busy={sync.isPending || undefined}
+							onClick={() => sync.mutate()}
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 12a9 9 0 1 1-2.64-6.36" />
+								<path d="M21 3v6h-6" />
+							</svg>
 							{sync.isPending ? '同期中…' : '今すぐ同期'}
 						</button>
 					</div>
-				</div>
-				<div className="members-sync-status">
-					<p className="note members-sync-summary">{syncSummaryText(syncStatus.data)}</p>
-					<details className="members-sync-help">
-						<summary>同期について</summary>
-						<p className="note">
-							毎日 3:00
-							ごろに自動でも同期されます。手動で同期するとユーザー名を更新し、サーバーにいない部員を脱退、戻ってきた部員を在籍に戻し、全員の学年ロールも登録情報に合わせて直します（ロールは順番に反映されます）。
-						</p>
-					</details>
-				</div>
+				</section>
 				<div id="members" className="data-table members-table">
 					<table>
 						<thead>
