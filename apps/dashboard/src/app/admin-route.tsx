@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { authQuery } from '../api/queries';
+import { LoadingView } from '../ui/loading';
 import { RequireLoginProvider } from './auth';
 import { dashboardScreenOf } from './dashboard-screen';
 import { LoginView } from './login-view';
@@ -28,7 +29,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
 
 	const screen = dashboardScreenOf(auth.data, revokedAt !== null);
 
-	if (screen.kind === 'loading') return null;
+	if (screen.kind === 'loading') return <LoadingView />;
 	if (screen.kind !== 'dashboard') return <LoginView screen={screen} next={next} />;
 
 	return <RequireLoginProvider requireLogin={requireLogin}>{children}</RequireLoginProvider>;

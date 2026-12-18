@@ -1,6 +1,7 @@
 import { createRouter } from '@tanstack/react-router';
 import { overviewViewTransitionTypes } from './app/overview-transition';
 import { routeTree } from './routeTree.gen';
+import { LoadingView } from './ui/loading';
 
 function parseSearch(search: string): Record<string, string> {
 	return Object.fromEntries(new URLSearchParams(search));
@@ -20,6 +21,9 @@ function stringifySearch(search: Record<string, unknown>): string {
 export const router = createRouter({
 	routeTree,
 	defaultViewTransition: { types: overviewViewTransitionTypes },
+	defaultPreload: 'intent',
+	defaultPendingMs: 0,
+	defaultPendingComponent: LoadingView,
 	parseSearch,
 	stringifySearch,
 });
