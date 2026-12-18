@@ -10,7 +10,6 @@ export type SessionPayload = {
 	avatar?: string | null;
 	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
 	inGuild?: boolean | null;
-	/** このサーバーの管理権限を持つか（ログイン時に確認した結果）。 */
 	canManage: boolean;
 	/** 有効期限（epoch ms）。 */
 	exp: number;

@@ -1,6 +1,4 @@
 #!/bin/sh
-# trunk 運用では main へ直接 push するため、push 前にローカルで品質ゲートを通す。
-# 失敗した場合は push できない。整形は `pnpm fmt` で直してから再度 push する。
 set -eu
 
 pnpm fmt:check

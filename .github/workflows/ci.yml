@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
 
-# trunk 運用では main への push だけで CI を回す。デプロイを直列に流すため実行は打ち切らない。
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
@@ -31,7 +30,6 @@ jobs:
           gh extension install github/gh-actions-lock --pin v0.5.1
           gh actions-lock --verify
 
-      # 開発環境の pnpm は nixpkgs（flake.lock）由来。package.json ではピンせず、CI はメジャーのみ追従する。
       - uses: pnpm/action-setup@v6.1.1
         with:
           version: 12
@@ -40,7 +38,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # postinstall の cf workers types が typecheck に必要な型を生成する
       - name: Install
         run: pnpm install --frozen-lockfile
 
@@ -59,7 +56,6 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # main への push だけデプロイする。secrets はこのステップにだけ渡す。
       - name: Deploy
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

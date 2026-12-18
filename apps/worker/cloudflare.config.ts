@@ -2,6 +2,8 @@ import { bindings, defineConfig, defineWorker, exports, triggers } from 'cf/conf
 import { DISCORD_API_BASE } from './src/discord/api-base.ts';
 import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 
+const DAILY_0300_JST_SCHEDULE = '0 18 * * *';
+
 const worker = defineWorker({
 	name: 'discord-manager',
 	compatibilityDate: '2026-09-25',
@@ -28,8 +30,7 @@ const worker = defineWorker({
 export default defineConfig({
 	worker: {
 		...worker,
-		// 毎日 03:00 JST に Discord の在籍状況を登録情報へ反映する。
-		triggers: [triggers.scheduled({ schedule: '0 18 * * *' })],
+		triggers: [triggers.scheduled({ schedule: DAILY_0300_JST_SCHEDULE })],
 		env: {
 			DISCORD_APPLICATION_ID: bindings.secret(),
 			DISCORD_GUILD_ID: bindings.secret(),

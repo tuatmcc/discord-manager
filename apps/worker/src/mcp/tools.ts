@@ -1,10 +1,6 @@
 import '../actions';
 import { actionCatalog, listActions } from '../actions/registry';
 
-/**
- * MCP ツール定義。action カタログ（registry が正）を MCP の形に投影するだけの層。
- * `surfaces.mcp` を付けた action だけが公開され、承認専用（internal）は常に出さない。
- */
 export type McpTool = {
 	name: string;
 	description: string;
@@ -37,7 +33,6 @@ export function listMcpTools(): McpTool[] {
 			annotations: {
 				readOnlyHint: entry.readOnly,
 				destructiveHint: entry.destructive,
-				// 読み取りと、定義側で idempotent と宣言した操作（差分だけを積む同期系など）。
 				idempotentHint: entry.readOnly || entry.idempotent,
 			},
 		}));

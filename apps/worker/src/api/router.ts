@@ -92,7 +92,6 @@ function pendingDecision(verb: 'approve' | 'deny') {
 
 export const api = new Hono<ApiEnv>()
 	.get('/actions', async (c) => {
-		// action 定義が正。ダッシュボードと MCP はこのカタログを配布元にする（コード共有はしない）。
 		return c.json({ actions: actionCatalog() });
 	})
 	.get('/settings', async (c) => {

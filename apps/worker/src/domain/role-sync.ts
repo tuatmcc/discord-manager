@@ -11,7 +11,6 @@ export type RoleDrift = {
 	unexpected: string[];
 	/** 学年が分かり、期待ロールが決まっているか。false のとき inSync は意味を持たない。 */
 	evaluable: boolean;
-	/** 判定できない理由。判定できるなら null。 */
 	blocker: RoleDriftBlocker | null;
 	inSync: boolean;
 };
@@ -91,7 +90,6 @@ export function staleGradeRoles(
 }
 
 export type RoleDriftFacts = {
-	/** 登録情報の学年。null なら学年不明。 */
 	grade: number | null;
 	/** 登録情報の状態。active 以外は学年なしとして判定される。 */
 	status?: string;

@@ -60,11 +60,8 @@ export type ActionDefinition<S extends z.ZodTypeAny> = {
 	surfaces?: ActionSurfaces;
 	/** 承認フロー経由でのみ実行できる（`*.execute` 等）。汎用実行（approval なし）では拒否する。 */
 	internal?: boolean;
-	/** 副作用が無い読み取り専用か。MCP の readOnlyHint に使う。 */
 	readOnly?: boolean;
-	/** 元に戻せない・広範囲に影響する操作か。MCP の destructiveHint に使う。 */
 	destructive?: boolean;
-	/** 同じ入力での再実行が状態を変えないか（同期キュー投入など）。MCP の idempotentHint に使う。 */
 	idempotent?: boolean;
 	response?: 'defer' | 'modal';
 	input: S;

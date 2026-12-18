@@ -12,7 +12,6 @@ const DAY_MS = 24 * HOUR_MS;
 export type ExpiryTone = 'normal' | 'soon' | 'urgent' | 'expired';
 
 export type PendingDisplay = {
-	/** 申請の種類（入部申請など）。項目がなければ null。 */
 	kind: string | null;
 	title: string;
 	/** `@` 付きの Discord ユーザー ID。分からなければ null。 */

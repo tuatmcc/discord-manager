@@ -6,7 +6,6 @@ import { encodeComponentId } from '../discord/component-id';
 import { pendingDetailFields, pendingTitle } from '../discord/pending-presentation';
 import type { Reply } from './types';
 
-/** Web フォームのパス。dashboard の `/apply` が処理する。 */
 export const APPLY_PATH = '/apply';
 
 export const memberApply = defineAction({

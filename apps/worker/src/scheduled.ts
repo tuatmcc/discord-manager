@@ -8,7 +8,6 @@ const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 /**
  * 年度開始月の1日（JST）に、一括進級の承認待ちを自動で作る。
  * 実際の進級は承認時（`year.rollover.start`）に行うため、ここでは承認待ちの作成だけを行う。
- * `year.rollover` のガード（実行中・実行済み・同じ年度の承認待ちあり・対象者なし）はそのまま効く。
  * 戻り値は承認待ちを作成したかどうか。
  */
 export async function runAutoRolloverIfDue(args: { store: StoreApi; rest: DiscordRest; scheduledTime: number }): Promise<boolean> {

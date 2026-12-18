@@ -40,19 +40,14 @@ export type MemberSyncResult = {
 
 /** 学年ロールの差分をその場で反映した結果。 */
 export type MemberRoleApplyResult = {
-	/** 判定・実行できなかった理由。問題なく処理できたなら null。 */
 	blocker: RoleDriftBlocker | 'not-in-guild' | null;
-	/** 今回付与したロール。 */
 	added: string[];
-	/** 今回外したロール。 */
 	removed: string[];
 	/** 失敗して再試行キューに積んだ操作の件数。 */
 	queued: number;
-	/** 失敗の説明。なければ null。 */
 	error: string | null;
 };
 
-/** 部員の登録情報。owned（このシステムが正）。 */
 export type MemberStore = {
 	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
 	listDashboardMembers(filter?: {
@@ -74,7 +69,6 @@ export type MemberStore = {
 	getSyncState(): Promise<SyncStateView>;
 };
 
-/** サーバー設定。owned。 */
 export type SettingsStore = {
 	getSettings(): Promise<Settings>;
 	setGradeRole(grade: number, roleId: string): Promise<GradeRoleSetResult>;
@@ -106,7 +100,6 @@ export type MemberResetStore = {
 	queueRoleRemovals(discordId: string, roleIds: readonly string[]): Promise<{ queued: number }>;
 };
 
-/** 年度の一括進級。owned。 */
 export type PromotionStore = {
 	getPromotionCampaign(fiscalYear: number): Promise<PromotionCampaign | null>;
 	getOpenPromotionCampaign(): Promise<PromotionCampaign | null>;
@@ -157,7 +150,6 @@ export type ApprovalStore = {
 	listPendingApprovalMessages(pendingId: string): Promise<PendingApprovalMessage[]>;
 };
 
-/** 監査ログ。owned。 */
 export type AuditStore = {
 	recordAudit(entry: AuditEntry): Promise<void>;
 	listAudit(limit?: number): Promise<{ at: number; actorId: string; action: string; target: string | null }[]>;
