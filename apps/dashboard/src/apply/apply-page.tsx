@@ -4,7 +4,6 @@ import { applyApi } from '../api';
 import { ToastViewport, useToast } from '../app/toast';
 import { DescriptionList, type DescriptionRow } from '../components/description-list';
 import { formatJst } from '../format';
-import { LoadingView } from '../ui/loading';
 import { Section } from '../ui/section';
 import { Select } from '../ui/select';
 
@@ -300,7 +299,6 @@ export function ApplyPage() {
 			<header className="bar">
 				<h1>MCC 入部フォーム</h1>
 			</header>
-			{state === null ? <LoadingView /> : null}
 			{status === null ? null : (
 				<Section title={status.title}>
 					<DescriptionList id="status-body" rows={status.rows} />
