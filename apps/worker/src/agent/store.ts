@@ -38,7 +38,9 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, migrateDatabase, type Database } from './database';
 import { auditLog, pendingActions, pendingApprovalMessages } from './schema';
 import { discordRestFor, type DiscordRest } from '../discord/rest';
-import { notifyPendingApproval } from '../discord/pending-notification';
+import { logError } from '../discord/errors';
+import { deliverPendingApproval } from '../discord/pending-notification';
+import { promotionUnreachablePending } from '../discord/pending-presentation';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -47,6 +49,7 @@ import type {
 	Settings,
 	Member,
 	MemberDetail,
+	MemberStatus,
 	NewMember,
 	PendingAction,
 	PendingActionView,
@@ -131,11 +134,11 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		});
 	}
 
-	listMembers(filter: { status?: string; grade?: number } = {}): Member[] {
+	listMembers(filter: { status?: MemberStatus; grade?: number } = {}): Member[] {
 		return queries.listMembers(this.db, filter);
 	}
 
-	listDashboardMembers(filter: { status?: string; grade?: number } = {}) {
+	listDashboardMembers(filter: { status?: MemberStatus; grade?: number } = {}) {
 		return queries.listDashboardMembers(this.db, filter);
 	}
 
@@ -282,7 +285,7 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
 			return roleIds;
 		} catch (error) {
-			console.error('role sync: failed to fetch guild roles', { error: String(error) });
+			logError('role sync: failed to fetch guild roles', error);
 			return undefined;
 		}
 	}
@@ -320,7 +323,7 @@ export class Store extends DurableObject<Env> implements StoreApi {
 			await this.syncMemberRoles(job.discordId);
 			markResyncDone(this.db, job.discordId, now);
 		} catch (error) {
-			console.error('role resync failed', { discordId: job.discordId, error: String(error) });
+			logError('role resync failed', error, { discordId: job.discordId });
 			markResyncRetry(this.db, job.discordId, error instanceof Error ? error.message : String(error), now);
 		}
 		if (gradeRolesBefore !== this.gradeRoleSnapshot()) enqueueResyncJob(this.db, job.discordId);
@@ -406,35 +409,14 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		const delivery = await deliverPromotionDms({ db, campaign, rest });
 		if (delivery.unreachable !== null) {
 			const targets = queries.listPromotionTargets(db, campaign.fiscalYear);
-			const sent = targets.filter((target) => target.dmState === 'sent').length;
-			const pending = this.createPending({
-				actionId: 'member.promotion.unreachable',
-				input: {
-					fiscal_year: campaign.fiscalYear,
-					discord_ids: delivery.unreachable.map((target) => target.discordId),
-				},
-				summary: `${campaign.fiscalYear}年度の一括進級: DM を送信できなかった人 ${delivery.unreachable.length} 名`,
-				fields: [
-					{ label: '年度', value: `${campaign.fiscalYear}年度` },
-					{ label: 'DM 送信', value: `${sent} / ${targets.length} 名` },
-					{ label: '送信できなかった人', value: delivery.unreachable.map((target) => `<@${target.discordId}>`).join(', '), emphasis: true },
-					{
-						label: '対応',
-						value:
-							'DM を受け取れない設定になっている可能性があります。サーバー内で確認し、必要ならダッシュボードの部員詳細で学年を直してください。',
-					},
-				],
-				requestedBy: 'system',
-			});
-			try {
-				const channelId = queries.readSettings(db).approvalChannelId;
-				if (channelId !== null) {
-					const message = await notifyPendingApproval({ channelId, rest, pending });
-					this.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
-				}
-			} catch (error) {
-				console.error('pending notification failed', { pendingId: pending.id, error: String(error) });
-			}
+			const pending = this.createPending(
+				promotionUnreachablePending({
+					fiscalYear: campaign.fiscalYear,
+					targets,
+					unreachable: delivery.unreachable,
+				}),
+			);
+			await deliverPendingApproval({ store: this, rest, pending });
 		}
 		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
 		return campaign.deadlineAt - now;
@@ -520,21 +502,21 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		return { created: true, pending };
 	}
 
-	listPending(state: string = 'open'): PendingActionView[] {
+	listPending(state: PendingState = 'open'): PendingActionView[] {
 		return this.db
 			.select(pendingViewColumns)
 			.from(pendingActions)
-			.where(eq(pendingActions.state, state as PendingState))
+			.where(eq(pendingActions.state, state))
 			.orderBy(asc(pendingActions.requestedAt))
 			.all()
 			.map(toPendingView);
 	}
 
-	listPendingDetails(state: string = 'open'): PendingAction[] {
+	listPendingDetails(state: PendingState = 'open'): PendingAction[] {
 		return this.db
 			.select()
 			.from(pendingActions)
-			.where(eq(pendingActions.state, state as PendingState))
+			.where(eq(pendingActions.state, state))
 			.orderBy(asc(pendingActions.requestedAt))
 			.all()
 			.map(toPending);

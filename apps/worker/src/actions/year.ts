@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineAction } from './registry';
+import { ACTION_IDS } from './ids';
 import { container, separator, text } from '../discord/components';
 import type { PendingField } from '../domain/types';
 import type { ActionErrorCode, Reply } from './types';
@@ -20,7 +21,7 @@ const fiscalYearInput = z.object({
 });
 
 export const yearRollover = defineAction({
-	id: 'year.rollover',
+	id: ACTION_IDS.yearRollover,
 	description: '一括進級のプレビューを承認待ちに追加する',
 	guidance:
 		'この操作自体は進級しない。対象者と進める学年のプレビューを承認待ちに追加する。承認されると year.rollover.start が学年を進め、対象者へ DM を送り、学年ロールを再同期する（裏で実行され完了通知は無い）。同一年度は二重実行できない。',
@@ -48,7 +49,8 @@ export const yearRollover = defineAction({
 		}
 
 		const openPending = (await ctx.store.listPendingDetails('open')).find(
-			(pending) => pending.actionId === 'year.rollover.start' && pending.input.fiscal_year === fiscalYear && pending.expiresAt > Date.now(),
+			(pending) =>
+				pending.actionId === ACTION_IDS.yearRolloverStart && pending.input.fiscal_year === fiscalYear && pending.expiresAt > Date.now(),
 		);
 		if (openPending) {
 			return errorReply(
@@ -82,7 +84,7 @@ export const yearRollover = defineAction({
 		].join('\n');
 		return {
 			kind: 'pending',
-			actionId: 'year.rollover.start',
+			actionId: ACTION_IDS.yearRolloverStart,
 			input: { fiscal_year: fiscalYear },
 			summary,
 			fields,
@@ -91,7 +93,7 @@ export const yearRollover = defineAction({
 });
 
 export const yearRolloverStart = defineAction({
-	id: 'year.rollover.start',
+	id: ACTION_IDS.yearRolloverStart,
 	description: '承認済みの一括進級を適用し、対象者への DM を送る',
 	guidance: '承認専用。裏で実行され、結果はログと監査のみ（呼び出し元へ完了結果は返らない）。origin（更新リンク用 URL の起点）が必須。',
 	permission: 'admin',
@@ -151,7 +153,7 @@ export const yearRolloverStart = defineAction({
 });
 
 export const memberPromotionUnreachable = defineAction({
-	id: 'member.promotion.unreachable',
+	id: ACTION_IDS.memberPromotionUnreachable,
 	description: 'DM を送れなかった人の確認を記録する',
 	guidance: '承認専用。一括進級で DM を送れなかった人の確認を監査に記録するだけ。他の状態は変えない。',
 	permission: 'admin',

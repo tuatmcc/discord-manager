@@ -6,13 +6,18 @@ import type { AuditEntry, Member, NewMember, PendingAction } from '../domain/typ
 import { defaultSettings } from '../agent/queries';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
+import type { ActionId } from '../actions/ids';
 import { defineAction } from '../actions/registry';
-import type { Actor } from '../actions/types';
+import type { ActionDefinition, Actor } from '../actions/types';
 import { dispatchActionForApi, resolvePendingForApi } from '../api/actions';
 import { dispatch } from './dispatch';
 
 const admin: Actor = { id: 'admin', name: 'admin', isAdmin: true };
 const member: Actor = { id: 'member', name: 'member', isAdmin: false };
+
+function defineTestAction<S extends z.ZodTypeAny>(definition: Omit<ActionDefinition<S>, 'id'> & { id: string }): ActionDefinition<S> {
+	return defineAction({ ...definition, id: definition.id as ActionId });
+}
 
 function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi {
 	const members = new Map<string, Member>();
@@ -216,7 +221,7 @@ describe('API からの承認', () => {
 		const store = fakeStore();
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
 		const actionId = `test.concurrent.${first}.${second}`;
-		defineAction({ id: actionId, description: 'test', permission: 'member', input: z.object({}), run });
+		defineTestAction({ id: actionId, description: 'test', permission: 'member', input: z.object({}), run });
 		const pending = await store.createPending({ actionId, input: {}, summary: '申請', requestedBy: member.id });
 		const args = { actor: admin, store, rest: testRest };
 		const [winner, loser] = await Promise.all([
@@ -238,7 +243,7 @@ describe('API からの承認', () => {
 	] as const)('ダッシュボードから%sすると通知した全メッセージを決着状態へ同期する', async (verb, title) => {
 		const store = fakeStore();
 		const actionId = `test.syncApprovalMessages.${verb}`;
-		defineAction({
+		defineTestAction({
 			id: actionId,
 			description: 'test',
 			permission: 'member',
@@ -291,7 +296,7 @@ describe('API からの承認', () => {
 			release = resolve;
 		});
 		let finished = false;
-		defineAction({
+		defineTestAction({
 			id: 'test.background',
 			description: 'test',
 			permission: 'member',
@@ -330,7 +335,7 @@ describe('API からの承認', () => {
 	});
 
 	it('defer が無ければ background でも同期で実行して結果を返す', async () => {
-		defineAction({
+		defineTestAction({
 			id: 'test.backgroundSync',
 			description: 'test',
 			permission: 'member',
@@ -356,7 +361,7 @@ describe('API からの承認', () => {
 	});
 
 	it('承認中の例外は ok:false のメッセージにして投げない', async () => {
-		defineAction({
+		defineTestAction({
 			id: 'test.throwsOnApprove',
 			description: 'test',
 			permission: 'member',
@@ -389,7 +394,7 @@ const testRest = {
 	addMemberRole: async () => undefined,
 } as unknown as DiscordRest;
 
-defineAction({
+defineTestAction({
 	id: 'test.needsApproval',
 	description: 'test',
 	permission: 'member',
@@ -400,7 +405,7 @@ defineAction({
 	},
 });
 
-defineAction({
+defineTestAction({
 	id: 'test.needsApprovalWithFields',
 	description: 'test',
 	permission: 'member',
@@ -420,7 +425,7 @@ defineAction({
 	},
 });
 
-defineAction({
+defineTestAction({
 	id: 'test.adminOnly',
 	description: 'test',
 	permission: 'admin',
@@ -430,7 +435,7 @@ defineAction({
 	},
 });
 
-defineAction({
+defineTestAction({
 	id: 'test.auditSuccess',
 	description: 'test',
 	permission: 'member',
@@ -440,7 +445,7 @@ defineAction({
 	},
 });
 
-defineAction({
+defineTestAction({
 	id: 'test.auditError',
 	description: 'test',
 	permission: 'member',
@@ -450,7 +455,7 @@ defineAction({
 	},
 });
 
-defineAction({
+defineTestAction({
 	id: 'test.auditModal',
 	description: 'test',
 	permission: 'member',
@@ -461,7 +466,7 @@ defineAction({
 	},
 });
 
-defineAction({
+defineTestAction({
 	id: 'test.approvalError',
 	description: 'test',
 	permission: 'member',
@@ -770,7 +775,7 @@ describe('dispatch', () => {
 
 	it('pending は別の action と入力で追加できる（入部申請 -> register）', async () => {
 		const store = fakeStore();
-		defineAction({
+		defineTestAction({
 			id: 'test.redirectsToApproval',
 			description: 'test',
 			permission: 'member',
@@ -778,7 +783,7 @@ describe('dispatch', () => {
 			async run(_ctx, input) {
 				return {
 					kind: 'pending',
-					actionId: 'test.needsApproval',
+					actionId: 'test.needsApproval' as ActionId,
 					input: { target: input.name },
 					summary: `${input.name} の申請`,
 				};
@@ -798,7 +803,7 @@ describe('dispatch', () => {
 	});
 
 	it('モーダル応答はそのまま返す（defer しない経路で使う）', async () => {
-		defineAction({
+		defineTestAction({
 			id: 'test.opensModal',
 			description: 'test',
 			permission: 'member',
@@ -833,14 +838,7 @@ describe('dispatch', () => {
 	});
 
 	it('ダッシュボードに移した操作は案内を返す（古いコマンド登録）', async () => {
-		for (const actionId of [
-			'member.roles.set',
-			'member.roles.clear',
-			'member.roles.show',
-			'member.grade',
-			'member.sync',
-			'year.rollover',
-		]) {
+		for (const actionId of ['member.roles.set', 'member.roles.clear', 'member.grade', 'member.sync', 'year.rollover']) {
 			const reply = await dispatch({
 				actor: admin,
 				resolved: { kind: 'action', actionId, input: {} },
@@ -989,7 +987,7 @@ describe('action の成否を監査に残す', () => {
 	it('承認専用（internal）action は汎用実行では拒否され、実行されない', async () => {
 		const { store, audits } = storeWithAudits();
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
-		defineAction({
+		defineTestAction({
 			id: 'test.internalOnly',
 			description: 'test',
 			permission: 'admin',
@@ -1040,7 +1038,7 @@ describe('action の成否を監査に残す', () => {
 	it('承認待ちの入力形式が変わっていたら実行せずに期限切れにする', async () => {
 		const { store, audits } = storeWithAudits();
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
-		defineAction({
+		defineTestAction({
 			id: 'test.signatureChanged',
 			description: 'test',
 			permission: 'member',
@@ -1073,7 +1071,7 @@ describe('action の成否を監査に残す', () => {
 	it('今のスキーマで読めても、署名が変わっていれば実行しない', async () => {
 		const { store } = storeWithAudits();
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [{ type: 10 as const, content: 'done' }] }));
-		defineAction({
+		defineTestAction({
 			id: 'test.signatureCompatible',
 			description: 'test',
 			permission: 'member',
@@ -1099,7 +1097,7 @@ describe('action の成否を監査に残す', () => {
 	it('入力形式が変わっていても却下はできる', async () => {
 		const { store } = storeWithAudits();
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
-		defineAction({
+		defineTestAction({
 			id: 'test.signatureDeny',
 			description: 'test',
 			permission: 'member',
@@ -1140,7 +1138,7 @@ describe('action の成否を監査に残す', () => {
 
 	it('署名の無い古い申請でも、読めない入力は期限切れにする', async () => {
 		const { store } = storeWithAudits();
-		defineAction({
+		defineTestAction({
 			id: 'test.legacySignature',
 			description: 'test',
 			permission: 'member',

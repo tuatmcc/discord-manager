@@ -2,6 +2,7 @@ import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import { z } from 'zod';
 import type { APIGuildMember } from 'discord-api-types/v10';
 import { defineAction } from './registry';
+import { ACTION_IDS } from './ids';
 import { logError } from '../discord/errors';
 import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
@@ -133,7 +134,7 @@ function memberReply(body: string, data?: unknown): Reply {
 }
 
 export const memberWhoami = defineAction({
-	id: 'member.whoami',
+	id: ACTION_IDS.memberWhoami,
 	description: '自分の登録情報を表示する',
 	guidance: '実行者自身の登録情報（個人情報を含む）を表示する。MCP には公開しない。',
 	permission: 'member',
@@ -158,7 +159,7 @@ export const memberWhoami = defineAction({
 });
 
 export const memberList = defineAction({
-	id: 'member.list',
+	id: ACTION_IDS.memberList,
 	description: '部員一覧を表示する（表示上限を超えたら grade/status で絞り込む）',
 	guidance:
 		'個人情報（本名・学籍番号など）は含まない。表示上限を超えた場合は末尾が省略されるので、grade / status で絞り込んで再取得すること。',
@@ -195,7 +196,7 @@ export const memberList = defineAction({
 });
 
 export const memberSync = defineAction({
-	id: 'member.sync',
+	id: ACTION_IDS.memberSync,
 	description: 'Discord と同期する（在籍を反映し、学年ロールも再同期する）',
 	guidance:
 		'Discord の在籍を確認して登録情報（status / username）へ反映し、そのうえで学年ロールの再同期を開始する1つの同期操作。' +
@@ -251,7 +252,7 @@ export const memberRegisterExecute = defineAction({
 });
 
 export const memberRoles = defineAction({
-	id: 'member.roles.check',
+	id: ACTION_IDS.memberRolesCheck,
 	description: '登録情報の学年と実際のロールのずれを確認する',
 	guidance:
 		'読み取り専用。ロールは変更しない。正は登録情報の学年と「学年→ロール対応」、実際のロールは Discord の観測値。比較対象は対応表にある学年ロールだけで、それ以外のロールには触らない。' +

@@ -1,4 +1,5 @@
-import type { PendingActionView, PendingField } from '../domain/types';
+import { ACTION_IDS, type ActionId } from '../domain/action-ids';
+import type { PendingActionView, PendingField, PromotionTarget } from '../domain/types';
 
 type PendingFieldsSource = Pick<PendingActionView, 'fields' | 'summary'>;
 
@@ -56,4 +57,37 @@ export function resolvedPendingFields(pending: PendingPresentationSource): Pendi
 	const fields = visiblePendingFields(pending);
 	const hasRequester = fields.some((field) => field.label === '申請者');
 	return fields.filter((field) => !(field.label === '申請の種類' || (hasRequester && field.label === '表示名')));
+}
+
+export function promotionUnreachablePending(args: {
+	fiscalYear: number;
+	targets: readonly Pick<PromotionTarget, 'discordId' | 'dmState'>[];
+	unreachable: readonly Pick<PromotionTarget, 'discordId'>[];
+}): {
+	actionId: ActionId;
+	input: Record<string, unknown>;
+	summary: string;
+	fields: PendingField[];
+	requestedBy: string;
+} {
+	const sent = args.targets.filter((target) => target.dmState === 'sent').length;
+	return {
+		actionId: ACTION_IDS.memberPromotionUnreachable,
+		input: {
+			fiscal_year: args.fiscalYear,
+			discord_ids: args.unreachable.map((target) => target.discordId),
+		},
+		summary: `${args.fiscalYear}年度の一括進級: DM を送信できなかった人 ${args.unreachable.length} 名`,
+		fields: [
+			{ label: '年度', value: `${args.fiscalYear}年度` },
+			{ label: 'DM 送信', value: `${sent} / ${args.targets.length} 名` },
+			{ label: '送信できなかった人', value: args.unreachable.map((target) => `<@${target.discordId}>`).join(', '), emphasis: true },
+			{
+				label: '対応',
+				value:
+					'DM を受け取れない設定になっている可能性があります。サーバー内で確認し、必要ならダッシュボードの部員詳細で学年を直してください。',
+			},
+		],
+		requestedBy: 'system',
+	};
 }

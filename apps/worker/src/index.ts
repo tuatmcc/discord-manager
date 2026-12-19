@@ -1,5 +1,6 @@
 import { app } from './app';
 import { discordRestFor } from './discord/rest';
+import { logError } from './discord/errors';
 import { runAutoRolloverIfDue } from './scheduled';
 import { getStore } from './store/client';
 
@@ -11,7 +12,7 @@ export default {
 		try {
 			await getStore(env).syncMembers(undefined, 'auto');
 		} catch (error) {
-			console.error('scheduled member sync failed', { error: String(error) });
+			logError('scheduled member sync failed', error);
 		}
 		try {
 			await runAutoRolloverIfDue({
@@ -20,7 +21,7 @@ export default {
 				scheduledTime: controller.scheduledTime,
 			});
 		} catch (error) {
-			console.error('scheduled auto rollover failed', { error: String(error) });
+			logError('scheduled auto rollover failed', error);
 		}
 	},
 } satisfies ExportedHandler<Env>;

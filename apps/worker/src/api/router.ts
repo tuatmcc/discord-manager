@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 import type { StoreApi } from '../store/contract';
-import type { Settings, Member, PromotionCampaign } from '../domain/types';
+import type { MemberStatus, PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
 import { isAssignableGrade, isStoredGrade } from '../domain/grade';
 import { promotionPreview } from '../domain/promotion';
@@ -11,6 +11,8 @@ import { approvalChannels } from '../discord/channels';
 import { logError } from '../discord/errors';
 import { notifyPendingApproval } from '../discord/pending-notification';
 import type { DiscordRest } from '../discord/rest';
+import type { ActionDataById, ActionId } from '../actions/ids';
+import { ACTION_IDS } from '../actions/ids';
 import type { ActionErrorCode } from '../actions/error';
 import type { ActionOutcome } from '../actions/outcome';
 import { actionCatalog } from '../actions/registry';
@@ -19,7 +21,7 @@ export type { ApplyApiType } from './apply';
 
 const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
 
-export type RunAction = (actionId: string, input: Record<string, unknown>) => Promise<ActionOutcome>;
+export type RunAction = <K extends ActionId>(actionId: K, input: Record<string, unknown>) => Promise<ActionOutcome<ActionDataById[K]>>;
 
 export type ResolvePending = (verb: 'approve' | 'deny', id: string) => Promise<ActionOutcome>;
 
@@ -63,6 +65,25 @@ function parseFiscalYear(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const fiscalYear = Number(value);
 	return Number.isInteger(fiscalYear) && fiscalYear >= 2000 && fiscalYear <= 2100 ? fiscalYear : null;
+}
+
+function parseGradeQuery(value: string | undefined): number | undefined | null {
+	if (value === undefined) return undefined;
+	if (!/^\d+$/.test(value)) return null;
+	const grade = Number(value);
+	return Number.isSafeInteger(grade) ? grade : null;
+}
+
+function parseMemberStatus(value: string | undefined): MemberStatus | undefined | null {
+	if (value === undefined) return undefined;
+	switch (value) {
+		case 'pending':
+		case 'active':
+		case 'left':
+			return value;
+		default:
+			return null;
+	}
 }
 
 function pendingProfile(input: Record<string, unknown>): Record<string, string> {
@@ -136,10 +157,10 @@ export const api = new Hono<ApiEnv>()
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
 
-			const outcome = await c.get('runAction')('member.roles.set', { grade, roleId });
+			const outcome = await c.get('runAction')(ACTION_IDS.memberRolesSet, { grade, roleId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-			const { settings } = outcome.data as { settings: Settings };
+			const { settings } = outcome.data;
 			return c.json({ settings });
 		},
 	)
@@ -147,10 +168,10 @@ export const api = new Hono<ApiEnv>()
 		const grade = parseRemovableGrade(c.req.param('grade'));
 		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
-		const outcome = await c.get('runAction')('member.roles.clear', { grade });
+		const outcome = await c.get('runAction')(ACTION_IDS.memberRolesClear, { grade });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-		const { settings } = outcome.data as { settings: Settings };
+		const { settings } = outcome.data;
 		return c.json({ settings });
 	})
 	.put(
@@ -164,18 +185,18 @@ export const api = new Hono<ApiEnv>()
 		}),
 		async (c) => {
 			const { channelId } = c.req.valid('json');
-			const outcome = await c.get('runAction')('pending.channel.set', { channelId });
+			const outcome = await c.get('runAction')(ACTION_IDS.pendingChannelSet, { channelId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-			const { settings } = outcome.data as { settings: Settings };
+			const { settings } = outcome.data;
 			return c.json({ settings });
 		},
 	)
 	.delete('/settings/approval-channel', async (c) => {
-		const outcome = await c.get('runAction')('pending.channel.clear', {});
+		const outcome = await c.get('runAction')(ACTION_IDS.pendingChannelClear, {});
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-		const { settings } = outcome.data as { settings: Settings };
+		const { settings } = outcome.data;
 		return c.json({ settings });
 	})
 	.put(
@@ -189,10 +210,10 @@ export const api = new Hono<ApiEnv>()
 		}),
 		async (c) => {
 			const { autoRollover } = c.req.valid('json');
-			const outcome = await c.get('runAction')('settings.autoRollover.set', { autoRollover });
+			const outcome = await c.get('runAction')(ACTION_IDS.settingsAutoRolloverSet, { autoRollover });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
-			const { settings } = outcome.data as { settings: Settings };
+			const { settings } = outcome.data;
 			return c.json({ settings });
 		},
 	)
@@ -225,6 +246,7 @@ export const api = new Hono<ApiEnv>()
 		if (channelId === null) {
 			return c.json({ error: '承認依頼の通知先が設定されていません。設定ページでチャンネルを選んでください。' }, 400);
 		}
+		// この API は設定不備を 400、Discord 送信失敗を 502 で返す必要があるため、エラーを握りつぶす deliverPendingApproval は使わない。
 		try {
 			const message = await notifyPendingApproval({ channelId, rest: c.get('rest'), pending });
 			await store.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
@@ -258,29 +280,27 @@ export const api = new Hono<ApiEnv>()
 		return c.json({ ...sync, queue });
 	})
 	.get('/members', async (c) => {
-		const status = c.req.query('status');
-		const gradeRaw = c.req.query('grade');
-		const grade = gradeRaw === undefined ? undefined : Number(gradeRaw);
-		if (grade !== undefined && Number.isNaN(grade)) {
-			return c.json({ error: 'grade must be a number' }, 400);
-		}
+		const status = parseMemberStatus(c.req.query('status'));
+		if (status === null) return c.json({ error: 'status must be one of pending, active, left' }, 400);
+		const grade = parseGradeQuery(c.req.query('grade'));
+		if (grade === null) return c.json({ error: 'grade must be an integer' }, 400);
 		const members = await c.get('store').listDashboardMembers({ status, grade });
 		c.header('Cache-Control', 'private, no-store');
 		return c.json({ members });
 	})
 	.post('/members/sync', async (c) => {
-		const outcome = await c.get('runAction')('member.sync', {});
+		const outcome = await c.get('runAction')(ACTION_IDS.memberSync, {});
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		const data = (outcome.data ?? {}) as Record<string, unknown>;
+		const data = outcome.data ?? {};
 		return c.json({ ...data, status: await c.get('store').roleQueueStatus() });
 	})
 	.post('/members/:discordId/sync', async (c) => {
 		const discordId = c.req.param('discordId');
 		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const outcome = await c.get('runAction')('member.sync', { user: discordId });
+		const outcome = await c.get('runAction')(ACTION_IDS.memberSync, { user: discordId });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
-		const data = (outcome.data ?? {}) as Record<string, unknown>;
+		const data = outcome.data ?? {};
 		return c.json({ ...data, status: await c.get('store').roleQueueStatus() });
 	})
 	.put(
@@ -298,13 +318,13 @@ export const api = new Hono<ApiEnv>()
 			if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 			const { grade } = c.req.valid('json');
 
-			const outcome = await c.get('runAction')('member.grade', {
+			const outcome = await c.get('runAction')(ACTION_IDS.memberGrade, {
 				user: discordId,
 				...(grade === null ? {} : { grade }),
 			});
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '部員を取得できませんでした。' }, 500);
-			const { member } = outcome.data as { member: Member | null };
+			const { member } = outcome.data;
 			return c.json({ member, message: outcome.message });
 		},
 	)
@@ -312,12 +332,14 @@ export const api = new Hono<ApiEnv>()
 		const discordId = c.req.param('discordId');
 		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
 
-		const outcome = await c.get('runAction')('member.reset', { user: discordId });
+		const outcome = await c.get('runAction')(ACTION_IDS.memberReset, { user: discordId });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
 	})
 	.get('/members/:discordId', async (c) => {
-		const detail = await c.get('store').getMemberDetail(c.req.param('discordId'));
+		const discordId = c.req.param('discordId');
+		if (!SNOWFLAKE_PATTERN.test(discordId)) return c.json({ error: 'discordId must be a 17-20 digit string' }, 400);
+		const detail = await c.get('store').getMemberDetail(discordId);
 		if (!detail) return c.json({ error: 'not found' }, 404);
 		c.header('Cache-Control', 'private, no-store');
 		return c.json({
@@ -366,7 +388,7 @@ export const api = new Hono<ApiEnv>()
 		const fiscalYear = parseFiscalYear(c.req.param('fiscalYear'));
 		if (fiscalYear === null) return c.json({ error: 'fiscalYear must be an integer between 2000 and 2100' }, 400);
 
-		const outcome = await c.get('runAction')('year.rollover', { fiscal_year: fiscalYear });
+		const outcome = await c.get('runAction')(ACTION_IDS.yearRollover, { fiscal_year: fiscalYear });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		return c.json({ message: outcome.message, pendingId: outcome.pendingId });
 	});

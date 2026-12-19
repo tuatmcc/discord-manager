@@ -1,1 +1,1 @@
-export const REGISTER_EXECUTE_ACTION_ID = 'member.register.execute';
+export { REGISTER_EXECUTE_ACTION_ID } from './action-ids';

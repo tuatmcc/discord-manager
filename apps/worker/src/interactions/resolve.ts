@@ -6,6 +6,7 @@ import type {
 } from 'discord-api-types/v10';
 import type { SupportedInteraction } from '../discord/protocol';
 
+import { PENDING_APPROVE_COMPONENT_ID, PENDING_DENY_COMPONENT_ID } from '../domain/action-ids';
 import { COMPONENT_ID_PREFIX } from '../discord/component-id';
 
 export type ResolvedInteraction =
@@ -80,9 +81,9 @@ export function resolveInteraction(interaction: SupportedInteraction): ResolvedI
 		if (prefix !== COMPONENT_ID_PREFIX || !actionId) {
 			throw new InteractionResolutionError(`未知の custom_id: ${customId}`);
 		}
-		if (actionId === 'pending.approve' || actionId === 'pending.deny') {
+		if (actionId === PENDING_APPROVE_COMPONENT_ID || actionId === PENDING_DENY_COMPONENT_ID) {
 			if (!arg) throw new InteractionResolutionError('pending id がありません');
-			return { kind: 'pending', verb: actionId === 'pending.approve' ? 'approve' : 'deny', pendingId: arg };
+			return { kind: 'pending', verb: actionId === PENDING_APPROVE_COMPONENT_ID ? 'approve' : 'deny', pendingId: arg };
 		}
 		return { kind: 'action', actionId, input: arg ? { id: arg } : {} };
 	}

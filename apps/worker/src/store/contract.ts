@@ -8,6 +8,7 @@ import type {
 	Settings,
 	Member,
 	MemberDetail,
+	MemberStatus,
 	NewMember,
 	PendingAction,
 	PendingActionView,
@@ -49,9 +50,9 @@ export type MemberRoleApplyResult = {
 };
 
 export type MemberStore = {
-	listMembers(filter?: { status?: string; grade?: number }): Promise<Member[]>;
+	listMembers(filter?: { status?: MemberStatus; grade?: number }): Promise<Member[]>;
 	listDashboardMembers(filter?: {
-		status?: string;
+		status?: MemberStatus;
 		grade?: number;
 	}): Promise<(Member & { fullName: string | null; department: string | null })[]>;
 	getMember(discordId: string): Promise<Member | null>;
@@ -129,9 +130,9 @@ export type ApprovalStore = {
 		ttlMs?: number;
 	}): Promise<PendingAction>;
 	getPending(id: string): Promise<PendingAction | null>;
-	listPending(state?: string): Promise<PendingActionView[]>;
+	listPending(state?: PendingState): Promise<PendingActionView[]>;
 	/** 入力スナップショットを含む承認待ち。管理者が内容を確認するダッシュボードだけに使う。 */
-	listPendingDetails(state?: string): Promise<PendingAction[]>;
+	listPendingDetails(state?: PendingState): Promise<PendingAction[]>;
 	/** 状態を問わず、新しい順。 */
 	listApplyPending(discordId: string): Promise<PendingActionView[]>;
 	/** 入部申請の承認待ちを原子的に作る（開いている申請や既存部員があれば作らない）。 */

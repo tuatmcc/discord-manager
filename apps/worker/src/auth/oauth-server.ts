@@ -9,6 +9,7 @@ import {
 	verifyAuthorizationCode,
 	verifyRefreshToken,
 } from './oauth-token';
+import { getSessionSecret } from '../lib/env';
 
 /**
  * MCP クライアント向け OAuth 2.1 認可サーバー（この Worker 自身が認可サーバー兼リソースサーバー）。
@@ -18,13 +19,10 @@ import {
 const PENDING_COOKIE = 'dm_mcp_oauth_params';
 const PENDING_TTL_SECONDS = 600;
 
-type OAuthEnvVars = { SESSION_SECRET?: string };
-
 export const oauthServer = new Hono<{ Bindings: Env }>();
 
 function secretOf(c: { env: Env }): string | null {
-	const value = (c.env as unknown as OAuthEnvVars).SESSION_SECRET;
-	return value ? value : null;
+	return getSessionSecret(c.env) ?? null;
 }
 
 function originOf(c: { req: { url: string } }): string {

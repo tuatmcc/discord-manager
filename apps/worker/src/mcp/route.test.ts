@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunAction } from '../api/router';
+import type { ActionOutcome } from '../actions/outcome';
 import { mcp } from './route';
 
 function testApp(runAction: RunAction) {
@@ -13,9 +14,13 @@ function testApp(runAction: RunAction) {
 	return app;
 }
 
+function runActionMock(implementation: () => Promise<ActionOutcome>): RunAction {
+	return vi.fn(implementation) as unknown as RunAction;
+}
+
 describe('MCP route', () => {
 	it('tools/list を JSON-RPC で返す', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
+		const runAction = runActionMock(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
 		const response = await testApp(runAction).request('/mcp', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -28,7 +33,7 @@ describe('MCP route', () => {
 	});
 
 	it('tools/call は公開ツールだけを action へ繋ぐ', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({
+		const runAction = runActionMock(async () => ({
 			status: 'done',
 			message: '同期しました',
 			pendingId: null,
@@ -53,7 +58,7 @@ describe('MCP route', () => {
 	});
 
 	it('承認専用ツールは tools/call でも未知のツールとして扱う', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
+		const runAction = runActionMock(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
 		const response = await testApp(runAction).request('/mcp', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -72,7 +77,7 @@ describe('MCP route', () => {
 	});
 
 	it('通知は 202 で応答本文なし', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
+		const runAction = runActionMock(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
 		const response = await testApp(runAction).request('/mcp', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -82,7 +87,7 @@ describe('MCP route', () => {
 	});
 
 	it('壊れた JSON は -32700', async () => {
-		const runAction = vi.fn<RunAction>(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
+		const runAction = runActionMock(async () => ({ status: 'done', message: 'ok', pendingId: null, code: null, data: null }));
 		const response = await testApp(runAction).request('/mcp', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },

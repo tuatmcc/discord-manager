@@ -1,6 +1,7 @@
 import type { APIRole } from 'discord-api-types/v10';
 import { z } from 'zod';
 import { defineAction } from './registry';
+import { ACTION_IDS } from './ids';
 import { logError } from '../discord/errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
@@ -21,7 +22,7 @@ function errorReply(code: ActionErrorCode, body: string): Reply {
 }
 
 export const gradeRoleSet = defineAction({
-	id: 'member.roles.set',
+	id: ACTION_IDS.memberRolesSet,
 	description: '学年にロールを対応付ける',
 	guidance:
 		'学年→ロールの対応を設定する。@everyone・連携アプリ管理ロール・他学年と重複するロールは不可。その学年の在籍者を再同期し、旧ロールは外す（明示操作のため fail-safe の対象外）。' +
@@ -78,7 +79,7 @@ export const gradeRoleSet = defineAction({
 });
 
 export const gradeRoleClear = defineAction({
-	id: 'member.roles.clear',
+	id: ACTION_IDS.memberRolesClear,
 	description: '学年とロールの対応を削除する',
 	guidance:
 		'学年→ロールの対応を解除する。その学年の在籍者を再同期し、旧ロールは外す。対応を外しただけでは自動同期の対象から外れるため、この明示解除が唯一の剥離経路。再同期は時間をおいて順番に反映される。',
@@ -104,7 +105,7 @@ export const gradeRoleClear = defineAction({
 });
 
 export const approvalChannelSet = defineAction({
-	id: 'pending.channel.set',
+	id: ACTION_IDS.pendingChannelSet,
 	description: '承認待ちを送るチャンネルを設定する',
 	guidance: '承認待ち通知の送信先テキストチャンネルを設定する。送信先が無効なチャンネルはエラーになる。',
 	permission: 'admin',
@@ -135,7 +136,7 @@ export const approvalChannelSet = defineAction({
 });
 
 export const approvalChannelClear = defineAction({
-	id: 'pending.channel.clear',
+	id: ACTION_IDS.pendingChannelClear,
 	description: '承認待ちの送信先を削除する',
 	guidance: '承認待ち通知の送信先を無効にする。以後、承認待ちはチャンネルへ通知されない（ダッシュボードでは確認できる）。',
 	permission: 'admin',
@@ -148,7 +149,7 @@ export const approvalChannelClear = defineAction({
 });
 
 export const autoRolloverSet = defineAction({
-	id: 'settings.autoRollover.set',
+	id: ACTION_IDS.settingsAutoRolloverSet,
 	description: '年度開始月に一括進級の承認待ちを自動作成するかどうかを設定する',
 	guidance: '有効にしても進級自体は自動では行われない。年度開始月の1日に、承認待ちが作られるだけ。',
 	permission: 'admin',
@@ -166,7 +167,7 @@ export const autoRolloverSet = defineAction({
 });
 
 export const memberReset = defineAction({
-	id: 'member.reset',
+	id: ACTION_IDS.memberReset,
 	description: '登録を削除して入部フローをやり直せるようにする',
 	guidance:
 		'この操作自体はまだ削除しない。承認待ちを作成し、承認されると member.reset.execute が登録・個人情報・学年ロールを削除する（元に戻せない）。',
@@ -192,12 +193,12 @@ export const memberReset = defineAction({
 			...fields.map((field) => `${field.label}: ${field.value}`),
 			'承認すると登録を削除して学年ロールも外します。元に戻せません。',
 		].join('\n');
-		return { kind: 'pending', actionId: 'member.reset.execute', input: { user: input.user }, summary, fields };
+		return { kind: 'pending', actionId: ACTION_IDS.memberResetExecute, input: { user: input.user }, summary, fields };
 	},
 });
 
 export const memberResetExecute = defineAction({
-	id: 'member.reset.execute',
+	id: ACTION_IDS.memberResetExecute,
 	description: '承認済みの登録の削除を実行する',
 	guidance: '承認専用。登録・個人情報・年度履歴・承認待ち・進級対象を削除し、学年ロールを外す処理を開始する。元に戻せない。',
 	permission: 'admin',
@@ -253,7 +254,7 @@ export const memberResetExecute = defineAction({
 });
 
 export const memberGrade = defineAction({
-	id: 'member.grade',
+	id: ACTION_IDS.memberGrade,
 	description: '学年を設定する（省略すると学年不明に戻す）',
 	guidance:
 		'学年を変更し、その人の学年ロール再同期を開始する。省略時は学年不明に戻す。学年不明化しても自動では学年ロールを剥がさない（fail-safe）。在籍者でない人も自動同期の対象外。',

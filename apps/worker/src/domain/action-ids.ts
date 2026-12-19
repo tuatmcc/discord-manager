@@ -1,0 +1,37 @@
+export const ACTION_IDS = {
+	memberApply: 'member.apply',
+	memberPending: 'member.pending',
+	memberWhoami: 'member.whoami',
+	memberList: 'member.list',
+	memberSync: 'member.sync',
+	memberRegisterExecute: 'member.register.execute',
+	memberRolesCheck: 'member.roles.check',
+	memberRolesSet: 'member.roles.set',
+	memberRolesClear: 'member.roles.clear',
+	pendingChannelSet: 'pending.channel.set',
+	pendingChannelClear: 'pending.channel.clear',
+	settingsAutoRolloverSet: 'settings.autoRollover.set',
+	memberReset: 'member.reset',
+	memberResetExecute: 'member.reset.execute',
+	memberGrade: 'member.grade',
+	yearRollover: 'year.rollover',
+	yearRolloverStart: 'year.rollover.start',
+	memberPromotionUnreachable: 'member.promotion.unreachable',
+} as const;
+
+export type ActionId = (typeof ACTION_IDS)[keyof typeof ACTION_IDS];
+
+const ACTION_ID_VALUES: ReadonlySet<string> = new Set(Object.values(ACTION_IDS));
+
+export function isActionId(value: string): value is ActionId {
+	return ACTION_ID_VALUES.has(value);
+}
+
+export const REGISTER_EXECUTE_ACTION_ID = ACTION_IDS.memberRegisterExecute;
+
+/**
+ * 承認待ちの承認・却下ボタンの custom_id に使うコンポーネント ID。
+ * action として実行されるものではないので、`ActionId` には含めない。
+ */
+export const PENDING_APPROVE_COMPONENT_ID = 'pending.approve';
+export const PENDING_DENY_COMPONENT_ID = 'pending.deny';

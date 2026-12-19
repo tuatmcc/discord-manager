@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import type { ActionId } from '../domain/action-ids';
 import { actionCatalog, actionInputSchema, actionInputSignature, defineAction, isPendingExecutable } from './registry';
 
 function action(id: string, input: z.ZodTypeAny) {
 	return defineAction({
-		id,
+		id: id as ActionId,
 		description: 'test',
 		permission: 'member',
 		input,
@@ -45,7 +46,7 @@ describe('actionInputSignature', () => {
 describe('actionInputSchema / actionCatalog', () => {
 	it('フィールドの説明（.describe()）を保持した JSON Schema を作る', () => {
 		const definition = defineAction({
-			id: 'test.described',
+			id: 'test.described' as ActionId,
 			description: '説明付き',
 			guidance: '長い説明',
 			permission: 'admin',

@@ -1,5 +1,6 @@
 import '../actions';
 import { actionCatalog, listActions } from '../actions/registry';
+import type { ActionId } from '../domain/action-ids';
 
 export type McpTool = {
 	name: string;
@@ -16,7 +17,7 @@ export function mcpToolName(actionId: string): string {
 	return actionId.replace(/\./g, '_').toLowerCase();
 }
 
-export function actionIdForToolName(toolName: string): string | undefined {
+export function actionIdForToolName(toolName: string): ActionId | undefined {
 	const entry = listActions().find(
 		(candidate) => candidate.surfaces?.mcp === true && candidate.internal !== true && mcpToolName(candidate.id) === toolName,
 	);

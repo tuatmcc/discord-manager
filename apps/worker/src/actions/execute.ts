@@ -7,8 +7,9 @@ import { logError } from '../discord/errors';
 import { container, plainText, text, textButton, truncate, v2Message } from '../discord/components';
 import { isStoredGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
+import { PENDING_APPROVE_COMPONENT_ID, PENDING_DENY_COMPONENT_ID } from './ids';
 import { resolvedPendingFields, resolvedPendingTitle, visiblePendingFields } from '../discord/pending-presentation';
-import { notifyPendingApproval } from '../discord/pending-notification';
+import { deliverPendingApproval } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -62,8 +63,8 @@ function pendingView(args: {
 }): ReplyView {
 	const buttons = args.canApprove
 		? [
-				textButton(encodeComponentId('pending.approve', args.pending.id), '承認', ButtonStyle.Success),
-				textButton(encodeComponentId('pending.deny', args.pending.id), '却下', ButtonStyle.Danger),
+				textButton(encodeComponentId(PENDING_APPROVE_COMPONENT_ID, args.pending.id), '承認', ButtonStyle.Success),
+				textButton(encodeComponentId(PENDING_DENY_COMPONENT_ID, args.pending.id), '却下', ButtonStyle.Danger),
 			]
 		: [];
 	return {
@@ -145,15 +146,7 @@ async function runActionById(
 			requestedBy: args.actor.id,
 			ttlMs: PENDING_TTL_MS,
 		});
-		try {
-			const channelId = (await args.store.getSettings()).approvalChannelId;
-			if (channelId !== null) {
-				const message = await notifyPendingApproval({ channelId, rest: args.rest, pending });
-				await args.store.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
-			}
-		} catch (error) {
-			logError('pending notification failed', error, { pendingId: pending.id });
-		}
+		await deliverPendingApproval({ store: args.store, rest: args.rest, pending });
 		return { reply: pendingView({ pending, canApprove: args.actor.isAdmin }), pending };
 	}
 	return { reply: result, pending: null };

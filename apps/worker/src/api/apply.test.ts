@@ -80,6 +80,7 @@ function env(
 			approvalChannelId: overrides.approvalChannelId ?? null,
 		}),
 		recordAudit: async (entry: unknown) => overrides.onAudit?.(entry),
+		recordPendingApprovalMessage: async () => {},
 	};
 	return {
 		SESSION_SECRET: SECRET,

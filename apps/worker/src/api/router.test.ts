@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StoreApi } from '../store/contract';
 import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
+import type { ActionOutcome } from '../actions/outcome';
 import type { DiscordRest } from '../discord/rest';
 import { api, type RunAction } from './router';
 
@@ -48,17 +49,21 @@ function testApp(runAction: RunAction, agent: Partial<StoreApi> = {}, rest: Reco
 	return app;
 }
 
-function mockRunAction(message = 'ok', pendingId: string | null = null, data: unknown = null) {
-	return vi.fn<RunAction>(async () => ({ status: 'done', message, pendingId, code: null, data }));
+function actionMock(implementation: (actionId: string, input: Record<string, unknown>) => Promise<ActionOutcome>): RunAction {
+	return vi.fn(implementation) as unknown as RunAction;
 }
 
-function failedRunAction(code: ActionErrorCode | null, message = '失敗した。') {
-	return vi.fn<RunAction>(async () => ({ status: 'error', message, pendingId: null, code, data: null }));
+function mockRunAction(message = 'ok', pendingId: string | null = null, data: unknown = null): RunAction {
+	return actionMock(async () => ({ status: 'done', message, pendingId, code: null, data }));
+}
+
+function failedRunAction(code: ActionErrorCode | null, message = '失敗した。'): RunAction {
+	return actionMock(async () => ({ status: 'error', message, pendingId: null, code, data: null }));
 }
 
 function gradeRoleApp() {
 	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, approvalChannelId: null, autoRollover: false };
-	const runAction = vi.fn<RunAction>(async (actionId, input) => {
+	const runAction = actionMock(async (actionId, input) => {
 		if (actionId === 'member.roles.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
 		return { status: 'done', message: 'ok', pendingId: null, code: null, data: { settings: current } };
 	});
@@ -331,7 +336,7 @@ describe('学年ロールの設定 API', () => {
 			approvalChannelId: null,
 			autoRollover: false,
 		};
-		const runAction = vi.fn<RunAction>(async () => ({
+		const runAction = actionMock(async () => ({
 			status: 'done',
 			message: 'ok',
 			pendingId: null,
@@ -351,7 +356,7 @@ describe('学年ロールの設定 API', () => {
 
 	it('PUT /settings/auto-rollover は boolean を action 経由で保存する', async () => {
 		const saved = { ...settings, autoRollover: true };
-		const runAction = vi.fn<RunAction>(async () => ({
+		const runAction = actionMock(async () => ({
 			status: 'done',
 			message: 'ok',
 			pendingId: null,
@@ -685,5 +690,52 @@ describe('GET /years/:fiscalYear/rollover', () => {
 	it('2000〜2100 の整数でなければ 400', async () => {
 		const response = await testApp(mockRunAction()).request(`/years/1999/rollover`);
 		expect(response.status).toBe(400);
+	});
+});
+
+describe('GET /members', () => {
+	it('status と grade を store に渡す', async () => {
+		const listDashboardMembers = vi.fn<StoreApi['listDashboardMembers']>(async () => []);
+		const response = await testApp(mockRunAction(), { listDashboardMembers }).request('/members?status=active&grade=3');
+
+		expect(response.status).toBe(200);
+		expect(listDashboardMembers).toHaveBeenCalledWith({ status: 'active', grade: 3 });
+	});
+
+	it('不正な grade は 400 で store を呼ばない', async () => {
+		const listDashboardMembers = vi.fn<StoreApi['listDashboardMembers']>(async () => []);
+		const app = testApp(mockRunAction(), { listDashboardMembers });
+		for (const grade of ['', 'abc', '2.5', '-1', '3x']) {
+			const response = await app.request(`/members?grade=${grade}`);
+			expect(response.status, grade).toBe(400);
+		}
+		expect(listDashboardMembers).not.toHaveBeenCalled();
+	});
+
+	it('grade 未指定なら grade を undefined で渡す', async () => {
+		const listDashboardMembers = vi.fn<StoreApi['listDashboardMembers']>(async () => []);
+		const response = await testApp(mockRunAction(), { listDashboardMembers }).request('/members');
+
+		expect(response.status).toBe(200);
+		expect(listDashboardMembers).toHaveBeenCalledWith({ status: undefined, grade: undefined });
+	});
+
+	it('不正な status は 400 で store を呼ばない', async () => {
+		const listDashboardMembers = vi.fn<StoreApi['listDashboardMembers']>(async () => []);
+		for (const status of ['unknown', '', 'ACTIVE']) {
+			const response = await testApp(mockRunAction(), { listDashboardMembers }).request(`/members?status=${status}`);
+			expect(response.status, status).toBe(400);
+		}
+		expect(listDashboardMembers).not.toHaveBeenCalled();
+	});
+
+	it('Discord ID が 17〜20 桁の数字でなければ 400 で store を呼ばない', async () => {
+		const getMemberDetail = vi.fn<StoreApi['getMemberDetail']>(async () => null);
+		const app = testApp(mockRunAction(), { getMemberDetail });
+		for (const discordId of ['abc', '1', '123456789012345678901']) {
+			const response = await app.request(`/members/${discordId}`);
+			expect(response.status, discordId).toBe(400);
+		}
+		expect(getMemberDetail).not.toHaveBeenCalled();
 	});
 });

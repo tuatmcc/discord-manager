@@ -1,4 +1,5 @@
 import type { PromotionCampaign, PromotionTarget } from '../domain/types';
+import { logError } from '../discord/errors';
 import { promotionDmMessage } from '../discord/promotion';
 import * as queries from './queries';
 import type { Database } from './database';
@@ -42,7 +43,7 @@ export async function deliverPromotionDms(params: {
 			sent += 1;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			console.error('promotion dm failed', { discordId: target.discordId, message });
+			logError('promotion dm failed', error, { discordId: target.discordId });
 			queries.markPromotionDm(db, campaign.fiscalYear, target.discordId, 'failed', message.slice(0, 200));
 			failed += 1;
 		}

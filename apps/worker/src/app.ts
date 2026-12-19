@@ -13,6 +13,7 @@ import { mcp } from './mcp/route';
 import { oauthServer } from './auth/oauth-server';
 import { verifyAccessToken } from './auth/oauth-token';
 import { logError } from './discord/errors';
+import { getSessionSecret } from './lib/env';
 import type { RunAction } from './api/router';
 import type { StoreApi } from './store/contract';
 import type { Actor } from './actions/types';
@@ -78,7 +79,7 @@ function setupExecution(c: Parameters<MiddlewareHandler<AppEnv>>[0], actor: Acto
  * どちらも無ければ 401。ダッシュボードの操作は、ログイン時に管理権限を確認した利用者だけ。
  */
 const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
-	const secret = (c.env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET;
+	const secret = getSessionSecret(c.env);
 	const sessionCookie = c.req.header('cookie') ?? '';
 	const session = secret ? await verifySession(secret, readCookie(sessionCookie, SESSION_COOKIE) ?? '') : null;
 	const token = c.env.DASHBOARD_TOKEN;
@@ -114,7 +115,7 @@ const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
  */
 const authenticateMcp: MiddlewareHandler<AppEnv> = async (c, next) => {
 	const origin = new URL(c.req.url).origin;
-	const secret = (c.env as unknown as { SESSION_SECRET?: string }).SESSION_SECRET;
+	const secret = getSessionSecret(c.env);
 	const authorization = c.req.header('authorization') ?? '';
 	const presented = authorization.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : '';
 	const payload = secret && presented ? await verifyAccessToken(secret, presented, origin) : null;

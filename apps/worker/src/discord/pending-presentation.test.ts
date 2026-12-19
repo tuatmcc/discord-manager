@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pendingKind, resolvedPendingFields, resolvedPendingTitle } from './pending-presentation';
+import { pendingKind, promotionUnreachablePending, resolvedPendingFields, resolvedPendingTitle } from './pending-presentation';
 
 const base = {
 	summary: '入部申請: <@1>',
@@ -36,5 +36,35 @@ describe('承認待ちの見出しと項目', () => {
 			{ label: '申請者', value: '<@1>' },
 			{ label: '学年', value: '学部2年' },
 		]);
+	});
+});
+
+describe('DM を送れなかった人の承認待ち', () => {
+	it('対象者と送信できなかった人を表示用に組み立てる', () => {
+		const payload = promotionUnreachablePending({
+			fiscalYear: 2026,
+			targets: [
+				{ discordId: '111111111111111111', dmState: 'sent' },
+				{ discordId: '222222222222222222', dmState: 'failed' },
+			],
+			unreachable: [{ discordId: '222222222222222222' }],
+		});
+
+		expect(payload).toEqual({
+			actionId: 'member.promotion.unreachable',
+			input: { fiscal_year: 2026, discord_ids: ['222222222222222222'] },
+			summary: '2026年度の一括進級: DM を送信できなかった人 1 名',
+			fields: [
+				{ label: '年度', value: '2026年度' },
+				{ label: 'DM 送信', value: '1 / 2 名' },
+				{ label: '送信できなかった人', value: '<@222222222222222222>', emphasis: true },
+				{
+					label: '対応',
+					value:
+						'DM を受け取れない設定になっている可能性があります。サーバー内で確認し、必要ならダッシュボードの部員詳細で学年を直してください。',
+				},
+			],
+			requestedBy: 'system',
+		});
 	});
 });

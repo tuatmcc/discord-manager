@@ -3,7 +3,8 @@ import type { GradeRoleClearResult, GradeRoleSetResult, MemberRoleApplyResult } 
 import { diffGradeRoles, gradeForRoleSync, planRoleSync, type RoleObservation } from '../domain/role-sync';
 import type { Database } from './database';
 import * as queries from './queries';
-import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff, roleFailureDetail } from './role-queue';
+import { roleFailureDetail } from '../discord/role-failure';
+import { enqueueResyncJob, enqueueRoleOp, queueRoleDiff } from './role-queue';
 
 export async function syncMemberRoles(params: {
 	db: Database;

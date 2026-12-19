@@ -1,12 +1,13 @@
 import type { ActionOutcome } from '../actions/outcome';
+import type { ActionId } from '../domain/action-ids';
 import { listMcpTools, actionIdForToolName, type McpTool } from './tools';
 
-export type RunActionForMcp = (actionId: string, input: Record<string, unknown>) => Promise<ActionOutcome>;
+export type RunActionForMcp = (actionId: ActionId, input: Record<string, unknown>) => Promise<ActionOutcome>;
 
 export type McpHandlerDeps = {
 	runAction: RunActionForMcp;
 	tools?: McpTool[];
-	actionIdForTool?: (toolName: string) => string | undefined;
+	actionIdForTool?: (toolName: string) => ActionId | undefined;
 };
 
 type JsonRpcId = string | number | null;

@@ -18,11 +18,11 @@ import { isPromotionTarget, nextPromotionGrade, promotionNote } from '../domain/
 import * as tables from './schema';
 import type { Database } from './database';
 
-type MemberFilter = { status?: string; grade?: number };
+type MemberFilter = { status?: MemberStatus; grade?: number };
 
 function memberConditions(filter: MemberFilter): SQL[] {
 	const conditions: (SQL | undefined)[] = [];
-	if (filter.status) conditions.push(eq(tables.members.status, filter.status as MemberStatus));
+	if (filter.status) conditions.push(eq(tables.members.status, filter.status));
 	if (filter.grade !== undefined) conditions.push(eq(tables.members.grade, filter.grade));
 	return conditions.filter((condition): condition is SQL => condition !== undefined);
 }

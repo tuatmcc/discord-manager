@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { StoreApi } from '../store/contract';
+import type { ActionId } from '../domain/action-ids';
 import type { PendingField } from '../domain/types';
 import type { APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData } from 'discord-api-types/v10';
 import type { DiscordRest } from '../discord/rest';
@@ -38,7 +39,7 @@ export type PendingRequest = {
 	kind: 'pending';
 	summary: string;
 	fields?: PendingField[];
-	actionId?: string;
+	actionId?: ActionId;
 	input?: Record<string, unknown>;
 };
 
@@ -51,7 +52,7 @@ export type ActionSurfaces = {
 };
 
 export type ActionDefinition<S extends z.ZodTypeAny> = {
-	id: string;
+	id: ActionId;
 	/** 短い1行説明。Discord コマンド説明（100字制限）と MCP の要約に流用する。 */
 	description: string;
 	/** 長い説明。前提・副作用・非同期性・注意点を書き、MCP ツール説明とカタログ API の正とする。 */

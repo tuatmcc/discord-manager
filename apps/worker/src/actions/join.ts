@@ -4,12 +4,13 @@ import { defineAction } from './registry';
 import { actionRow, container, linkButton, separator, text, textButton, truncate, type ContainerChild } from '../discord/components';
 import { encodeComponentId } from '../discord/component-id';
 import { pendingDetailFields, pendingTitle } from '../discord/pending-presentation';
+import { ACTION_IDS, PENDING_APPROVE_COMPONENT_ID, PENDING_DENY_COMPONENT_ID } from './ids';
 import type { Reply } from './types';
 
 export const APPLY_PATH = '/apply';
 
 export const memberApply = defineAction({
-	id: 'member.apply',
+	id: ACTION_IDS.memberApply,
 	description: '入部申請の Web フォームの URL を返す',
 	guidance: '副作用はない。入部申請フォーム（認可用）の URL を返すだけ。申請の提出・登録はこの操作では行わない。',
 	permission: 'member',
@@ -45,7 +46,7 @@ export const memberApply = defineAction({
 });
 
 export const memberPending = defineAction({
-	id: 'member.pending',
+	id: ACTION_IDS.memberPending,
 	description: '承認待ちの申請を一覧する',
 	guidance: '開いている承認待ちを一覧する（表示は最大4件まで）。承認・却下はこの操作では行わない。',
 	permission: 'admin',
@@ -79,8 +80,8 @@ export const memberPending = defineAction({
 			const suffix = multiple ? ` #${index + 1}` : '';
 			children.push(
 				actionRow([
-					textButton(encodeComponentId('pending.approve', item.id), `承認${suffix}`, ButtonStyle.Success),
-					textButton(encodeComponentId('pending.deny', item.id), `却下${suffix}`, ButtonStyle.Danger),
+					textButton(encodeComponentId(PENDING_APPROVE_COMPONENT_ID, item.id), `承認${suffix}`, ButtonStyle.Success),
+					textButton(encodeComponentId(PENDING_DENY_COMPONENT_ID, item.id), `却下${suffix}`, ButtonStyle.Danger),
 				]),
 			);
 		});

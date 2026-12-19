@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoreApi } from '../store/contract';
-import type { Member, PromotionCampaign, PromotionTarget } from '../domain/types';
+import type { Member, MemberStatus, PromotionCampaign, PromotionTarget } from '../domain/types';
 import * as queries from '../agent/queries';
 import { withTestDatabase } from '../testing/test-database';
 import { formatJst } from '../domain/promotion';
@@ -240,7 +240,7 @@ describe('year.rollover（実際の登録情報）', () => {
 				},
 				getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
 				getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
-				listMembers: async (filter?: { status?: string }) => queries.listMembers(db, filter),
+				listMembers: async (filter?: { status?: MemberStatus; grade?: number }) => queries.listMembers(db, filter),
 				startPromotionCampaign: async (fiscalYear: number, deadlineAt: number, origin: string | null) =>
 					queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
 				enqueueRoleResync: async () => ({ enqueued: 1 }),

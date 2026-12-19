@@ -43,10 +43,6 @@ export function componentsFor(reply: Reply): Component[] {
 async function processInteraction(env: Env, interaction: SupportedInteraction, origin: string): Promise<void> {
 	const rest = discordRestFor(env);
 	const store = getStore(env);
-	const stage = (name: string, extra: Record<string, unknown> = {}) =>
-		console.log('stage', name, { interactionId: interaction.id, ...extra });
-
-	stage('start', { type: interaction.type });
 
 	let components: Component[];
 	let actionId = 'unknown';
@@ -56,11 +52,9 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 			resolved = { ...resolved, input: { ...modalValues(interaction), ...resolved.input } };
 		}
 		actionId = resolved.kind === 'action' ? resolved.actionId : `${resolved.verb}:${resolved.pendingId}`;
-		stage('resolved', { actionId });
 
 		const reply = await dispatch({ origin, actor: toActor(interaction), resolved, store, rest });
 		components = componentsFor(reply);
-		stage('action-ok', { actionId });
 	} catch (error) {
 		logError('interaction failed', error, { interactionId: interaction.id, actionId });
 		components = errorComponents(error);
@@ -68,9 +62,7 @@ async function processInteraction(env: Env, interaction: SupportedInteraction, o
 
 	const ephemeral = interaction.guild_id !== undefined;
 	try {
-		stage('edit-start', { components: components.length });
 		await rest.editOriginalInteractionResponse(interaction.application_id, interaction.token, v2Message(components, { ephemeral }));
-		stage('edit-ok');
 	} catch (error) {
 		logError('interaction edit failed (no response possible)', error, { interactionId: interaction.id, actionId });
 	}
@@ -104,7 +96,6 @@ async function answerWithModal(
 	const resolved = resolveInteraction(interaction);
 	try {
 		const reply = await dispatch({ origin, actor: toActor(interaction), resolved, store, rest });
-		console.log('stage', 'modal-answer', { interactionId: interaction.id, actionId, kind: reply.kind });
 		if (reply.kind === 'modal') {
 			return { type: InteractionResponseType.Modal, data: reply.modal };
 		}
@@ -113,7 +104,7 @@ async function answerWithModal(
 			data: v2Message(componentsFor(reply), { ephemeral: interaction.guild_id !== undefined }),
 		};
 	} catch (error) {
-		console.error('modal answer failed', { interactionId: interaction.id, error: String(error) });
+		logError('modal answer failed', error, { interactionId: interaction.id, actionId });
 		return {
 			type: InteractionResponseType.ChannelMessageWithSource,
 			data: v2Message(errorComponents(error), { ephemeral: interaction.guild_id !== undefined }),
@@ -176,7 +167,7 @@ interactions.post('/', async (c) => {
 	// Discord は3秒以内の初回応答を要求する。DO も REST も待たずに先に ACK を返す。
 	c.executionCtx.waitUntil(
 		processInteraction(c.env, interaction, new URL(c.req.url).origin).catch((error: unknown) => {
-			console.error('processInteraction failed', { interactionId: interaction.id, error: String(error) });
+			logError('processInteraction failed', error, { interactionId: interaction.id });
 		}),
 	);
 	return c.json(deferredResponseFor(interaction));

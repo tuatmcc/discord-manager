@@ -5,36 +5,20 @@ import { discordApiBaseFor } from '../discord/api-base';
 import { DiscordApiError, discordRestFor } from '../discord/rest';
 import { canManageGuild, memberPermissionBits } from '../discord/permissions';
 import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession } from '../auth/session';
+import { getClientSecret, getDiscordBotToken, getDiscordClientId, getSessionSecret } from '../lib/env';
 
 export { SESSION_COOKIE };
+export { NOT_CONFIGURED } from '../lib/env';
 export const STATE_COOKIE = 'dm_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const STATE_TTL_SECONDS = 600;
 
 export const auth = new Hono<{ Bindings: Env }>();
 
-/** 未設定をデプロイ可能にするためのプレースホルダ。この値なら未設定として扱う。 */
-export const NOT_CONFIGURED = 'not-configured';
-
-type OAuthEnv = {
-	DISCORD_APPLICATION_ID: string;
-	DISCORD_CLIENT_SECRET?: string;
-	DISCORD_BOT_TOKEN: string;
-	DISCORD_GUILD_ID: string;
-	DISCORD_API_BASE?: string;
-	SESSION_SECRET?: string;
-};
-
-function clientSecret(env: Env): string | null {
-	const value = (env as unknown as OAuthEnv).DISCORD_CLIENT_SECRET;
-	return !value || value === NOT_CONFIGURED ? null : value;
-}
-
 function config(env: Env): Omit<OAuthConfig, 'redirectUri'> | null {
-	const oauthEnv = env as unknown as OAuthEnv;
-	const secret = clientSecret(env);
+	const secret = getClientSecret(env);
 	if (!secret) return null;
-	return { clientId: oauthEnv.DISCORD_APPLICATION_ID, clientSecret: secret, apiBase: discordApiBaseFor(oauthEnv) };
+	return { clientId: getDiscordClientId(env), clientSecret: secret, apiBase: discordApiBaseFor(env) };
 }
 
 /**
@@ -80,16 +64,17 @@ function randomNonce(): string {
 }
 
 auth.get('/login', (c) => {
-	const oauthEnv = c.env as unknown as OAuthEnv;
-	const secret = clientSecret(c.env);
-	if (!secret || !oauthEnv.SESSION_SECRET || !oauthEnv.DISCORD_BOT_TOKEN) {
+	const secret = getClientSecret(c.env);
+	const sessionSecret = getSessionSecret(c.env);
+	const botToken = getDiscordBotToken(c.env);
+	if (!secret || !sessionSecret || !botToken) {
 		return c.json(
 			{
 				error: 'discord oauth is not configured',
 				missing: [
 					...(!secret ? ['DISCORD_CLIENT_SECRET'] : []),
-					...(!oauthEnv.SESSION_SECRET ? ['SESSION_SECRET'] : []),
-					...(!oauthEnv.DISCORD_BOT_TOKEN ? ['DISCORD_BOT_TOKEN'] : []),
+					...(!sessionSecret ? ['SESSION_SECRET'] : []),
+					...(!botToken ? ['DISCORD_BOT_TOKEN'] : []),
 				],
 				hint: 'Discord Developer Portal の OAuth2 にリダイレクト URL を登録し、cf workers secrets update DISCORD_CLIENT_SECRET --worker discord-manager --type secret_text で値を設定する',
 				redirectUri: redirectUriFor(c.req.raw),
@@ -104,7 +89,7 @@ auth.get('/login', (c) => {
 	const nonce = randomNonce();
 	const url = authorizeUrl(
 		{
-			clientId: oauthEnv.DISCORD_APPLICATION_ID,
+			clientId: getDiscordClientId(c.env),
 			clientSecret: secret,
 			redirectUri: redirectUriFor(c.req.raw),
 		},
@@ -116,10 +101,10 @@ auth.get('/login', (c) => {
 });
 
 auth.get('/callback', async (c) => {
-	const oauthEnv = c.env as unknown as OAuthEnv;
 	const oauth = config(c.env);
+	const sessionSecret = getSessionSecret(c.env);
 	const clearState = sessionCookie(STATE_COOKIE, '', { maxAge: 0 });
-	if (!oauth || !oauthEnv.SESSION_SECRET) return c.redirect('/?login=unconfigured');
+	if (!oauth || !sessionSecret) return c.redirect('/?login=unconfigured');
 
 	const url = new URL(c.req.url);
 	const code = url.searchParams.get('code');
@@ -157,7 +142,7 @@ auth.get('/callback', async (c) => {
 	let inGuild: boolean | null = null;
 	let canManage = false;
 
-	const rest = discordRestFor(oauthEnv);
+	const rest = discordRestFor(c.env);
 	try {
 		const member = await rest.getMember(user.id);
 		inGuild = true;
@@ -180,7 +165,7 @@ auth.get('/callback', async (c) => {
 	}
 	console.log('oauth: membership', { userId: user.id, inGuild, canManage });
 
-	const token = await signSession(oauthEnv.SESSION_SECRET, {
+	const token = await signSession(sessionSecret, {
 		userId: user.id,
 		username: user.username,
 		avatar: user.avatar,
@@ -209,7 +194,7 @@ auth.get('/callback', async (c) => {
 });
 
 auth.get('/me', async (c) => {
-	const secret = (c.env as unknown as OAuthEnv).SESSION_SECRET;
+	const secret = getSessionSecret(c.env);
 	if (!secret) return c.json({ authenticated: false, reason: 'session secret is not configured' });
 	const session = await verifySession(secret, readCookie(c.req.header('cookie'), SESSION_COOKIE) ?? '');
 	return c.json({

@@ -7,7 +7,7 @@ import type { DiscordRest } from '../discord/rest';
 import { logError } from '../discord/errors';
 import type { StoreApi } from '../store/contract';
 import type { PendingActionView } from '../domain/types';
-import { notifyPendingApproval } from '../discord/pending-notification';
+import { deliverPendingApproval } from '../discord/pending-notification';
 import { actionInputSignatureOf, isPendingExecutable } from '../actions/registry';
 
 export type ApplyStatus = 'none' | 'pending' | 'approved' | 'denied' | 'expired';
@@ -215,20 +215,12 @@ async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) 
 		detail: { pendingId: created.pending.id, updating },
 	});
 
-	try {
-		const channelId = (await store.getSettings()).approvalChannelId;
-		if (channelId !== null) {
-			const message = await notifyPendingApproval({
-				channelId,
-				rest,
-				pending: created.pending,
-				footer: '承認すると登録され、学年ロールが付きます。',
-			});
-			await store.recordPendingApprovalMessage(created.pending.id, { channelId, messageId: message.id });
-		}
-	} catch (error) {
-		logError('apply: failed to notify approval channel', error, { pendingId: created.pending.id });
-	}
+	await deliverPendingApproval({
+		store,
+		rest,
+		pending: created.pending,
+		footer: '承認すると登録され、学年ロールが付きます。',
+	});
 
 	return c.json({ ok: true, status: 'pending' as const, pending: summaryOf(created.pending) }, 200);
 }

@@ -1,5 +1,6 @@
 import { runActionWithAudit } from './actions/execute';
 import type { DiscordRest } from './discord/rest';
+import { ACTION_IDS } from './domain/action-ids';
 import { promotionFiscalYearOf } from './domain/fiscal-year';
 import type { StoreApi } from './store/contract';
 
@@ -24,7 +25,7 @@ export async function runAutoRolloverIfDue(args: { store: StoreApi; rest: Discor
 			store: args.store,
 			rest: args.rest,
 		},
-		'year.rollover',
+		ACTION_IDS.yearRollover,
 		{ fiscal_year: fiscalYear },
 	);
 	if (pending !== null) console.log('auto rollover pending created', { fiscalYear, pendingId: pending.id });
