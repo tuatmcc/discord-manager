@@ -2,6 +2,7 @@ import { Popover } from '@base-ui/react/popover';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useMatchRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import serverIcon from '../../../../assets/server-icon.svg';
 import { pendingQuery } from '../api/queries';
 import { logout } from './auth';
 
@@ -25,7 +26,10 @@ export function Header({
 		<header className="bar">
 			<div className="brand">
 				<h1>
-					<Link to="/">Discord Manager</Link>
+					<Link to="/">
+						<img className="brand-icon" src={serverIcon} alt="" width={30} height={30} />
+						Discord Manager
+					</Link>
 				</h1>
 				{onOverview ? null : (
 					<Link to="/overview" className="brand-help" aria-label="概要" title="概要">
