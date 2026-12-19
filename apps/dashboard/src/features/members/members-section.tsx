@@ -86,7 +86,16 @@ export function MembersSection({
 		if (!valid) onFilterChange({ ...filter, grade: '' });
 	}, [grade, members, filter, onFilterChange]);
 
-	const closeDetail = useCallback(() => onSelectedIdChange(null), [onSelectedIdChange]);
+	const [detailId, setDetailId] = useState<string | null>(selectedId);
+
+	useEffect(() => {
+		if (selectedId !== null) setDetailId(selectedId);
+	}, [selectedId]);
+
+	const closeDetail = useCallback(() => {
+		setDetailId(null);
+		if (selectedId !== null) onSelectedIdChange(null);
+	}, [selectedId, onSelectedIdChange]);
 
 	const sync = useMutation({
 		mutationFn: async () => {
@@ -333,10 +342,11 @@ export function MembersSection({
 					</table>
 				</div>
 			</section>
-			{selectedId === null ? null : (
+			{detailId === null ? null : (
 				<MemberDetailPanel
-					key={selectedId}
-					discordId={selectedId}
+					key={detailId}
+					discordId={detailId}
+					open={selectedId === detailId}
 					members={members ?? []}
 					onClose={closeDetail}
 					onPendingCreated={onPendingCreated}

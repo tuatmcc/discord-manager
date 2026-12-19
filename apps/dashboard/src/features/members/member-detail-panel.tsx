@@ -20,11 +20,13 @@ function missingMemberMessage(body: Record<string, unknown>): string | null {
 
 export function MemberDetailPanel({
 	discordId,
+	open: targetOpen,
 	members,
 	onClose,
 	onPendingCreated,
 }: {
 	discordId: string;
+	open: boolean;
 	members: readonly { discordId: string; displayName: string }[];
 	onClose: () => void;
 	onPendingCreated: () => void;
@@ -37,11 +39,21 @@ export function MemberDetailPanel({
 	const detailError = detailResult.error;
 	const [grade, setGrade] = useState('');
 	const [open, setOpen] = useState(false);
+	const openedRef = useRef(false);
 	const selectRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
-		setOpen(true);
-	}, []);
+		if (targetOpen) {
+			openedRef.current = true;
+			setOpen(true);
+			return;
+		}
+		if (!openedRef.current) {
+			onClose();
+			return;
+		}
+		setOpen(false);
+	}, [targetOpen, onClose]);
 
 	useEffect(() => {
 		if (detail === undefined) return;
