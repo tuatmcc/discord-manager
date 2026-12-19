@@ -827,6 +827,13 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 }
 
+@media (max-width: 30rem) {
+	.members-col-full-name,
+	.members-col-date {
+		display: none;
+	}
+}
+
 .member-sort-button {
 	display: inline-flex;
 	align-items: center;

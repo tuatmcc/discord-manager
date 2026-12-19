@@ -27,15 +27,17 @@ function SortableHeader({
 	sortKey,
 	sort,
 	onSort,
+	className,
 }: {
 	label: string;
 	sortKey: MemberSortKey;
 	sort: MemberSort;
 	onSort: (key: MemberSortKey) => void;
+	className?: string;
 }) {
 	const active = sort.key === sortKey;
 	return (
-		<th aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+		<th className={className} aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
 			<button type="button" className="member-sort-button" aria-label={`${label}で並べ替え`} onClick={() => onSort(sortKey)}>
 				{label}
 				<span aria-hidden="true">{active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
@@ -270,11 +272,11 @@ export function MembersSection({
 						<thead>
 							<tr>
 								<SortableHeader label="部員" sortKey="name" sort={sort} onSort={applySort} />
-								<th>本名</th>
+								<th className="members-col-full-name">本名</th>
 								<SortableHeader label="学年" sortKey="grade" sort={sort} onSort={applySort} />
 								<th>学科</th>
 								<SortableHeader label="状態" sortKey="status" sort={sort} onSort={applySort} />
-								<SortableHeader label="承認・参加" sortKey="date" sort={sort} onSort={applySort} />
+								<SortableHeader className="members-col-date" label="承認・参加" sortKey="date" sort={sort} onSort={applySort} />
 								<th>詳細</th>
 							</tr>
 						</thead>
@@ -294,7 +296,9 @@ export function MembersSection({
 												<small>{member.username ? `@${member.username}` : 'ユーザー名未取得'}</small>
 											</span>
 										</td>
-										<td>{member.fullName ? member.fullName : <span className="member-missing">本名未登録</span>}</td>
+										<td className="members-col-full-name">
+											{member.fullName ? member.fullName : <span className="member-missing">本名未登録</span>}
+										</td>
 										<td>
 											<span className="member-grade" data-unknown={member.grade === null || undefined}>
 												{gradeText(member.grade)}
@@ -314,7 +318,7 @@ export function MembersSection({
 												{statusText(member.status)}
 											</span>
 										</td>
-										<td className="member-date">{memberTimestamp(member)}</td>
+										<td className="member-date members-col-date">{memberTimestamp(member)}</td>
 										<td className="member-detail-cell">
 											<button
 												type="button"
