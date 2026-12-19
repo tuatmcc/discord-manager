@@ -1,63 +1,41 @@
 # discord-manager
 
-部員管理用の Discord bot。Cloudflare Workers + Durable Objects で動かす。CLI は `wrangler` ではなく `cf` を使う。
-1つの Discord サーバー専用で、`DISCORD_GUILD_ID` のサーバーだけを扱う。
+部員管理用の Discord bot。Cloudflare Workers + Durable Objects で動き、`DISCORD_GUILD_ID` のサーバーだけを扱う。CLI は `cf` を使う。
 
 ## セットアップ
 
 ```sh
 direnv allow
 pnpm install
-cp apps/worker/.dev.vars.example apps/worker/.dev.vars   # Application ID・Guild ID・Public Key・Bot Token を設定する
-pnpm dev                                                  # http://127.0.0.1:8787
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars
+pnpm dev
 ```
 
-開発は `main` を trunk として直接 commit する。push の前に品質ゲートを通すため、nix を使わない環境では `git config core.hooksPath .githooks` を実行して pre-push hook を有効化する。
-
-## Discord 側
-
-1. Developer Portal でアプリを作成し、Public Key と Bot Token を用意する
-2. Interactions Endpoint URL に `https://<worker>/discord/interactions` を設定する
-3. スラッシュコマンドを登録する
+`.dev.vars` に Application ID・Guild ID・Public Key・Bot Token を設定する。Developer Portal の Interactions Endpoint URL は `https://<worker>/discord/interactions` にし、スラッシュコマンドは登録する:
 
 ```sh
 DISCORD_APPLICATION_ID=... DISCORD_GUILD_ID=... DISCORD_BOT_TOKEN=... pnpm register:commands
 ```
 
-## DB スキーマ
-
-サーバーの登録情報は Durable Object の SQLite に保存し、スキーマは Drizzle で定義する。
-`apps/worker/src/agent/schema.ts` を変えたらマイグレーションを生成し、`apps/worker/drizzle/` をコミットする。
-
-```sh
-pnpm --filter @discord-manager/worker db:generate
-```
-
 ## 使い方
 
-`/member apply` は入部申請の Web フォーム（`/apply`）の URL を返し、`/member whoami` は自分の登録内容を返す。
-管理者は `/member reset user` を使う。承認されると登録情報に反映される。
-学年ロールの対応付けと一括進級はダッシュボードから行う。ダッシュボードの概要にある「年次更新」から一括進級を承認すると、対象者の学年を先に進め、対象者へ更新リンク付きの DM を送信する。承認待ちの通知は、ダッシュボードで指定したチャンネルにも承認ボタン付きで送信できる。
+部員は `/member apply`（入部申請フォーム `/apply` の URL）と `/member whoami`、管理者は `/member reset user` を使う。学年ロール・一括進級・承認待ち通知はダッシュボードで設定する。
 
-## 手元で interaction を試す
+## 開発
 
-起動中の `cf dev` に署名付きの interaction を送り、偽の Discord API が受け取った返信を表示する。開発用 Durable Object の SQLite をそのまま使う。
+スキーマは `apps/worker/src/agent/schema.ts` の Drizzle 定義を正とし、変更したら `pnpm --filter @discord-manager/worker db:generate` で `apps/worker/drizzle/` を生成する。
+
+`simulate` は署名付き interaction を `cf dev` に送り、偽の Discord API の返信を表示する。`.dev.vars` に `DISCORD_API_BASE=http://127.0.0.1:8788` を設定し、初回に作られる `.dev.keys.json` の公開鍵を `DISCORD_PUBLIC_KEY` にする。
 
 ```sh
-# .dev.vars に DISCORD_API_BASE=http://127.0.0.1:8788 を足す（または cf dev -- --var DISCORD_API_BASE:http://127.0.0.1:8788）
 pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 member whoami --user 111111111111111111
 ```
 
-初回は `apps/worker/.dev.keys.json` に開発用の鍵を作成する。表示された公開鍵を `.dev.vars` の `DISCORD_PUBLIC_KEY` に設定し、`cf dev` を起動し直す。
-
-主な option は `--option key=value`（コマンドの引数）、`--component customId`、`--modal customId --value key=value`、`--ping`。
-状態を seed した通し確認は `src/interactions/scenario.test.ts` を参考にする（実 Durable Object を使う）。
+オプションは `--option key=value`、`--component customId`、`--modal customId --value key=value`、`--ping`。シナリオテストは `src/interactions/scenario.test.ts` を参照する。
 
 ## デプロイ
 
-main への push で GitHub Actions が自動デプロイする。リポジトリの secrets に `CLOUDFLARE_API_TOKEN`、variables に `CLOUDFLARE_ACCOUNT_ID` を登録しておく。
-
-`cf auth login` 済みの環境でデプロイする場合は `pnpm run deploy` を実行する。事前に本番の secrets を登録する。
+`main` への push で GitHub Actions から自動デプロイする（`CLOUDFLARE_API_TOKEN` secret、`CLOUDFLARE_ACCOUNT_ID` variable）。手元では `cf auth login` 後に `pnpm run deploy` を使う。
 
 ```sh
 for name in DISCORD_APPLICATION_ID DISCORD_GUILD_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN DISCORD_CLIENT_SECRET SESSION_SECRET DASHBOARD_TOKEN; do
@@ -65,6 +43,4 @@ for name in DISCORD_APPLICATION_ID DISCORD_GUILD_ID DISCORD_PUBLIC_KEY DISCORD_B
 done
 ```
 
-`DISCORD_CLIENT_SECRET` は Developer Portal の OAuth2 から取得する。Redirects に
-`https://<worker>/auth/callback` を登録する。スコープは `identify` だけを使い、
-ログインした人が `DISCORD_GUILD_ID` のサーバーで管理権限を持つかは bot で確認する。
+`DISCORD_CLIENT_SECRET` は OAuth2 の `identify` スコープで取得し、Redirects に `https://<worker>/auth/callback` を登録する。管理権限は bot が `DISCORD_GUILD_ID` のサーバーで確認する。
