@@ -823,8 +823,44 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	padding-block: 0.6rem;
 }
 
+.members-table tbody tr {
+	position: relative;
+	cursor: pointer;
+}
+
+.members-table tbody tr:hover td {
+	background: var(--color-highlight);
+}
+
 .members-table tbody tr[data-selected] td {
 	background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
+.member-row-button {
+	display: block;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.member-row-button::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+
+.member-row-button:focus-visible {
+	outline: none;
+}
+
+.member-row-button:focus-visible::after {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
 }
 
 .member-sort-button {
@@ -928,32 +964,6 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	font-variant-numeric: tabular-nums;
 }
 
-.member-detail-cell {
-	text-align: right;
-	white-space: nowrap;
-}
-
-.member-detail-button {
-	min-height: 2.25rem;
-	padding: 0.2rem 0.9rem;
-	border: 1px solid var(--color-border-strong);
-	border-radius: var(--radius-sm);
-	background: transparent;
-	color: inherit;
-	font: inherit;
-	cursor: pointer;
-}
-
-.member-detail-button:hover,
-.member-detail-button[aria-current='true'] {
-	background: var(--color-highlight);
-}
-
-.member-detail-button:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: -2px;
-}
-
 .department {
 	padding: 0.05rem 0.45rem;
 	border-radius: var(--radius-sm);
@@ -966,12 +976,12 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 @media (max-width: 30rem) {
 	.members-table table {
 		min-width: 0;
-		font-size: 0.78rem;
+		font-size: 0.82rem;
 	}
 
 	.members-table th,
 	.members-table td {
-		padding-inline: 0.2rem;
+		padding-inline: 0.5rem;
 	}
 
 	.member-name {
@@ -981,10 +991,6 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	.member-grade,
 	.member-status-badge,
 	.department {
-		padding-inline: 0.4rem;
-	}
-
-	.members-table .member-detail-button {
 		padding-inline: 0.4rem;
 	}
 

@@ -277,13 +277,12 @@ export function MembersSection({
 								<th>学科</th>
 								<SortableHeader label="状態" sortKey="status" sort={sort} onSort={applySort} />
 								<SortableHeader className="members-col-date" label="承認・参加" sortKey="date" sort={sort} onSort={applySort} />
-								<th>詳細</th>
 							</tr>
 						</thead>
 						<tbody>
 							{members !== undefined && sorted.length === 0 ? (
 								<tr>
-									<td colSpan={7} className="data-table-empty">
+									<td colSpan={6} className="data-table-empty">
 										{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}
 									</td>
 								</tr>
@@ -291,10 +290,18 @@ export function MembersSection({
 								sorted.map((member) => (
 									<tr key={member.discordId} data-selected={member.discordId === selectedId || undefined}>
 										<td>
-											<span className="member-name">
-												<strong>{member.displayName}</strong>
-												<small>{member.username ? `@${member.username}` : 'ユーザー名未取得'}</small>
-											</span>
+											<button
+												type="button"
+												className="member-row-button"
+												aria-label={`${member.displayName} の詳細を開く`}
+												aria-current={member.discordId === selectedId || undefined}
+												onClick={() => onSelectedIdChange(member.discordId)}
+											>
+												<span className="member-name">
+													<strong>{member.displayName}</strong>
+													<small>{member.username ? `@${member.username}` : 'ユーザー名未取得'}</small>
+												</span>
+											</button>
 										</td>
 										<td className="members-col-full-name">
 											{member.fullName ? member.fullName : <span className="member-missing">本名未登録</span>}
@@ -319,17 +326,6 @@ export function MembersSection({
 											</span>
 										</td>
 										<td className="member-date members-col-date">{memberTimestamp(member)}</td>
-										<td className="member-detail-cell">
-											<button
-												type="button"
-												className="member-detail-button"
-												aria-label={`${member.displayName} の詳細`}
-												aria-current={member.discordId === selectedId || undefined}
-												onClick={() => onSelectedIdChange(member.discordId)}
-											>
-												詳細
-											</button>
-										</td>
 									</tr>
 								))
 							)}
