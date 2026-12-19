@@ -218,9 +218,8 @@ td {
 
 .brand-icon {
 	display: block;
-	width: 36px;
-	height: 36px;
-	border-radius: 8px;
+	width: 1.4em;
+	height: 1.4em;
 	flex: none;
 }
 
