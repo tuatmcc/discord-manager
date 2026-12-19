@@ -27,7 +27,7 @@ export function Header({
 			<div className="brand">
 				<h1>
 					<Link to="/">
-						<img className="brand-icon" src={serverIcon} alt="" width={30} height={30} />
+						<img className="brand-icon" src={serverIcon} alt="" width={36} height={36} />
 						Discord Manager
 					</Link>
 				</h1>
