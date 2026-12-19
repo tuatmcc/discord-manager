@@ -273,6 +273,105 @@
 	.dialog-close {
 		flex: 1;
 	}
+
+	@supports (view-transition-name: none) {
+		.dialog-backdrop,
+		.dialog-popup {
+			transition: none;
+		}
+
+		.dialog-backdrop {
+			view-transition-name: dialog-backdrop;
+		}
+
+		.dialog-popup {
+			view-transition-name: dialog-popup;
+		}
+
+		.dialog-backdrop[data-starting-style],
+		.dialog-backdrop[data-ending-style] {
+			opacity: 1;
+		}
+
+		.dialog-popup[data-starting-style],
+		.dialog-popup[data-ending-style] {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+}
+
+html:active-view-transition-type(dialog-open)::view-transition-old(root),
+html:active-view-transition-type(dialog-open)::view-transition-new(root),
+html:active-view-transition-type(dialog-close)::view-transition-old(root),
+html:active-view-transition-type(dialog-close)::view-transition-new(root) {
+	animation: none;
+}
+
+html:active-view-transition-type(dialog-open)::view-transition-group(dialog-backdrop),
+html:active-view-transition-type(dialog-close)::view-transition-group(dialog-backdrop) {
+	z-index: 1;
+}
+
+html:active-view-transition-type(dialog-open)::view-transition-group(dialog-popup),
+html:active-view-transition-type(dialog-close)::view-transition-group(dialog-popup) {
+	z-index: 2;
+}
+
+html:active-view-transition-type(dialog-open)::view-transition-new(dialog-backdrop) {
+	animation: dialog-backdrop-in 0.2s ease both;
+}
+
+html:active-view-transition-type(dialog-close)::view-transition-old(dialog-backdrop) {
+	animation: dialog-backdrop-out 0.2s ease both;
+}
+
+html:active-view-transition-type(dialog-open)::view-transition-new(dialog-popup) {
+	animation: dialog-sheet-in 0.25s ease both;
+}
+
+html:active-view-transition-type(dialog-close)::view-transition-old(dialog-popup) {
+	animation: dialog-sheet-out 0.25s ease both;
+}
+
+@keyframes dialog-backdrop-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes dialog-backdrop-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes dialog-sheet-in {
+	from {
+		opacity: 0;
+		transform: translateY(100%);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes dialog-sheet-out {
+	from {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	to {
+		opacity: 0;
+		transform: translateY(100%);
+	}
 }
 
 .check {
@@ -411,6 +510,13 @@
 	.dialog-backdrop,
 	.dialog-popup {
 		transition: none;
+	}
+
+	html:active-view-transition-type(dialog-open)::view-transition-new(dialog-backdrop),
+	html:active-view-transition-type(dialog-close)::view-transition-old(dialog-backdrop),
+	html:active-view-transition-type(dialog-open)::view-transition-new(dialog-popup),
+	html:active-view-transition-type(dialog-close)::view-transition-old(dialog-popup) {
+		animation: none;
 	}
 
 	.toggle input[type='checkbox'],
