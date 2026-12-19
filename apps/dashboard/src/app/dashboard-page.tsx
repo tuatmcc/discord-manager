@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { isAuthError } from '../api/error';
 import { membersQuery, rolesQuery } from '../api/queries';
 import { useAuthGuard } from './auth';
@@ -24,11 +24,10 @@ export function DashboardPage() {
 	const navigate = useNavigate({ from: '/' });
 	const [memberFilter, setMemberFilter] = useState<MemberFilter>({ status: '', grade: '' });
 	const [memberSearch, setMemberSearch] = useState('');
-	const [selectedMemberId, setSelectedMemberId] = useState<string | null>(member ?? null);
 	const selectMember = useCallback(
 		(discordId: string | null) => {
-			setSelectedMemberId(discordId);
-			void navigate({ search: (prev) => ({ ...prev, member: discordId ?? undefined }), hash: '', replace: true });
+			// 開くときは履歴に積み「戻る」で閉じられるようにし、閉じるときは現在の履歴を置き換える。
+			void navigate({ search: (prev) => ({ ...prev, member: discordId ?? undefined }), hash: '', replace: discordId === null });
 		},
 		[navigate],
 	);
@@ -36,17 +35,13 @@ export function DashboardPage() {
 		void navigate({ to: '/pending' });
 	}, [navigate]);
 
-	useEffect(() => {
-		setSelectedMemberId(member ?? null);
-	}, [member]);
-
 	return (
 		<MembersSection
 			filter={memberFilter}
 			onFilterChange={setMemberFilter}
 			search={memberSearch}
 			onSearchChange={setMemberSearch}
-			selectedId={selectedMemberId}
+			selectedId={member ?? null}
 			onSelectedIdChange={selectMember}
 			onPendingCreated={openPending}
 		/>
