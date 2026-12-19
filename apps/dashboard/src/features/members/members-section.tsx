@@ -198,7 +198,7 @@ export function MembersSection({
 					</div>
 					<div className="members-toolbar-actions">
 						<span id="member-count" className="members-count">
-							{members === undefined ? '' : `${filtered.length} / ${members.length} 人`}
+							{members === undefined ? '' : `${filtered.length} 人`}
 						</span>
 					</div>
 				</div>
