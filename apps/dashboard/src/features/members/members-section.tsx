@@ -8,6 +8,7 @@ import { queryKeys, membersQuery, syncStatusQuery } from '../../api/queries';
 import { useRequireLogin } from '../../app/auth';
 import { useToast } from '../../app/toast';
 import { departmentCode, formatJst, gradeText, statusText } from '../../format';
+import { SearchInput } from '../../ui/search-input';
 import { Select } from '../../ui/select';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
@@ -133,16 +134,7 @@ export function MembersSection({
 			<section aria-label="部員一覧">
 				<div className="members-toolbar">
 					<div className="members-filters">
-						<label className="members-search-label">
-							検索
-							<input
-								id="member-search"
-								type="search"
-								value={search}
-								placeholder="表示名・本名など"
-								onChange={(event) => onSearchChange(event.target.value)}
-							/>
-						</label>
+						<SearchInput id="member-search" ariaLabel="検索" value={search} placeholder="表示名・本名など" onValueChange={onSearchChange} />
 						<Popover.Root>
 							<Popover.Trigger
 								className="members-filter-trigger"
