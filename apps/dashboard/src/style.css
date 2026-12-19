@@ -827,13 +827,6 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 }
 
-@media (max-width: 30rem) {
-	.members-col-full-name,
-	.members-col-date {
-		display: none;
-	}
-}
-
 .member-sort-button {
 	display: inline-flex;
 	align-items: center;
@@ -968,6 +961,37 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 	font-size: var(--font-size-sm);
 	font-weight: 600;
 	white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+	.members-table table {
+		min-width: 0;
+		font-size: 0.78rem;
+	}
+
+	.members-table th,
+	.members-table td {
+		padding-inline: 0.2rem;
+	}
+
+	.member-name {
+		min-width: 0;
+	}
+
+	.member-grade,
+	.member-status-badge,
+	.department {
+		padding-inline: 0.4rem;
+	}
+
+	.members-table .member-detail-button {
+		padding-inline: 0.4rem;
+	}
+
+	.members-col-full-name,
+	.members-col-date {
+		display: none;
+	}
 }
 
 .button {
