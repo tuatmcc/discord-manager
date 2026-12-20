@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { APIRole } from 'discord-api-types/v10';
-import { assignableRoles } from './roles';
+import { assignableRoles, guildRoleCatalog } from './roles';
 
 function role(overrides: Partial<APIRole> & { id: string }): APIRole {
 	return {
@@ -84,5 +84,28 @@ describe('assignableRoles', () => {
 		];
 		assignableRoles(roles, 'g', ['bot']);
 		expect(roles.map((item) => item.id)).toEqual(['bot', 'r1', 'r2']);
+	});
+});
+
+describe('guildRoleCatalog', () => {
+	it('割り当て可能なロールと、割り当てられない理由を分類する', () => {
+		const roles = [
+			role({ id: 'g', name: '@everyone', position: 0 }),
+			role({ id: 'r1', name: '運営', position: 5 }),
+			role({ id: 'r2', name: 'BOT', position: 9, managed: true }),
+			role({ id: 'r3', name: '管理者', position: 12 }),
+			role({ id: 'bot', name: 'BOT', position: 9, managed: true }),
+		];
+
+		expect(guildRoleCatalog(roles, 'g', ['bot'])).toEqual({
+			assignable: [{ id: 'r1', name: '運営', color: 0, position: 5 }],
+			blocked: [
+				{ id: 'g', name: '@everyone', reason: 'everyone' },
+				{ id: 'r2', name: 'BOT', reason: 'managed' },
+				{ id: 'r3', name: '管理者', reason: 'above-bot' },
+				{ id: 'bot', name: 'BOT', reason: 'managed' },
+			],
+			existingRoleIds: ['g', 'r1', 'r2', 'r3', 'bot'],
+		});
 	});
 });

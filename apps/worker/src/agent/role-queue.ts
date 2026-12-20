@@ -44,6 +44,18 @@ export function enqueueRoleOp(db: Database, input: { discordId: string; roleId: 
 		.get();
 	if (existing) return false;
 
+	// まだ実行されていない逆操作は、最新の意図で置き換える。
+	db.delete(roleJobs)
+		.where(
+			and(
+				eq(roleJobs.discordId, input.discordId),
+				eq(roleJobs.roleId, input.roleId),
+				eq(roleJobs.op, input.op === 'add' ? 'remove' : 'add'),
+				eq(roleJobs.state, 'queued'),
+			),
+		)
+		.run();
+
 	db.insert(roleJobs)
 		.values({
 			id: newId('rj'),
@@ -82,9 +94,13 @@ export function queueCounts(db: Database): JobQueueCounts {
 	return countByState(db, roleJobs);
 }
 
-export function listRoleJobs(db: Database, filter: { states?: RoleQueueState[]; limit: number }): RoleJobView[] {
+export function listRoleJobs(db: Database, filter: { discordId?: string; states?: RoleQueueState[]; limit: number }): RoleJobView[] {
 	const states = filter.states ?? [];
-	const condition = states.length > 0 ? inArray(roleJobs.state, states) : undefined;
+	const conditions = [
+		...(filter.discordId === undefined ? [] : [eq(roleJobs.discordId, filter.discordId)]),
+		...(states.length > 0 ? [inArray(roleJobs.state, states)] : []),
+	];
+	const condition = conditions.length > 0 ? and(...conditions) : undefined;
 	return db
 		.select({
 			id: roleJobs.id,

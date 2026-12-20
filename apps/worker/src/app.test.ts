@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app';
 import { getAction } from './actions/registry';
 import { ADMINISTRATOR, MANAGE_GUILD } from './discord/permissions';
+import { guildRoleCatalog } from './discord/roles';
+import { discordRestFor } from './discord/rest';
 import { bytesToHex } from './lib/hex';
 import { signSession } from './auth/session';
 
@@ -739,6 +741,12 @@ describe('設定・ロール同期 API', () => {
 		const listMembers = vi.fn(async () => members);
 		const recordAudit = vi.fn(async () => {});
 		const getSettings = vi.fn(async () => saved);
+		const discordEnv = { DISCORD_BOT_TOKEN: 'bot', DISCORD_GUILD_ID: GUILD_ID } as unknown as Env;
+		const getGuildRoleCatalog = vi.fn(async () => {
+			const rest = discordRestFor(discordEnv);
+			const [roles, bot] = await Promise.all([rest.getGuildRoles(), rest.getCurrentUserGuildMember()]);
+			return guildRoleCatalog(roles, rest.guildId, bot.roles);
+		});
 		const env = {
 			SESSION_SECRET: 'test-session-secret',
 			DASHBOARD_TOKEN: 'secret',
@@ -750,6 +758,7 @@ describe('設定・ロール同期 API', () => {
 					setGradeRole,
 					clearGradeRole,
 					getSettings,
+					getGuildRoleCatalog,
 					syncMemberRoles,
 					applyMemberRoles,
 					syncMembers,
@@ -768,6 +777,7 @@ describe('設定・ロール同期 API', () => {
 			setGradeRole,
 			clearGradeRole,
 			getSettings,
+			getGuildRoleCatalog,
 			syncMemberRoles,
 			applyMemberRoles,
 			syncMembers,
@@ -874,9 +884,9 @@ describe('設定・ロール同期 API', () => {
 		expect(getSettings).not.toHaveBeenCalled();
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
-			action: 'member.roles.set',
+			action: 'gradeRole.set',
 			target: '2',
-			detail: { ok: true },
+			detail: { ok: true, roleId },
 		});
 	});
 
@@ -898,9 +908,9 @@ describe('設定・ロール同期 API', () => {
 		expect(setGradeRole).not.toHaveBeenCalled();
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
-			action: 'member.roles.set',
+			action: 'gradeRole.set',
 			target: '2',
-			detail: { ok: false, code: 'invalid' },
+			detail: { ok: false, code: 'invalid', roleId },
 		});
 	});
 
@@ -918,7 +928,7 @@ describe('設定・ロール同期 API', () => {
 		expect(getSettings).not.toHaveBeenCalled();
 		expect(recordAudit).toHaveBeenCalledWith({
 			actorId: 'token',
-			action: 'member.roles.clear',
+			action: 'gradeRole.clear',
 			target: '2',
 			detail: { ok: true },
 		});
@@ -1117,7 +1127,7 @@ describe('設定・ロール同期 API', () => {
 		);
 		expect(listed.status).toBe(200);
 		const listedJson = (await listed.json()) as { result: { tools: { name: string }[] } };
-		expect(listedJson.result.tools.map((tool) => tool.name)).toContain('member_roles_check');
+		expect(listedJson.result.tools.map((tool) => tool.name)).toContain('graderole_check');
 		expect(listedJson.result.tools.map((tool) => tool.name)).not.toContain('member_reset_execute');
 
 		const refreshed = await app.request(
@@ -1154,7 +1164,7 @@ describe('設定・ロール同期 API', () => {
 		const response = await app.request('/api/actions', { headers: { authorization: 'Bearer secret' } }, env, executionCtx);
 		expect(response.status).toBe(200);
 		const json = (await response.json()) as { actions: { id: string; guidance: string | null }[] };
-		const check = json.actions.find((action) => action.id === 'member.roles.check');
+		const check = json.actions.find((action) => action.id === 'gradeRole.check');
 		expect(check?.guidance).toContain('自動同期でも再同期しない');
 	});
 

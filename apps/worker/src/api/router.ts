@@ -6,7 +6,6 @@ import type { RoleJobView } from '../domain/role-job';
 import { isAssignableGrade, isStoredGrade } from '../domain/grade';
 import { promotionPreview } from '../domain/promotion';
 import { staleGradeRoles } from '../domain/role-sync';
-import { assignableRoles } from '../discord/roles';
 import { approvalChannels } from '../discord/channels';
 import { logError } from '../discord/errors';
 import { notifyPendingApproval } from '../discord/pending-notification';
@@ -120,15 +119,9 @@ export const api = new Hono<ApiEnv>()
 	})
 	.get('/roles', async (c) => {
 		try {
-			const rest = c.get('rest');
-			const [roles, bot, settings] = await Promise.all([
-				rest.getGuildRoles(),
-				rest.getCurrentUserGuildMember(),
-				c.get('store').getSettings(),
-			]);
-			const existingRoleIds = new Set(roles.map((role) => role.id));
-			const missingGradeRoles = staleGradeRoles(settings.gradeRoleIds, existingRoleIds);
-			return c.json({ roles: assignableRoles(roles, rest.guildId, bot.roles), missingGradeRoles });
+			const [catalog, settings] = await Promise.all([c.get('store').getGuildRoleCatalog(), c.get('store').getSettings()]);
+			const missingGradeRoles = staleGradeRoles(settings.gradeRoleIds, new Set(catalog.existingRoleIds));
+			return c.json({ roles: catalog.assignable, missingGradeRoles });
 		} catch (error) {
 			logError('api: failed to fetch guild roles', error);
 			return c.json({ error: 'failed to fetch guild roles' }, 502);
@@ -157,7 +150,7 @@ export const api = new Hono<ApiEnv>()
 			if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 			const { roleId } = c.req.valid('json');
 
-			const outcome = await c.get('runAction')(ACTION_IDS.memberRolesSet, { grade, roleId });
+			const outcome = await c.get('runAction')(ACTION_IDS.gradeRoleSet, { grade, roleId });
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
 			const { settings } = outcome.data;
@@ -168,7 +161,7 @@ export const api = new Hono<ApiEnv>()
 		const grade = parseRemovableGrade(c.req.param('grade'));
 		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
 
-		const outcome = await c.get('runAction')(ACTION_IDS.memberRolesClear, { grade });
+		const outcome = await c.get('runAction')(ACTION_IDS.gradeRoleClear, { grade });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 		if (outcome.data === null) return c.json({ error: '設定を取得できませんでした。' }, 500);
 		const { settings } = outcome.data;

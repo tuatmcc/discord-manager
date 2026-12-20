@@ -1,5 +1,6 @@
 import './join';
 import './member';
+import './role';
 import './settings';
 import './year';
 

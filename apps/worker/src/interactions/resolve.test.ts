@@ -66,16 +66,16 @@ describe('resolveInteraction', () => {
 		});
 	});
 
-	it('サブコマンドグループはさらに1段深い（/member roles check user:@…）', () => {
+	it('サブコマンドグループはさらに1段深い（/member role list user:@…）', () => {
 		const resolved = resolveInteraction(
 			command('member', [
 				{
 					type: 2,
-					name: 'roles',
+					name: 'role',
 					options: [
 						{
 							type: 1,
-							name: 'check',
+							name: 'list',
 							options: [{ type: 6, name: 'user', value: '333333333333333333' }],
 						},
 					],
@@ -84,7 +84,7 @@ describe('resolveInteraction', () => {
 		);
 		expect(resolved).toEqual({
 			kind: 'action',
-			actionId: 'member.roles.check',
+			actionId: 'member.role.list',
 			input: { user: '333333333333333333' },
 		});
 	});

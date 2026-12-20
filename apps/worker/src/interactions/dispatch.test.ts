@@ -121,6 +121,12 @@ function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi 
 		async listRoleJobs() {
 			return [];
 		},
+		async getGuildRoleCatalog() {
+			return { assignable: [], blocked: [], existingRoleIds: [] };
+		},
+		async enqueueRoleOp() {
+			return { queued: true };
+		},
 		async resetStats() {
 			return { profileFields: 0, yearRecords: 0, pending: 0, promotionTargets: 0, queuedRoles: 0 };
 		},
@@ -838,7 +844,7 @@ describe('dispatch', () => {
 	});
 
 	it('ダッシュボードに移した操作は案内を返す（古いコマンド登録）', async () => {
-		for (const actionId of ['member.roles.set', 'member.roles.clear', 'member.grade', 'member.sync', 'year.rollover']) {
+		for (const actionId of ['gradeRole.set', 'gradeRole.clear', 'member.grade', 'member.sync', 'year.rollover']) {
 			const reply = await dispatch({
 				actor: admin,
 				resolved: { kind: 'action', actionId, input: {} },
@@ -873,7 +879,7 @@ describe('dispatch', () => {
 	it('API 経由なら案内を通さずに action を実行し、監査を残す', async () => {
 		const store = fakeStore();
 		const roleId = '123456789012345678';
-		const result = await dispatchActionForApi({ actor: admin, store, rest: testRest }, 'member.roles.set', {
+		const result = await dispatchActionForApi({ actor: admin, store, rest: testRest }, 'gradeRole.set', {
 			grade: 3,
 			roleId,
 		});
@@ -881,7 +887,7 @@ describe('dispatch', () => {
 		expect(result.status).toBe('done');
 		expect(result.message).toContain(roleId);
 		expect((await store.getSettings()).gradeRoleIds[3]).toBe(roleId);
-		expect(await store.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'member.roles.set', target: '3' }]);
+		expect(await store.listAudit()).toEqual([{ at: 0, actorId: admin.id, action: 'gradeRole.set', target: '3' }]);
 	});
 
 	it('member.grade の監査は action 内と二重にせず、対象を持つ', async () => {

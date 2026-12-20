@@ -29,7 +29,7 @@ describe('MCP route', () => {
 
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as { result: { tools: { name: string }[] } };
-		expect(body.result.tools.map((tool) => tool.name)).toContain('member_roles_check');
+		expect(body.result.tools.map((tool) => tool.name)).toContain('graderole_check');
 	});
 
 	it('tools/call は公開ツールだけを action へ繋ぐ', async () => {

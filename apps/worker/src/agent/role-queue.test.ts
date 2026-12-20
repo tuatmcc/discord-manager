@@ -20,12 +20,37 @@ import {
 } from './role-queue';
 
 describe('ロールキュー', () => {
-	it('同じ操作は重複して追加しない', () =>
+	it('同じ操作は重複して追加せず、逆操作の queued は置き換える', () =>
 		withTestDatabase((db) => {
 			expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' })).toBe(true);
 			expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' })).toBe(false);
 			expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'remove' })).toBe(true);
-			expect(queueCounts(db).queued).toBe(2);
+			expect(queueCounts(db).queued).toBe(1);
+			const rows = db.exec<{ role_id: string; op: string }>('SELECT role_id, op FROM role_jobs').toArray();
+			expect(rows).toEqual([{ role_id: 'r1', op: 'remove' }]);
+
+			// 別のメンバー・ロールの操作は消さない
+			expect(enqueueRoleOp(db, { discordId: 'u2', roleId: 'r1', op: 'add' })).toBe(true);
+			expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r2', op: 'add' })).toBe(true);
+			expect(queueCounts(db).queued).toBe(3);
+		}));
+
+	it('実行済みの操作は逆操作で消さない', () =>
+		withTestDatabase(async (db) => {
+			enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'add' });
+			await runRoleQueueOnce({
+				db,
+				rest: {
+					async addMemberRole() {},
+					async removeMemberRole() {},
+				},
+			});
+			expect(enqueueRoleOp(db, { discordId: 'u1', roleId: 'r1', op: 'remove' })).toBe(true);
+			const rows = db.exec<{ op: string; state: string }>('SELECT op, state FROM role_jobs ORDER BY state').toArray();
+			expect(rows).toEqual([
+				{ op: 'add', state: 'done' },
+				{ op: 'remove', state: 'queued' },
+			]);
 		}));
 
 	it('差分を add / remove に振り分ける', () =>
@@ -171,6 +196,7 @@ describe('ロールキュー', () => {
 			expect(listRoleJobs(db, { limit: 1 }).map((job) => job.discordId)).toEqual(['u3']);
 			expect(listRoleJobs(db, { states: ['failed'], limit: 10 }).map((job) => job.discordId)).toEqual(['u1']);
 			expect(listRoleJobs(db, { states: [], limit: 2 }).map((job) => job.discordId)).toEqual(['u3', 'u2']);
+			expect(listRoleJobs(db, { discordId: 'u2', limit: 10 }).map((job) => job.discordId)).toEqual(['u2']);
 		}));
 
 	it('再同期は同じ人を重複して追加せず、終わった人は再び追加できる', () =>

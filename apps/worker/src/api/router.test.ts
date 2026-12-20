@@ -64,7 +64,7 @@ function failedRunAction(code: ActionErrorCode | null, message = '失敗した�
 function gradeRoleApp() {
 	const current = { fiscalStartMonth: 4, gradeRoleIds: {} as Record<number, string>, approvalChannelId: null, autoRollover: false };
 	const runAction = actionMock(async (actionId, input) => {
-		if (actionId === 'member.roles.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
+		if (actionId === 'gradeRole.set') current.gradeRoleIds[input.grade as number] = input.roleId as string;
 		return { status: 'done', message: 'ok', pendingId: null, code: null, data: { settings: current } };
 	});
 	const app = testApp(runAction, { getSettings: async () => current });
@@ -270,7 +270,7 @@ describe('POST /members/sync', () => {
 });
 
 describe('学年ロールの設定 API', () => {
-	it('PUT は member.roles.set を action 経由で呼ぶ', async () => {
+	it('PUT は gradeRole.set を action 経由で呼ぶ', async () => {
 		const { app, runAction, saved } = gradeRoleApp();
 		const response = await app.request(`/settings/grade-roles/2`, {
 			method: 'PUT',
@@ -280,7 +280,7 @@ describe('学年ロールの設定 API', () => {
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings: saved });
-		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: ROLE_ID });
+		expect(runAction).toHaveBeenCalledWith('gradeRole.set', { grade: 2, roleId: ROLE_ID });
 	});
 
 	it('action が forbidden を返したら 403 で error を返す', async () => {
@@ -395,7 +395,7 @@ describe('学年ロールの設定 API', () => {
 		});
 
 		expect(response.status).toBe(400);
-		expect(runAction).toHaveBeenCalledWith('member.roles.set', { grade: 2, roleId: GUILD_ID });
+		expect(runAction).toHaveBeenCalledWith('gradeRole.set', { grade: 2, roleId: GUILD_ID });
 	});
 
 	it('PUT の JSON null は 400', async () => {
@@ -411,13 +411,13 @@ describe('学年ロールの設定 API', () => {
 		expect(runAction).not.toHaveBeenCalled();
 	});
 
-	it('DELETE は member.roles.clear を action 経由で呼ぶ', async () => {
+	it('DELETE は gradeRole.clear を action 経由で呼ぶ', async () => {
 		const runAction = mockRunAction('ok', null, { settings });
 		const response = await testApp(runAction).request(`/settings/grade-roles/2`, { method: 'DELETE' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ settings });
-		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 2 });
+		expect(runAction).toHaveBeenCalledWith('gradeRole.clear', { grade: 2 });
 	});
 
 	it('action が code なしで失敗したら 500 で error を返す', async () => {
@@ -446,7 +446,7 @@ describe('学年ロールの設定 API', () => {
 		const response = await testApp(runAction).request(`/settings/grade-roles/7`, { method: 'DELETE' });
 
 		expect(response.status).toBe(200);
-		expect(runAction).toHaveBeenCalledWith('member.roles.clear', { grade: 7 });
+		expect(runAction).toHaveBeenCalledWith('gradeRole.clear', { grade: 7 });
 	});
 
 	it('DELETE の学年は 1〜99 の整数だけ', async () => {

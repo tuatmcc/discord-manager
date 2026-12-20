@@ -24,7 +24,7 @@ function errorReply(code: ActionErrorCode, body: string, data?: unknown): Reply 
 }
 
 export const gradeRoleSet = defineAction({
-	id: ACTION_IDS.memberRolesSet,
+	id: ACTION_IDS.gradeRoleSet,
 	description: '学年にロールを対応付ける',
 	guidance:
 		'学年→ロールの対応を設定する。@everyone・連携アプリ管理ロール・他学年と重複するロールは不可。その学年の在籍者を再同期し、旧ロールは外す（明示操作のため fail-safe の対象外）。' +
@@ -87,7 +87,7 @@ export const gradeRoleSet = defineAction({
 });
 
 export const gradeRoleClear = defineAction({
-	id: ACTION_IDS.memberRolesClear,
+	id: ACTION_IDS.gradeRoleClear,
 	description: '学年とロールの対応を削除する',
 	guidance:
 		'学年→ロールの対応を解除する。その学年の在籍者を再同期し、旧ロールは外す。対応を外しただけでは自動同期の対象から外れるため、この明示解除が唯一の剥離経路。再同期は時間をおいて順番に反映される。',

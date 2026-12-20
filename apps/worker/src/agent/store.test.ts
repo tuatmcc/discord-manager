@@ -61,6 +61,49 @@ describe('Store', () => {
 		]);
 	});
 
+	it('ロールカタログはロール一覧と bot のロールをキャッシュする', async () => {
+		const stub = storeStub();
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+			const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith('/roles')) {
+				return Response.json([
+					{ id: 'r1', name: '運営', position: 5, managed: false, colors: { primary_color: 1 } },
+					{ id: 'r2', name: '管理者', position: 12, managed: false, colors: { primary_color: 0 } },
+					{ id: 'bot', name: 'BOT', position: 7, managed: true, colors: { primary_color: 0 } },
+				]);
+			}
+			if (url.endsWith('/users/@me')) return Response.json({ id: 'bot-id' });
+			if (url.endsWith('/members/bot-id')) return Response.json({ roles: ['bot'] });
+			throw new Error(`unexpected request: ${url}`);
+		});
+
+		const first = await runInDurableObject(stub, (instance) => instance.getGuildRoleCatalog());
+		const second = await runInDurableObject(stub, (instance) => instance.getGuildRoleCatalog());
+
+		expect(first.assignable).toEqual([{ id: 'r1', name: '運営', color: 1, position: 5 }]);
+		expect(first.blocked).toContainEqual({ id: 'r2', name: '管理者', reason: 'above-bot' });
+		expect(first.blocked).toContainEqual({ id: 'bot', name: 'BOT', reason: 'managed' });
+		expect(second).toEqual(first);
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
+	});
+
+	it('単発のロール操作をキューに積み、alarm を予約する', async () => {
+		const stub = storeStub();
+		const first = await runInDurableObject(stub, (instance) => instance.enqueueRoleOp({ discordId: 'u1', roleId: 'r1', op: 'add' }));
+		const duplicate = await runInDurableObject(stub, (instance) => instance.enqueueRoleOp({ discordId: 'u1', roleId: 'r1', op: 'add' }));
+		const reversed = await runInDurableObject(stub, (instance) => instance.enqueueRoleOp({ discordId: 'u1', roleId: 'r1', op: 'remove' }));
+		const { jobs, alarm } = await runInDurableObject(stub, async (_instance, state) => ({
+			jobs: state.storage.sql.exec<{ role_id: string; op: string }>('SELECT role_id, op FROM role_jobs').toArray(),
+			alarm: await state.storage.getAlarm(),
+		}));
+
+		expect(first).toEqual({ queued: true });
+		expect(duplicate).toEqual({ queued: false });
+		expect(reversed).toEqual({ queued: true });
+		expect(jobs).toEqual([{ role_id: 'r1', op: 'remove' }]);
+		expect(alarm).not.toBeNull();
+	});
+
 	it('処理するものが無ければ alarm を残さない', async () => {
 		const stub = storeStub();
 		await runInDurableObject(stub, async (_instance, state) => {

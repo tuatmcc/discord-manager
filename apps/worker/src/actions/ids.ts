@@ -1,6 +1,8 @@
 import { ACTION_IDS } from '../domain/action-ids';
+import type { RoleOp } from '../domain/role-job';
 import type { RoleDriftBlocker } from '../domain/role-sync';
 import type { Member, MemberStatus, Settings } from '../domain/types';
+import type { AssignableRole } from '../domain/role-catalog';
 import type { MemberRoleSyncResult, MemberSyncResult } from '../store/contract';
 
 export {
@@ -26,7 +28,7 @@ export type MemberListActionData = {
 
 export type MemberSyncActionData = MemberSyncResult & { user?: string };
 
-export type MemberRolesCheckActionData =
+export type GradeRoleCheckActionData =
 	| {
 			userId: string;
 			status: MemberStatus;
@@ -41,6 +43,16 @@ export type MemberRolesCheckActionData =
 	  }
 	| { userId: string; registered: false };
 
+export type RoleListActionData = { roles: AssignableRole[] };
+
+export type MemberRoleListActionData = {
+	user: string;
+	roles: string[];
+	pending: { roleId: string; op: RoleOp }[];
+};
+
+export type MemberRoleOpActionData = { user: string; roleId: string; op: RoleOp; queued: boolean };
+
 type SettingsActionData = { settings: Settings };
 
 /** action ごとの `ActionOutcome.data` の型。データを返さない action は null。 */
@@ -51,9 +63,13 @@ export type ActionDataById = {
 	[ACTION_IDS.memberList]: MemberListActionData;
 	[ACTION_IDS.memberSync]: MemberSyncActionData;
 	[ACTION_IDS.memberRegisterExecute]: null;
-	[ACTION_IDS.memberRolesCheck]: MemberRolesCheckActionData;
-	[ACTION_IDS.memberRolesSet]: SettingsActionData;
-	[ACTION_IDS.memberRolesClear]: SettingsActionData;
+	[ACTION_IDS.gradeRoleCheck]: GradeRoleCheckActionData;
+	[ACTION_IDS.gradeRoleSet]: SettingsActionData;
+	[ACTION_IDS.gradeRoleClear]: SettingsActionData;
+	[ACTION_IDS.roleList]: RoleListActionData;
+	[ACTION_IDS.memberRoleList]: MemberRoleListActionData;
+	[ACTION_IDS.memberRoleGrant]: MemberRoleOpActionData;
+	[ACTION_IDS.memberRoleRevoke]: MemberRoleOpActionData;
 	[ACTION_IDS.pendingChannelSet]: SettingsActionData;
 	[ACTION_IDS.pendingChannelClear]: SettingsActionData;
 	[ACTION_IDS.settingsAutoRolloverSet]: SettingsActionData;

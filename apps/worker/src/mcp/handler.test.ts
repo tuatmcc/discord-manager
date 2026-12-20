@@ -8,7 +8,7 @@ import { listMcpTools } from './tools';
 
 const tools: McpTool[] = [
 	{
-		name: 'member_roles_check',
+		name: 'graderole_check',
 		description: 'ずれを確認する',
 		inputSchema: { type: 'object', properties: { user: { type: 'string' } } },
 		annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -52,11 +52,11 @@ describe('handleMcpMessage', () => {
 	it('tools/call は action を実行し、data を structuredContent に載せる', async () => {
 		const runAction = vi.fn(async (_actionId: string, _input: Record<string, unknown>) => outcome());
 		const result = (await handleMcpMessage(
-			{ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'member_roles_check', arguments: { user: '111' } } },
-			{ runAction, tools, actionIdForTool: (name) => (name === 'member_roles_check' ? 'member.roles.check' : undefined) },
+			{ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'graderole_check', arguments: { user: '111' } } },
+			{ runAction, tools, actionIdForTool: (name) => (name === 'graderole_check' ? 'gradeRole.check' : undefined) },
 		)) as { result: { structuredContent: unknown; isError: boolean; content: { text: string }[] } };
 
-		expect(runAction).toHaveBeenCalledWith('member.roles.check', { user: '111' });
+		expect(runAction).toHaveBeenCalledWith('gradeRole.check', { user: '111' });
 		expect(result.result.structuredContent).toEqual({ queued: 1 });
 		expect(result.result.isError).toBe(false);
 		expect(result.result.content[0]?.text).toBe('完了しました');
@@ -104,7 +104,7 @@ describe('handleMcpMessage', () => {
 describe('listMcpTools', () => {
 	it('mcp 公開の action だけを出し、internal は出さない', () => {
 		const names = listMcpTools().map((tool) => tool.name);
-		expect(names).toContain(mcpToolName('member.roles.check'));
+		expect(names).toContain(mcpToolName('gradeRole.check'));
 		expect(names).toContain(mcpToolName('member.sync'));
 		expect(names).not.toContain(mcpToolName('member.reset.execute'));
 		expect(names).not.toContain(mcpToolName('year.rollover.start'));
@@ -113,8 +113,8 @@ describe('listMcpTools', () => {
 
 	it('読み取り専用と破壊的のヒントを action 定義から引く', () => {
 		const toolsByName = new Map(listMcpTools().map((tool) => [tool.name, tool]));
-		expect(toolsByName.get(mcpToolName('member.roles.check'))?.annotations.readOnlyHint).toBe(true);
-		expect(toolsByName.get(mcpToolName('member.roles.clear'))?.annotations.destructiveHint).toBe(true);
+		expect(toolsByName.get(mcpToolName('gradeRole.check'))?.annotations.readOnlyHint).toBe(true);
+		expect(toolsByName.get(mcpToolName('gradeRole.clear'))?.annotations.destructiveHint).toBe(true);
 		expect(toolsByName.get(mcpToolName('member.sync'))?.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true });
 	});
 });

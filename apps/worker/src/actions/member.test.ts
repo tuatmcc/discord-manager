@@ -4,7 +4,7 @@ import type { Member, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
-import { memberSync, memberRegisterExecute, memberRoles } from './member';
+import { gradeRoleCheck, memberRegisterExecute, memberSync } from './member';
 
 const TARGET = '111111111111111111';
 
@@ -115,7 +115,7 @@ describe('member.register.execute', () => {
 	});
 });
 
-describe('member.roles.check', () => {
+describe('gradeRole.check', () => {
 	function checkContext(member: Member) {
 		const store = {
 			getMemberDetail: async () => ({ member, profile: {}, history: [] }),
@@ -143,7 +143,7 @@ describe('member.roles.check', () => {
 	};
 
 	it('非在籍者は学年なしとして判定し、data でも返す', async () => {
-		const reply = await memberRoles.run(checkContext({ ...baseMember, status: 'left' }), { user: TARGET });
+		const reply = await gradeRoleCheck.run(checkContext({ ...baseMember, status: 'left' }), { user: TARGET });
 
 		expect(reply.kind).toBe('reply');
 		if (reply.kind !== 'reply') return;
@@ -155,7 +155,7 @@ describe('member.roles.check', () => {
 		const ctx = checkContext(baseMember);
 		Object.assign(ctx.store, { getMemberDetail: async () => null });
 
-		const reply = await memberRoles.run(ctx, { user: TARGET });
+		const reply = await gradeRoleCheck.run(ctx, { user: TARGET });
 
 		expect(reply.kind).toBe('error');
 		if (reply.kind !== 'error') return;

@@ -59,7 +59,7 @@ function context(
 	};
 }
 
-describe('member.roles.set', () => {
+describe('gradeRole.set', () => {
 	it('サーバーにないロールは invalid で、登録情報を書かない', () =>
 		withTestDatabase(async (db) => {
 			const reply = await gradeRoleSet.run(context(db, { roles: [role(ROLE_B)] }), { grade: 2, roleId: ROLE_A });
@@ -256,7 +256,7 @@ describe('settings.autoRollover.set', () => {
 		}));
 });
 
-describe('member.roles.clear', () => {
+describe('gradeRole.clear', () => {
 	it('登録情報に残った使用しない学年の対応も削除できる', () =>
 		withTestDatabase(async (db) => {
 			queries.setGradeRole(db, 7, ROLE_A);

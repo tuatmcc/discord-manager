@@ -251,8 +251,8 @@ export const memberRegisterExecute = defineAction({
 	},
 });
 
-export const memberRoles = defineAction({
-	id: ACTION_IDS.memberRolesCheck,
+export const gradeRoleCheck = defineAction({
+	id: ACTION_IDS.gradeRoleCheck,
 	description: '登録情報の学年と実際のロールのずれを確認する',
 	guidance:
 		'読み取り専用。ロールは変更しない。正は登録情報の学年と「学年→ロール対応」、実際のロールは Discord の観測値。比較対象は対応表にある学年ロールだけで、それ以外のロールには触らない。' +

@@ -7,7 +7,8 @@ import type {
 	PendingApprovalMessage,
 	StoreApi,
 } from '../store/contract';
-import type { RoleJobView, RoleQueueState } from '../domain/role-job';
+import type { APIRole } from 'discord-api-types/v10';
+import type { RoleJobView, RoleOp, RoleQueueState } from '../domain/role-job';
 import { DurableObject } from 'cloudflare:workers';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
 import * as queries from './queries';
@@ -15,6 +16,7 @@ import { deliverPromotionDms, PROMOTION_DM_BATCH_DELAY_MS } from './promotion-dm
 import {
 	claimDueResync,
 	enqueueResyncJob,
+	enqueueRoleOp as enqueueRoleOpRow,
 	listRoleJobs,
 	markResyncDone,
 	markResyncRetry,
@@ -39,6 +41,8 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, migrateDatabase, type Database } from './database';
 import { auditLog, pendingActions, pendingApprovalMessages } from './schema';
 import { discordRestFor, type DiscordRest } from '../discord/rest';
+import { guildRoleCatalog } from '../discord/roles';
+import type { GuildRoleCatalog } from '../domain/role-catalog';
 import { logError } from '../discord/errors';
 import { deliverPendingApproval } from '../discord/pending-notification';
 import { promotionUnreachablePending } from '../discord/pending-presentation';
@@ -62,7 +66,7 @@ import { newId } from '../lib/id';
 
 const DEFAULT_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROLE_START_DELAY_MS = 500;
-const ROLE_IDS_CACHE_MS = 60_000;
+const ROLE_CATALOG_CACHE_MS = 60_000;
 
 type PendingRow = typeof pendingActions.$inferSelect;
 type PendingViewRow = Omit<PendingRow, 'inputJson' | 'inputSignature'>;
@@ -122,7 +126,8 @@ function parsePendingFields(json: string | null): PendingField[] {
 
 export class Store extends DurableObject<Env> implements StoreApi {
 	private readonly db: Database;
-	private roleIdsCache: { fetchedAt: number; roleIds: Set<string> } | null = null;
+	private guildRolesCache: { fetchedAt: number; roles: APIRole[] } | null = null;
+	private botRoleIdsCache: { fetchedAt: number; roleIds: string[] } | null = null;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -283,14 +288,39 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		}
 	}
 
-	private async guildRoleIds(rest: DiscordRest): Promise<ReadonlySet<string>> {
-		const cached = this.roleIdsCache;
-		if (cached !== null && Date.now() - cached.fetchedAt < ROLE_IDS_CACHE_MS) return cached.roleIds;
+	private async guildRoles(rest: DiscordRest): Promise<APIRole[]> {
+		const cached = this.guildRolesCache;
+		if (cached !== null && Date.now() - cached.fetchedAt < ROLE_CATALOG_CACHE_MS) return cached.roles;
 
 		const roles = await rest.getGuildRoles();
-		const roleIds = new Set(roles.map((role) => role.id));
-		this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
-		return roleIds;
+		this.guildRolesCache = { fetchedAt: Date.now(), roles };
+		return roles;
+	}
+
+	private async botRoleIds(rest: DiscordRest): Promise<string[]> {
+		const cached = this.botRoleIdsCache;
+		if (cached !== null && Date.now() - cached.fetchedAt < ROLE_CATALOG_CACHE_MS) return cached.roleIds;
+
+		const bot = await rest.getCurrentUserGuildMember();
+		this.botRoleIdsCache = { fetchedAt: Date.now(), roleIds: bot.roles };
+		return bot.roles;
+	}
+
+	private async guildRoleIds(rest: DiscordRest): Promise<ReadonlySet<string>> {
+		const roles = await this.guildRoles(rest);
+		return new Set(roles.map((role) => role.id));
+	}
+
+	async getGuildRoleCatalog(): Promise<GuildRoleCatalog> {
+		const rest = discordRestFor(this.env);
+		const [roles, botRoleIds] = await Promise.all([this.guildRoles(rest), this.botRoleIds(rest)]);
+		return guildRoleCatalog(roles, rest.guildId, botRoleIds);
+	}
+
+	async enqueueRoleOp(input: { discordId: string; roleId: string; op: RoleOp }): Promise<{ queued: boolean }> {
+		const queued = enqueueRoleOpRow(this.db, input);
+		await this.scheduleRoleWorkIfPending();
+		return { queued };
 	}
 
 	roleQueueStatus(): { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number } {
@@ -298,8 +328,8 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		return { ...queueCounts(this.db), resyncing: resync.queued, resyncFailed: resync.failed };
 	}
 
-	listRoleJobs(input: { states?: RoleQueueState[]; limit?: number } = {}): RoleJobView[] {
-		return listRoleJobs(this.db, { states: input.states, limit: input.limit ?? 20 });
+	listRoleJobs(input: { discordId?: string; states?: RoleQueueState[]; limit?: number } = {}): RoleJobView[] {
+		return listRoleJobs(this.db, { ...input, limit: input.limit ?? 20 });
 	}
 
 	resetStats(discordId: string) {

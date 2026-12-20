@@ -283,6 +283,12 @@ function auditTarget(input: Record<string, unknown>): string | undefined {
 	return undefined;
 }
 
+function auditDetail(input: Record<string, unknown>, reply: Reply): Record<string, unknown> {
+	const detail: Record<string, unknown> = reply.kind === 'error' ? { ok: false, code: reply.code } : { ok: true };
+	if (typeof input.roleId === 'string' && /^\d{17,20}$/.test(input.roleId)) detail.roleId = input.roleId;
+	return detail;
+}
+
 export async function runActionWithAudit(
 	args: ActionExecutionContext,
 	actionId: string,
@@ -294,7 +300,7 @@ export async function runActionWithAudit(
 		actorId: args.actor.id,
 		action: actionId,
 		target: auditTarget(input),
-		detail: result.reply.kind === 'error' ? { ok: false, code: result.reply.code } : { ok: true },
+		detail: auditDetail(input, result.reply),
 	});
 	return result;
 }

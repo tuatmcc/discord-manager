@@ -83,16 +83,24 @@ describe('commands.json と操作層の対応', () => {
 		expect(names).not.toContain('list');
 		expect(names).not.toContain('pending');
 		expect(names).not.toContain('roles');
-		for (const id of ['member.list', 'member.pending', 'member.roles.check']) {
+		for (const id of ['member.list', 'member.pending', 'gradeRole.check']) {
 			expect(getAction(id)?.surfaces?.discord, id).not.toBe(true);
 			expect(getAction(id)?.surfaces?.mcp, id).toBe(true);
 		}
 	});
 
 	it('学年ロールの登録・解除はコマンドに無い（ダッシュボードの操作は action にある）', () => {
-		expect(getAction('member.roles.set')).toBeDefined();
-		expect(getAction('member.roles.clear')).toBeDefined();
-		expect(getAction('member.roles.show')).toBeUndefined();
+		expect(getAction('gradeRole.set')).toBeDefined();
+		expect(getAction('gradeRole.clear')).toBeDefined();
+		expect(getAction('gradeRole.show')).toBeUndefined();
+	});
+
+	it('単発のロール管理 action はまだ Discord コマンドにも MCP にも公開しない', () => {
+		for (const id of ['role.list', 'member.role.list', 'member.role.grant', 'member.role.revoke']) {
+			expect(getAction(id), id).toBeDefined();
+			expect(getAction(id)?.surfaces?.discord, id).not.toBe(true);
+			expect(getAction(id)?.surfaces?.mcp, id).not.toBe(true);
+		}
 	});
 
 	it('学年の変更はコマンドに無い（dashboard の部員詳細から action を呼ぶ）', () => {

@@ -1,5 +1,6 @@
-import type { RoleJobView, RoleQueueState } from '../domain/role-job';
+import type { RoleJobView, RoleOp, RoleQueueState } from '../domain/role-job';
 import type { RoleDriftBlocker } from '../domain/role-sync';
+import type { GuildRoleCatalog } from '../domain/role-catalog';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -98,8 +99,16 @@ export type RoleSyncStore = {
 	enqueueRoleResync(): Promise<{ enqueued: number }>;
 	/** `resyncing` / `resyncFailed` は再同期キューの人数。 */
 	roleQueueStatus(): Promise<{ queued: number; done: number; failed: number; resyncing: number; resyncFailed: number }>;
-	/** 新しい順。 */
-	listRoleJobs(input?: { states?: RoleQueueState[]; limit?: number }): Promise<RoleJobView[]>;
+	/** 新しい順。`discordId` を指定するとその人だけ。 */
+	listRoleJobs(input?: { discordId?: string; states?: RoleQueueState[]; limit?: number }): Promise<RoleJobView[]>;
+};
+
+/** 単発のロール付与・解除。desired state は持たず、既存のロールキューに積むだけ。 */
+export type RoleManagementStore = {
+	/** Discord のロール一覧と bot のロールを短時間キャッシュし、割当可否を返す。 */
+	getGuildRoleCatalog(): Promise<GuildRoleCatalog>;
+	/** 同じ操作が queued なら false。逆操作の queued は取り消して置き換える。 */
+	enqueueRoleOp(input: { discordId: string; roleId: string; op: RoleOp }): Promise<{ queued: boolean }>;
 };
 
 /** 部員の削除。owned なデータだけを消す。 */
@@ -171,7 +180,7 @@ export type AuditStore = {
  * この型を `Store` に `implements` させることで、契約と実装の乖離をコンパイル時に検出する。
  */
 export type StoreApi = Awaitable<
-	MemberStore & SettingsStore & RoleSyncStore & MemberResetStore & PromotionStore & ApprovalStore & AuditStore
+	MemberStore & SettingsStore & RoleSyncStore & RoleManagementStore & MemberResetStore & PromotionStore & ApprovalStore & AuditStore
 >;
 
 type Awaitable<T> = {
