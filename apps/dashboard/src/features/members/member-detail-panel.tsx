@@ -12,7 +12,7 @@ import { Dialog } from '../../ui/dialog';
 import { Select } from '../../ui/select';
 import { BASE_GRADE_CHOICES } from './grade-choices';
 
-type DetailMutation = { kind: 'grade'; grade: number | null } | { kind: 'sync' } | { kind: 'reset' };
+type DetailMutation = { kind: 'grade'; grade: number | null } | { kind: 'reset' };
 
 function missingMemberMessage(body: Record<string, unknown>): string | null {
 	return body.member === null && typeof body.message === 'string' ? body.message : null;
@@ -87,27 +87,12 @@ export function MemberDetailPanel({
 					showToast(errorMessage(body, '学年を保存できませんでした', response.status), true);
 					return;
 				}
-				showToast(missingMemberMessage(body) ?? `${memberName} を ${gradeText(input.grade)} にしました。`);
-				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
-				return;
-			}
-			if (input.kind === 'sync') {
-				const response = await client.members[':discordId'].sync.$post({ param: { discordId } });
-				if (isAuthStatus(response.status)) return requireLogin();
-				const body = await readBody(response);
-				if (!response.ok) {
-					showToast(`Discord と同期できませんでした（${response.status}）`, true);
-					return;
-				}
-				const left = typeof body.left === 'number' ? body.left : 0;
-				const reactivated = typeof body.reactivated === 'number' ? body.reactivated : 0;
-				const enqueued = typeof body.enqueued === 'number' ? body.enqueued : 0;
-				const parts = [
-					left > 0 ? '脱退に遷移しました' : null,
-					reactivated > 0 ? '在籍に戻しました' : null,
-					enqueued > 0 ? '学年ロールの再同期を開始しました（順番に反映されます）' : null,
-				].filter((part): part is string => part !== null);
-				showToast(parts.length === 0 ? '変更はありませんでした。' : `同期しました（${parts.join('、')}）。`);
+				showToast(
+					missingMemberMessage(body) ??
+						(typeof body.message === 'string'
+							? plainMessage(body.message, memberName)
+							: `${memberName} を ${gradeText(input.grade)} にしました。`),
+				);
 				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				return;
 			}
@@ -200,7 +185,7 @@ export function MemberDetailPanel({
 						</dl>
 						<h3 className="member-detail-section-title">学年</h3>
 						<p className="note">
-							変更すると登録情報に反映され、学年ロールも順番に反映されます。在籍やロールのずれは下の「Discord と同期」で修正できます。
+							保存すると登録情報に反映され、学年ロールも順番に反映されます。在籍のずれは部員一覧の「今すぐ同期」で修正できます。
 						</p>
 						<div className="detail-actions">
 							<Select
@@ -226,9 +211,6 @@ export function MemberDetailPanel({
 							</button>
 						</div>
 						<div className="detail-actions">
-							<button id="detail-sync" type="button" className="button" disabled={busy} onClick={() => mutation.mutate({ kind: 'sync' })}>
-								Discord と同期
-							</button>
 							<button id="detail-reset" type="button" className="button danger" disabled={busy} onClick={reset}>
 								登録の削除を申請
 							</button>
