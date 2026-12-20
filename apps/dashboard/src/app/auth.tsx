@@ -7,7 +7,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function RequireLoginProvider({ requireLogin, children }: { requireLogin: () => void; children: ReactNode }) {
 	const value = useMemo(() => ({ requireLogin }), [requireLogin]);
-	return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+	return <AuthContext value={value}>{children}</AuthContext>;
 }
 
 export function useRequireLogin(): () => void {

@@ -60,7 +60,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const value = useMemo(() => ({ toasts, showToast, dismissToast }), [toasts, showToast, dismissToast]);
-	return <ToastContext.Provider value={value}>{children}</ToastContext.Provider>;
+	return <ToastContext value={value}>{children}</ToastContext>;
 }
 
 export function useToast(): ToastContextValue {

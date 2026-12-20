@@ -23,9 +23,7 @@ function useDialogPresence(open: boolean, onOpenChangeComplete?: (open: boolean)
 	const [renderedOpen, setRenderedOpen] = useState(open);
 	const renderedOpenRef = useRef(open);
 	const openRef = useRef(open);
-	openRef.current = open;
 	const completeRef = useRef(onOpenChangeComplete);
-	completeRef.current = onOpenChangeComplete;
 	const activeRef = useRef(false);
 	const mountedRef = useRef(false);
 	const actionsRef = useRef<DialogRoot.Actions | null>(null);
@@ -47,7 +45,7 @@ function useDialogPresence(open: boolean, onOpenChangeComplete?: (open: boolean)
 		}
 	};
 
-	reconcileRef.current = () => {
+	const reconcile = () => {
 		if (activeRef.current || !mountedRef.current) return;
 		const target = openRef.current;
 		if (target === renderedOpenRef.current) return;
@@ -100,7 +98,13 @@ function useDialogPresence(open: boolean, onOpenChangeComplete?: (open: boolean)
 	};
 
 	useBrowserLayoutEffect(() => {
-		reconcileRef.current();
+		openRef.current = open;
+		completeRef.current = onOpenChangeComplete;
+		reconcileRef.current = reconcile;
+	});
+
+	useBrowserLayoutEffect(() => {
+		reconcile();
 	}, [open]);
 
 	return {

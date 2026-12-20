@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { LoginScreen } from './dashboard-screen';
 
 export function LoginView({ screen, next }: { screen: LoginScreen; next: string }) {
@@ -14,9 +15,9 @@ export function LoginView({ screen, next }: { screen: LoginScreen; next: string 
 					<a className="button primary" href={`/auth/login?next=${encodeURIComponent(next)}`}>
 						Discord でログイン
 					</a>
-					<a className="button" href="/apply">
+					<Link className="button" to="/apply">
 						入部フォームを開く
-					</a>
+					</Link>
 				</div>
 			</section>
 		);
@@ -39,9 +40,9 @@ export function LoginView({ screen, next }: { screen: LoginScreen; next: string 
 					: '入部申請や登録情報の更新は、管理権限がなくても入部フォームから行えます。'}
 			</p>
 			<div className="auth-message-actions">
-				<a className="button primary" href="/apply">
+				<Link className="button primary" to="/apply">
 					入部フォームを開く
-				</a>
+				</Link>
 			</div>
 		</section>
 	);

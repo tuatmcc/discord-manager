@@ -1,5 +1,5 @@
 import { Select as BaseSelect } from '@base-ui/react/select';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 
 export type SelectOption = {
 	value: string;
@@ -16,7 +16,6 @@ export function Select({
 	disabled = false,
 	required = false,
 	placeholder,
-	triggerRef,
 }: {
 	id?: string;
 	name?: string;
@@ -27,7 +26,6 @@ export function Select({
 	disabled?: boolean;
 	required?: boolean;
 	placeholder?: ReactNode;
-	triggerRef?: Ref<HTMLButtonElement>;
 }) {
 	return (
 		<BaseSelect.Root
@@ -41,7 +39,7 @@ export function Select({
 				if (next !== null) onValueChange(next);
 			}}
 		>
-			<BaseSelect.Trigger ref={triggerRef} className="select-trigger" aria-label={ariaLabel}>
+			<BaseSelect.Trigger className="select-trigger" aria-label={ariaLabel}>
 				<BaseSelect.Value>{(selected) => options.find((option) => option.value === selected)?.label ?? placeholder ?? ''}</BaseSelect.Value>
 				<BaseSelect.Icon className="select-icon">▾</BaseSelect.Icon>
 			</BaseSelect.Trigger>

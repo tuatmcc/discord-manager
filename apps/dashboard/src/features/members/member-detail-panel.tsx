@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { ApiError, errorMessage, errorText, isAuthError, isAuthStatus, readBody } from '../../api/error';
 import { queryKeys, memberDetailQuery } from '../../api/queries';
@@ -47,30 +47,15 @@ export function MemberDetailPanel({
 	const detailResult = useQuery(memberDetailQuery(discordId));
 	const detail = detailResult.data;
 	const detailError = detailResult.error;
-	const [grade, setGrade] = useState('');
-	const [open, setOpen] = useState(false);
-	const openedRef = useRef(false);
-	const selectRef = useRef<HTMLButtonElement>(null);
-
-	useEffect(() => {
-		if (targetOpen) {
-			openedRef.current = true;
-			setOpen(true);
-			return;
-		}
-		if (!openedRef.current) {
-			onClose();
-			return;
-		}
-		setOpen(false);
-	}, [targetOpen, onClose]);
-
-	useEffect(() => {
-		if (detail === undefined) return;
-		if (selectRef.current === document.activeElement) return;
-		if (selectRef.current?.getAttribute('aria-expanded') === 'true') return;
-		setGrade(detail.member.grade === null ? '' : String(detail.member.grade));
-	}, [detail]);
+	const serverGrade = detail === undefined || detail.member.grade === null ? '' : String(detail.member.grade);
+	const [gradeDraft, setGradeDraft] = useState<{ base: string; value: string } | null>(null);
+	const grade = gradeDraft !== null && gradeDraft.base === serverGrade ? gradeDraft.value : serverGrade;
+	const [open, setOpen] = useState(targetOpen);
+	const [lastTargetOpen, setLastTargetOpen] = useState(targetOpen);
+	if (targetOpen !== lastTargetOpen) {
+		setLastTargetOpen(targetOpen);
+		setOpen(targetOpen);
+	}
 
 	useEffect(() => {
 		if (detailError === null) return;
@@ -196,10 +181,9 @@ export function MemberDetailPanel({
 							<Select
 								id="detail-grade"
 								ariaLabel="学年"
-								triggerRef={selectRef}
 								value={grade}
 								disabled={busy}
-								onValueChange={setGrade}
+								onValueChange={(value) => setGradeDraft({ base: serverGrade, value })}
 								options={BASE_GRADE_CHOICES.map((choice) => ({
 									value: choice === null ? '' : String(choice),
 									label: gradeText(choice),

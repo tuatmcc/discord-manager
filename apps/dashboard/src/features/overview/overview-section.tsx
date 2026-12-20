@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { Section } from '../../ui/section';
 
 const features: { title: string; description: string; icon: ReactNode }[] = [
@@ -71,11 +72,20 @@ const features: { title: string; description: string; icon: ReactNode }[] = [
 	},
 ];
 
+function subscribeOrigin(): () => void {
+	return () => {};
+}
+
+function clientOrigin(): string {
+	return window.location.origin;
+}
+
+function serverOrigin(): string {
+	return '';
+}
+
 export function OverviewSection() {
-	const [origin, setOrigin] = useState('');
-	useEffect(() => {
-		setOrigin(window.location.origin);
-	}, []);
+	const origin = useSyncExternalStore(subscribeOrigin, clientOrigin, serverOrigin);
 	const mcpUrl = `${origin}/mcp`;
 	const applyUrl = `${origin}/apply`;
 	const mcpConfig = JSON.stringify(
@@ -129,9 +139,9 @@ export function OverviewSection() {
 					です。ログインした本人の状態によって、未登録なら入部申請、承認済みなら登録情報の更新申請に切り替わります。部員へ配る場合はこの URL
 					をそのまま使えます。
 				</p>
-				<a className="button primary" href={applyUrl}>
+				<Link className="button primary" to="/apply">
 					入部・更新フォームを開く
-				</a>
+				</Link>
 			</Section>
 		</>
 	);

@@ -8,6 +8,7 @@ import { EmptyRow } from '../../components/empty-row';
 import { formatJst, gradeText, promotionFiscalYearOf } from '../../format';
 import { plainMessage } from '../../plain-message';
 import { Dialog } from '../../ui/dialog';
+import { useNow } from '../../use-now';
 
 const DM_STATE_TEXT: Record<string, string> = {
 	pending: '送信待ち',
@@ -41,8 +42,9 @@ export function RolloverDetailDialog({
 	const requireLogin = useRequireLogin();
 	const settings = useQuery({ ...settingsQuery, enabled: open }).data;
 	const members = useQuery({ ...membersQuery, enabled: open }).data ?? [];
+	const now = useNow();
 	const startMonth = settings?.fiscalStartMonth ?? 4;
-	const rolloverFiscalYear = promotionFiscalYearOf(Date.now(), startMonth);
+	const rolloverFiscalYear = promotionFiscalYearOf(now, startMonth);
 	const rolloverStatusResult = useQuery({ ...rolloverStatusQuery(rolloverFiscalYear), enabled: open });
 	const rolloverStatus = rolloverStatusResult.data;
 	useAuthGuard(rolloverStatusResult.error);
@@ -84,7 +86,7 @@ export function RolloverDetailDialog({
 
 	const openCampaign = rolloverStatus?.open ?? null;
 	const yearCampaign = rolloverStatus?.campaign ?? null;
-	const openExpired = openCampaign !== null && openCampaign.deadlineAt <= Date.now();
+	const openExpired = openCampaign !== null && openCampaign.deadlineAt <= now;
 	const rolloverBlocked =
 		yearCampaign !== null || (openCampaign !== null && !openExpired && openCampaign.fiscalYear !== rolloverFiscalYear);
 

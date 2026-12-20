@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useActionState, useCallback, useEffect, useRef, useState } from 'react';
 import type { ApplyState } from '../api';
 import { applyApi } from '../api';
 import { ToastViewport, useToast } from '../app/toast';
@@ -192,25 +192,27 @@ function urlNotice(): string | null {
 export function ApplyPage() {
 	const { showToast, dismissToast } = useToast();
 	const [state, setState] = useState<ApplyState>(INITIAL_STATE);
-	const initialStoredRef = useRef<ApplyDraft | null | undefined>(undefined);
-	if (initialStoredRef.current === undefined) initialStoredRef.current = loadDraft();
-	const [draft, setDraft] = useState<ApplyDraft>(() => initialStoredRef.current ?? EMPTY_DRAFT);
-	const dirtyRef = useRef(initialStoredRef.current !== null);
-	const [submitting, setSubmitting] = useState(false);
+	const [draft, setDraft] = useState<ApplyDraft>(EMPTY_DRAFT);
+	const dirtyRef = useRef(false);
 	const [discordError, setDiscordError] = useState<string | null>(null);
 	const discordFieldRef = useRef<HTMLDivElement>(null);
 	const discordActionRef = useRef<HTMLAnchorElement>(null);
 
-	const update = <Key extends keyof ApplyDraft>(key: Key, value: ApplyDraft[Key]) => {
+	useEffect(() => {
+		const stored = loadDraft();
+		if (stored === null) return;
 		dirtyRef.current = true;
-		setDraft((current) => ({ ...current, [key]: value }));
+		setDraft(stored);
+	}, []);
+
+	const update = <Key extends keyof ApplyDraft>(key: Key, value: ApplyDraft[Key]) => {
+		const next = { ...draft, [key]: value };
+		dirtyRef.current = true;
+		setDraft(next);
+		saveDraft(next);
 	};
 
-	useEffect(() => {
-		if (dirtyRef.current) saveDraft(draft);
-	}, [draft]);
-
-	const load = async () => {
+	const load = useCallback(async () => {
 		const response = await applyApi.$get();
 		if (!response.ok) throw new Error(`apply: ${response.status}`);
 		const next = (await response.json()) as ApplyState;
@@ -219,13 +221,13 @@ export function ApplyPage() {
 			setDraft(draftFromMember(next.member, next.options));
 		}
 		setDiscordError(null);
-	};
+	}, []);
 
 	useEffect(() => {
 		const text = urlNotice();
 		if (text !== null) showToast(text, true);
 		void load().catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), true));
-	}, [showToast]);
+	}, [load, showToast]);
 
 	const markDiscordInvalid = (message: string) => {
 		setDiscordError(message);
@@ -233,8 +235,7 @@ export function ApplyPage() {
 		discordActionRef.current?.focus({ preventScroll: true });
 	};
 
-	const submit = async (event: FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
+	const submit = async () => {
 		const current = state;
 
 		if (!current.authenticated) {
@@ -258,7 +259,6 @@ export function ApplyPage() {
 			return;
 		}
 
-		setSubmitting(true);
 		const submittingToastId = showToast('送信中…');
 		try {
 			const response = await applyApi.$post({
@@ -296,9 +296,17 @@ export function ApplyPage() {
 			await load();
 		} finally {
 			dismissToast(submittingToastId);
-			setSubmitting(false);
 		}
 	};
+
+	const [, submitAction, isSubmitting] = useActionState<null, FormData>(async () => {
+		try {
+			await submit();
+		} catch (error: unknown) {
+			showToast(error instanceof Error ? error.message : String(error), true);
+		}
+		return null;
+	}, null);
 
 	const status = statusView(state);
 	const link = discordLink(state);
@@ -325,11 +333,7 @@ export function ApplyPage() {
 							: '送信すると管理者の承認待ちになります。承認されると登録され、学年ロールが付きます。個人情報は登録情報にのみ保存します。'
 					}
 				>
-					<form
-						onSubmit={(event) => {
-							void submit(event).catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), true));
-						}}
-					>
+					<form action={submitAction}>
 						<div className="field" id="discord-field" data-invalid={discordError !== null} ref={discordFieldRef}>
 							<span className="field-label">
 								Discord 連携<span className="field-required">必須</span>
@@ -465,8 +469,8 @@ export function ApplyPage() {
 							/>
 							個人情報の取り扱いに同意します
 						</label>
-						<button type="submit" className="primary" disabled={submitting}>
-							{submitting ? '送信中…' : '送信する'}
+						<button type="submit" className="primary" disabled={isSubmitting}>
+							{isSubmitting ? '送信中…' : '送信する'}
 						</button>
 					</form>
 				</Section>

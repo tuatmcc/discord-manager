@@ -10,6 +10,7 @@ import { useToast } from '../../app/toast';
 import { departmentCode, formatJst, gradeText, statusText } from '../../format';
 import { SearchInput } from '../../ui/search-input';
 import { Select } from '../../ui/select';
+import { useNow } from '../../use-now';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 import { activeMemberFilters, clearMemberFilter, type MemberFilter } from './members-filter';
@@ -70,27 +71,26 @@ export function MembersSection({
 	const membersResult = useQuery(membersQuery);
 	const syncStatus = useQuery(syncStatusQuery);
 	const members = membersResult.data;
+	const now = useNow();
+	const gradeOptions = gradeChoices(members ?? []);
 	const status = filter.status;
-	const grade = filter.grade;
-	const setStatus = (value: string) => onFilterChange({ ...filter, status: value });
-	const setGrade = (value: string) => onFilterChange({ ...filter, grade: value });
+	const gradeValid = filter.grade === '' || gradeOptions.some((choice) => (choice === null ? 'null' : String(choice)) === filter.grade);
+	const grade = gradeValid ? filter.grade : '';
+	const activeFilter: MemberFilter = { status, grade };
+	const setStatus = (value: string) => onFilterChange({ ...activeFilter, status: value });
+	const setGrade = (value: string) => onFilterChange({ ...activeFilter, grade: value });
 
 	useEffect(() => {
 		if (members === undefined || selectedId === null) return;
 		if (!members.some((member) => member.discordId === selectedId)) onSelectedIdChange(null);
 	}, [members, selectedId, onSelectedIdChange]);
 
-	useEffect(() => {
-		if (grade === '') return;
-		const valid = gradeChoices(members ?? []).some((choice) => (choice === null ? 'null' : String(choice)) === grade);
-		if (!valid) onFilterChange({ ...filter, grade: '' });
-	}, [grade, members, filter, onFilterChange]);
-
 	const [detailId, setDetailId] = useState<string | null>(selectedId);
-
-	useEffect(() => {
+	const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
+	if (selectedId !== lastSelectedId) {
+		setLastSelectedId(selectedId);
 		if (selectedId !== null) setDetailId(selectedId);
-	}, [selectedId]);
+	}
 
 	const closeDetail = useCallback(() => {
 		setDetailId(null);
@@ -133,11 +133,11 @@ export function MembersSection({
 	});
 	const sorted = sortMembers(filtered, sort);
 	const applySort = (key: MemberSortKey) => setSort((current) => nextMemberSort(current, key));
-	const indicator = syncIndicator(syncStatus.data);
+	const indicator = syncIndicator(syncStatus.data, now);
 	const badges = syncBadges(syncStatus.data);
 	const queuePending = syncQueuePending(syncStatus.data);
 	const syncDisabled = sync.isPending || queuePending;
-	const activeFilters = activeMemberFilters(filter);
+	const activeFilters = activeMemberFilters(activeFilter);
 	const clearAllFilters = () => onFilterChange({ status: '', grade: '' });
 
 	return (
@@ -187,7 +187,7 @@ export function MembersSection({
 													onValueChange={setGrade}
 													options={[
 														{ value: '', label: 'すべて' },
-														...gradeChoices(members ?? []).map((choice) => ({
+														...gradeOptions.map((choice) => ({
 															value: choice === null ? 'null' : String(choice),
 															label: gradeText(choice),
 														})),
@@ -221,7 +221,7 @@ export function MembersSection({
 								<button
 									type="button"
 									aria-label={`${chip.label}「${chip.value}」の絞り込みを解除`}
-									onClick={() => onFilterChange(clearMemberFilter(filter, chip.key))}
+									onClick={() => onFilterChange(clearMemberFilter(activeFilter, chip.key))}
 								>
 									<span aria-hidden="true">×</span>
 								</button>

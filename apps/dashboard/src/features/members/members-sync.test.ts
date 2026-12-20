@@ -12,11 +12,15 @@ function status(queue: Partial<SyncStatus['queue']>): SyncStatus {
 
 describe('syncIndicator', () => {
 	it('キューに待ちや失敗があれば状態を分ける', () => {
-		expect(syncIndicator(status({}))?.state).toBe('synced');
-		expect(syncIndicator(status({ queued: 1 }))?.state).toBe('pending');
-		expect(syncIndicator(status({ resyncing: 1 }))?.state).toBe('pending');
-		expect(syncIndicator(status({ failed: 1 }))?.state).toBe('failed');
-		expect(syncIndicator(status({ resyncFailed: 1 }))?.state).toBe('failed');
+		expect(syncIndicator(status({}), 1_000)?.state).toBe('synced');
+		expect(syncIndicator(status({ queued: 1 }), 1_000)?.state).toBe('pending');
+		expect(syncIndicator(status({ resyncing: 1 }), 1_000)?.state).toBe('pending');
+		expect(syncIndicator(status({ failed: 1 }), 1_000)?.state).toBe('failed');
+		expect(syncIndicator(status({ resyncFailed: 1 }), 1_000)?.state).toBe('failed');
+	});
+
+	it('最終同期からの経過時間を渡された現在時刻で計算する', () => {
+		expect(syncIndicator(status({}), 61_000)?.label).toBe('最終同期: 1分前（手動）');
 	});
 });
 

@@ -6,7 +6,7 @@ export type SyncIndicatorState = 'unknown' | 'synced' | 'pending' | 'failed';
 export type SyncIndicator = { state: SyncIndicatorState; label: string; title?: string };
 export type SyncBadge = { label: string; tone: 'pending' | 'failed' };
 
-export function syncIndicator(status: SyncStatus | undefined): SyncIndicator | null {
+export function syncIndicator(status: SyncStatus | undefined, now: number): SyncIndicator | null {
 	if (status === undefined) return null;
 	if (status.lastSyncedAt === null || status.lastSyncSource === null) {
 		return { state: 'unknown', label: 'まだ同期されていません' };
@@ -17,7 +17,7 @@ export function syncIndicator(status: SyncStatus | undefined): SyncIndicator | n
 	const source = status.lastSyncSource === 'auto' ? '自動' : '手動';
 	return {
 		state,
-		label: `最終同期: ${compactTimeAgo(Date.now() - status.lastSyncedAt)}（${source}）`,
+		label: `最終同期: ${compactTimeAgo(now - status.lastSyncedAt)}（${source}）`,
 		title: `${formatJst(status.lastSyncedAt)} に同期`,
 	};
 }

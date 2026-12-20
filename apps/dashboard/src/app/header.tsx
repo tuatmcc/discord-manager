@@ -104,9 +104,9 @@ export function Header({
 										{pendingCount}
 									</span>
 								</Link>
-								<a href="/apply" onClick={() => setMenuOpen(false)}>
+								<Link to="/apply" onClick={() => setMenuOpen(false)}>
 									入部・更新フォーム
-								</a>
+								</Link>
 								<Link to="/settings" onClick={() => setMenuOpen(false)}>
 									設定
 								</Link>
