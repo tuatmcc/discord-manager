@@ -1,12 +1,12 @@
 import type { APIRole, RESTGetAPIGuildChannelsResult } from 'discord-api-types/v10';
 import { ChannelType } from 'discord-api-types/v10';
 import { describe, expect, it, vi } from 'vitest';
-import type { StoreApi } from '../store/contract';
+import type { MemberRoleSyncResult, StoreApi } from '../store/contract';
 import * as queries from '../agent/queries';
 import { withTestDatabase, type TestDatabase } from '../testing/test-database';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
-import { approvalChannelClear, approvalChannelSet, autoRolloverSet, gradeRoleClear, gradeRoleSet } from './settings';
+import { approvalChannelClear, approvalChannelSet, autoRolloverSet, gradeRoleClear, gradeRoleSet, memberGrade } from './settings';
 import type { ActionContext, ActionResult } from './types';
 
 const GUILD_ID = '900000000000000001';
@@ -266,5 +266,91 @@ describe('member.roles.clear', () => {
 			expect(replyText(reply)).toContain('7年');
 			expect(replyText(reply)).toContain('2 人の再同期を開始しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
+		}));
+});
+
+describe('member.grade', () => {
+	const MEMBER_ID = '111111111111111111';
+
+	function gradeContext(
+		db: TestDatabase,
+		options: { syncResult?: MemberRoleSyncResult; syncError?: Error } = {},
+	): { ctx: ActionContext; syncMemberRoles: ReturnType<typeof vi.fn> } {
+		const syncMemberRoles = vi.fn(async (): Promise<MemberRoleSyncResult> => {
+			if (options.syncError) throw options.syncError;
+			return options.syncResult ?? { queued: 1, blocker: null };
+		});
+		const store = {
+			setMemberGrade: async (discordId: string, grade: number | null) => queries.setMemberGrade(db, discordId, grade),
+			syncMemberRoles,
+		} as unknown as StoreApi;
+		return {
+			ctx: {
+				actor: { id: 'admin', name: 'admin', isAdmin: true },
+				store,
+				rest: {} as DiscordRest,
+				approval: null,
+			},
+			syncMemberRoles,
+		};
+	}
+
+	it('学年を保存し、学年ロールの反映を開始したことを短く返す', () =>
+		withTestDatabase(async (db) => {
+			queries.upsertMember(db, { discordId: MEMBER_ID, displayName: 'OKAZU', status: 'active', grade: 1 });
+			const { ctx, syncMemberRoles } = gradeContext(db, { syncResult: { queued: 2, blocker: null } });
+
+			const reply = await memberGrade.run(ctx, { user: MEMBER_ID, grade: 2 });
+
+			expect(reply.kind).toBe('reply');
+			if (reply.kind !== 'reply') return;
+			expect(plainText(reply.components)).toContain('保存しました。学年ロールを反映します。');
+			expect(reply.data).toMatchObject({ member: { grade: 2 }, roleSync: { queued: 2, blocker: null } });
+			expect(syncMemberRoles).toHaveBeenCalledWith(MEMBER_ID);
+		}));
+
+	it('ロール同期の例外は握りつぶさず unavailable で返し、保存済みの学年は残す', () =>
+		withTestDatabase(async (db) => {
+			queries.upsertMember(db, { discordId: MEMBER_ID, displayName: 'OKAZU', status: 'active', grade: 1 });
+			const { ctx } = gradeContext(db, { syncError: new Error('boom') });
+			const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+			try {
+				const reply = await memberGrade.run(ctx, { user: MEMBER_ID, grade: 2 });
+
+				expect(reply.kind).toBe('error');
+				if (reply.kind !== 'error') return;
+				expect(reply.code).toBe('unavailable');
+				expect(plainText(reply.components)).toContain('学部2年に保存しましたが、学年ロールを同期できませんでした');
+				expect(queries.getMember(db, MEMBER_ID)?.grade).toBe(2);
+			} finally {
+				spy.mockRestore();
+			}
+		}));
+
+	it('対応するロールが無ければ conflict で返し、暗黙に成功扱いしない', () =>
+		withTestDatabase(async (db) => {
+			queries.upsertMember(db, { discordId: MEMBER_ID, displayName: 'OKAZU', status: 'active', grade: 1 });
+			const { ctx } = gradeContext(db, { syncResult: { queued: 0, blocker: 'no-mapping' } });
+
+			const reply = await memberGrade.run(ctx, { user: MEMBER_ID, grade: 2 });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('conflict');
+			expect(plainText(reply.components)).toContain('学部2年に保存しましたが、学年ロールが未設定です');
+			expect(queries.getMember(db, MEMBER_ID)?.grade).toBe(2);
+		}));
+
+	it('学年不明に戻すときはロール同期を呼ばず、自動で外さないことを返す', () =>
+		withTestDatabase(async (db) => {
+			queries.upsertMember(db, { discordId: MEMBER_ID, displayName: 'OKAZU', status: 'active', grade: 2 });
+			const { ctx, syncMemberRoles } = gradeContext(db);
+
+			const reply = await memberGrade.run(ctx, { user: MEMBER_ID });
+
+			expect(reply.kind).toBe('reply');
+			if (reply.kind !== 'reply') return;
+			expect(plainText(reply.components)).toContain('学年不明のため、学年ロールは自動で外しません。');
+			expect(syncMemberRoles).not.toHaveBeenCalled();
 		}));
 });

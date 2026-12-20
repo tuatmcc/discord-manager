@@ -410,7 +410,7 @@ describe('Store', () => {
 
 		const result = await runInDurableObject(stub, (instance) => instance.syncMemberRoles('u1'));
 
-		expect(result).toEqual({ queued: 0 });
+		expect(result).toEqual({ queued: 0, blocker: 'missing-role' });
 		const jobs = await runInDurableObject(stub, (_instance, state) =>
 			state.storage.sql.exec<{ id: string }>('SELECT id FROM role_jobs').toArray(),
 		);

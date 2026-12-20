@@ -17,8 +17,10 @@ function reply(body: string, data?: unknown): Reply {
 		: { kind: 'reply', components: [container([text(truncate(body))]), separator()], data };
 }
 
-function errorReply(code: ActionErrorCode, body: string): Reply {
-	return { kind: 'error', code, components: [container([text(truncate(body))]), separator()] };
+function errorReply(code: ActionErrorCode, body: string, data?: unknown): Reply {
+	return data === undefined
+		? { kind: 'error', code, components: [container([text(truncate(body))]), separator()] }
+		: { kind: 'error', code, components: [container([text(truncate(body))]), separator()], data };
 }
 
 export const gradeRoleSet = defineAction({
@@ -59,7 +61,13 @@ export const gradeRoleSet = defineAction({
 			return errorReply('invalid', `「${role.name}」は連携アプリが管理しているため、学年ロールにはできません。`);
 		}
 
-		const result = await ctx.store.setGradeRole(input.grade, input.roleId);
+		let result;
+		try {
+			result = await ctx.store.setGradeRole(input.grade, input.roleId);
+		} catch (error) {
+			logError('grade role: failed to save mapping', error);
+			return errorReply('unavailable', '学年ロールの設定を保存できませんでした。時間をおいてもう一度試してください。');
+		}
 		if (result.conflictGrade !== null) {
 			return errorReply(
 				'conflict',
@@ -91,7 +99,13 @@ export const gradeRoleClear = defineAction({
 		grade: storedGradeInput.describe('対応を削除する学年'),
 	}),
 	async run(ctx, input) {
-		const result = await ctx.store.clearGradeRole(input.grade);
+		let result;
+		try {
+			result = await ctx.store.clearGradeRole(input.grade);
+		} catch (error) {
+			logError('grade role: failed to clear mapping', error);
+			return errorReply('unavailable', '学年ロールの設定を削除できませんでした。時間をおいてもう一度試してください。');
+		}
 		return reply(
 			[
 				`**${storedGradeLabel(input.grade)}** の対応を削除しました。`,
@@ -267,34 +281,52 @@ export const memberGrade = defineAction({
 		grade: assignableGradeInput.optional().describe('設定する学年（1〜6 と 10=OB・OG）。省略すると学年不明'),
 	}),
 	async run(ctx, input) {
-		const grade = input.grade;
-		const member = await ctx.store.setMemberGrade(input.user, grade ?? null);
+		const member = await ctx.store.setMemberGrade(input.user, input.grade ?? null);
 		if (!member) return errorReply('invalid', `<@${input.user}> は登録されていません。`);
 
-		let queued = 0;
-		let syncFailure = false;
+		const gradeLabelText = member.grade === null ? '学年不明' : gradeLabel(member.grade);
+		const savedText = `<@${input.user}> の学年を${gradeLabelText}に保存しました。`;
+		const data = (roleSync: { queued: number; blocker: string | null } | null) => ({ member, roleSync });
+
+		if (member.status !== 'active' || member.grade === null) {
+			return reply(
+				`${savedText}${member.grade === null ? '学年不明のため、学年ロールは自動で外しません。' : '在籍者ではないため、学年ロールは変更しません。'}`,
+				data(null),
+			);
+		}
+
+		let roleSync: Awaited<ReturnType<typeof ctx.store.syncMemberRoles>>;
 		try {
-			queued = (await ctx.store.syncMemberRoles(input.user)).queued;
+			roleSync = await ctx.store.syncMemberRoles(input.user);
 		} catch (error) {
 			logError('role sync failed after grade change', error, { discordId: input.user });
-			syncFailure = true;
+			return errorReply(
+				'unavailable',
+				`${gradeLabelText}に保存しましたが、学年ロールを同期できませんでした。もう一度保存すると再試行できます。`,
+				data(null),
+			);
 		}
-		const gradeLine = grade === undefined ? '学年を不明に戻しました。' : `学年を ${gradeLabel(grade)} にしました。`;
-		return reply(
-			[
-				`<@${input.user}> の${gradeLine}`,
-				`現在: ${member.grade === null ? '学年不明' : storedGradeLabel(member.grade)}`,
-				syncFailure
-					? '学年ロール: 同期に失敗しました（ダッシュボードの部員一覧の「Discord と同期」でやり直せます）。'
-					: queued > 0
-						? `学年ロール: ${queued} 件の反映を開始しました。`
-						: grade === undefined
-							? '学年ロール: 学年不明では自動同期しません（既存の学年ロールは自動では外しません）。'
-							: '学年ロール: 反映する変更はありません（同期済みか、対応なし・対応先削除済み・非在籍のため判定できず反映していない可能性があります）。',
-			]
-				.filter(Boolean)
-				.join('\n'),
-			{ member },
-		);
+
+		if (roleSync.blocker === 'no-mapping') {
+			return errorReply('conflict', `${gradeLabelText}に保存しましたが、学年ロールが未設定です。`, data(roleSync));
+		}
+		if (roleSync.blocker === 'missing-role') {
+			return errorReply('conflict', `${gradeLabelText}に保存しましたが、学年ロールが Discord にありません。`, data(roleSync));
+		}
+		if (roleSync.blocker === 'not-in-guild') {
+			return errorReply('conflict', `${gradeLabelText}に保存しましたが、Discord にいないため学年ロールを変更できません。`, data(roleSync));
+		}
+		if (roleSync.blocker === 'unavailable') {
+			return errorReply(
+				'unavailable',
+				`${gradeLabelText}に保存しましたが、学年ロールを同期できませんでした。もう一度保存すると再試行できます。`,
+				data(roleSync),
+			);
+		}
+		if (roleSync.blocker === 'unknown-grade') {
+			return reply(`${savedText}学年不明のため、学年ロールは自動で外しません。`, data(roleSync));
+		}
+
+		return reply(`${savedText}${roleSync.queued > 0 ? '学年ロールを反映します。' : '学年ロールは変更ありません。'}`, data(roleSync));
 	},
 });

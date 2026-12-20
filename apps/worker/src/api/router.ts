@@ -324,8 +324,8 @@ export const api = new Hono<ApiEnv>()
 			});
 			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
 			if (outcome.data === null) return c.json({ error: '部員を取得できませんでした。' }, 500);
-			const { member } = outcome.data;
-			return c.json({ member, message: outcome.message });
+			const { member, roleSync } = outcome.data;
+			return c.json({ member, roleSync, message: outcome.message });
 		},
 	)
 	.post('/members/:discordId/reset', async (c) => {

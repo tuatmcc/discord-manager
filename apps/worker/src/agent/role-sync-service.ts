@@ -1,5 +1,5 @@
 import type { DiscordRest } from '../discord/rest';
-import type { GradeRoleClearResult, GradeRoleSetResult, MemberRoleApplyResult } from '../store/contract';
+import type { GradeRoleClearResult, GradeRoleSetResult, MemberRoleApplyResult, MemberRoleSyncResult } from '../store/contract';
 import { diffGradeRoles, gradeForRoleSync, planRoleSync, type RoleObservation } from '../domain/role-sync';
 import type { Database } from './database';
 import * as queries from './queries';
@@ -12,9 +12,9 @@ export async function syncMemberRoles(params: {
 	discordId: string;
 	/** 呼び出し側が持っているロール一覧。省くと削除済みロールを判定できない。 */
 	existingRoleIds?: ReadonlySet<string>;
-}): Promise<number> {
+}): Promise<MemberRoleSyncResult> {
 	const member = queries.getMember(params.db, params.discordId);
-	if (!member) return 0;
+	if (!member) return { queued: 0, blocker: null };
 
 	let actualRoleIds: string[] = [];
 	try {
@@ -25,7 +25,7 @@ export async function syncMemberRoles(params: {
 			avatar: discordMember.user.avatar ?? null,
 		});
 	} catch (error) {
-		if ((error as { status?: number }).status === 404) return 0;
+		if ((error as { status?: number }).status === 404) return { queued: 0, blocker: 'not-in-guild' };
 		throw error;
 	}
 
@@ -35,8 +35,10 @@ export async function syncMemberRoles(params: {
 		settings: queries.readSettings(params.db),
 		observation,
 	});
+	if (!drift.evaluable) return { queued: 0, blocker: drift.blocker };
 	const plan = planRoleSync(drift);
-	return queueRoleDiff(params.db, { discordId: params.discordId, missing: plan.add, unexpected: plan.remove });
+	const queued = queueRoleDiff(params.db, { discordId: params.discordId, missing: plan.add, unexpected: plan.remove });
+	return { queued, blocker: null };
 }
 
 /**

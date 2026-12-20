@@ -107,7 +107,7 @@ function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi 
 			return settings;
 		},
 		async syncMemberRoles() {
-			return { queued: 0 };
+			return { queued: 0, blocker: null };
 		},
 		async applyMemberRoles() {
 			return options.applied ?? { blocker: null, added: [], removed: [], queued: 0, error: null };

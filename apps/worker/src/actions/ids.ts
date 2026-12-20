@@ -1,7 +1,7 @@
 import { ACTION_IDS } from '../domain/action-ids';
 import type { RoleDriftBlocker } from '../domain/role-sync';
 import type { Member, MemberStatus, Settings } from '../domain/types';
-import type { MemberSyncResult } from '../store/contract';
+import type { MemberRoleSyncResult, MemberSyncResult } from '../store/contract';
 
 export {
 	ACTION_IDS,
@@ -59,7 +59,7 @@ export type ActionDataById = {
 	[ACTION_IDS.settingsAutoRolloverSet]: SettingsActionData;
 	[ACTION_IDS.memberReset]: null;
 	[ACTION_IDS.memberResetExecute]: null;
-	[ACTION_IDS.memberGrade]: { member: Member | null };
+	[ACTION_IDS.memberGrade]: { member: Member | null; roleSync: MemberRoleSyncResult | null };
 	[ACTION_IDS.yearRollover]: null;
 	[ACTION_IDS.yearRolloverStart]: null;
 	[ACTION_IDS.memberPromotionUnreachable]: null;

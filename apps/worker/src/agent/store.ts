@@ -2,6 +2,7 @@ import type {
 	GradeRoleClearResult,
 	GradeRoleSetResult,
 	MemberRoleApplyResult,
+	MemberRoleSyncResult,
 	MemberSyncResult,
 	PendingApprovalMessage,
 	StoreApi,
@@ -237,16 +238,23 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		return queries.readSyncState(this.db);
 	}
 
-	async syncMemberRoles(discordId: string): Promise<{ queued: number }> {
+	async syncMemberRoles(discordId: string): Promise<MemberRoleSyncResult> {
 		const rest = discordRestFor(this.env);
-		const queued = await syncMemberRolesFor({
+		let existingRoleIds: ReadonlySet<string>;
+		try {
+			existingRoleIds = await this.guildRoleIds(rest);
+		} catch (error) {
+			logError('role sync: failed to fetch guild roles', error, { discordId });
+			return { queued: 0, blocker: 'unavailable', error: error instanceof Error ? error.message : String(error) };
+		}
+		const result = await syncMemberRolesFor({
 			db: this.db,
 			rest,
 			discordId,
-			existingRoleIds: await this.guildRoleIds(rest),
+			existingRoleIds,
 		});
-		if (queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
-		return { queued };
+		if (result.queued > 0) await this.scheduleAlarm(ROLE_START_DELAY_MS);
+		return result;
 	}
 
 	async applyMemberRoles(discordId: string): Promise<MemberRoleApplyResult> {
@@ -275,19 +283,14 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		}
 	}
 
-	private async guildRoleIds(rest: DiscordRest): Promise<ReadonlySet<string> | undefined> {
+	private async guildRoleIds(rest: DiscordRest): Promise<ReadonlySet<string>> {
 		const cached = this.roleIdsCache;
 		if (cached !== null && Date.now() - cached.fetchedAt < ROLE_IDS_CACHE_MS) return cached.roleIds;
 
-		try {
-			const roles = await rest.getGuildRoles();
-			const roleIds = new Set(roles.map((role) => role.id));
-			this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
-			return roleIds;
-		} catch (error) {
-			logError('role sync: failed to fetch guild roles', error);
-			return undefined;
-		}
+		const roles = await rest.getGuildRoles();
+		const roleIds = new Set(roles.map((role) => role.id));
+		this.roleIdsCache = { fetchedAt: Date.now(), roleIds };
+		return roleIds;
 	}
 
 	roleQueueStatus(): { queued: number; done: number; failed: number; resyncing: number; resyncFailed: number } {
@@ -320,7 +323,8 @@ export class Store extends DurableObject<Env> implements StoreApi {
 
 		const gradeRolesBefore = this.gradeRoleSnapshot();
 		try {
-			await this.syncMemberRoles(job.discordId);
+			const result = await this.syncMemberRoles(job.discordId);
+			if (result.blocker === 'unavailable') throw new Error(result.error ?? 'ロール一覧を取得できませんでした');
 			markResyncDone(this.db, job.discordId, now);
 		} catch (error) {
 			logError('role resync failed', error, { discordId: job.discordId });

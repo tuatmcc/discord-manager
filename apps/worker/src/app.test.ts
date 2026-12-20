@@ -723,7 +723,7 @@ describe('設定・ロール同期 API', () => {
 			return { settings: saved, conflictGrade: null, enqueued: 1 };
 		});
 		const clearGradeRole = vi.fn(async () => ({ settings: saved, enqueued: 1 }));
-		const syncMemberRoles = vi.fn(async () => ({ queued: 1 }));
+		const syncMemberRoles = vi.fn(async () => ({ queued: 1, blocker: null }));
 		const applyMemberRoles = vi.fn(async () => ({ blocker: null, added: [], removed: [], queued: 0, error: null }));
 		const syncMembers = vi.fn(async (discordId?: string) => ({
 			checked: discordId === undefined ? members.length : 1,

@@ -49,6 +49,14 @@ export type MemberRoleApplyResult = {
 	error: string | null;
 };
 
+/** 学年ロールの差分を同期キューに積んだ結果。`blocker` があるときは同期していない。 */
+export type MemberRoleSyncResult = {
+	queued: number;
+	blocker: RoleDriftBlocker | 'not-in-guild' | 'unavailable' | null;
+	/** `unavailable` のときの詳細。バックグラウンド再同期の再試行理由に使う。 */
+	error?: string;
+};
+
 export type MemberStore = {
 	listMembers(filter?: { status?: MemberStatus; grade?: number }): Promise<Member[]>;
 	listDashboardMembers(filter?: {
@@ -83,7 +91,7 @@ export type SettingsStore = {
  * 差分だけを outbox に積む。実際のロールは保存しない。
  */
 export type RoleSyncStore = {
-	syncMemberRoles(discordId: string): Promise<{ queued: number }>;
+	syncMemberRoles(discordId: string): Promise<MemberRoleSyncResult>;
 	/** 1人分の学年ロールの差分をその場で付与・解除し、結果を返す。失敗のうち一時的なものはキューに積む。 */
 	applyMemberRoles(discordId: string): Promise<MemberRoleApplyResult>;
 	/** 削除済みロールの対応は変更しない。 */

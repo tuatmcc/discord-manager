@@ -18,6 +18,16 @@ function missingMemberMessage(body: Record<string, unknown>): string | null {
 	return body.member === null && typeof body.message === 'string' ? body.message : null;
 }
 
+function gradeSavedToast(body: Record<string, unknown>, grade: number | null): string {
+	const roleSync = typeof body.roleSync === 'object' && body.roleSync !== null ? (body.roleSync as Record<string, unknown>) : null;
+	if (roleSync === null) {
+		return grade === null ? '保存しました。学年ロールは自動で外しません。' : '保存しました。在籍者ではないため、学年ロールは変更しません。';
+	}
+	if (roleSync.blocker === 'unknown-grade') return '保存しました。学年ロールは自動で外しません。';
+	if (typeof roleSync.queued === 'number' && roleSync.queued > 0) return '保存しました。学年ロールを反映します。';
+	return '保存しました。学年ロールは変更ありません。';
+}
+
 export function MemberDetailPanel({
 	discordId,
 	open: targetOpen,
@@ -83,17 +93,12 @@ export function MemberDetailPanel({
 				const response = await client.members[':discordId'].grade.$put({ param: { discordId }, json: { grade: input.grade } });
 				if (isAuthStatus(response.status)) return requireLogin();
 				const body = await readBody(response);
+				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
 				if (!response.ok) {
 					showToast(errorMessage(body, '学年を保存できませんでした', response.status), true);
 					return;
 				}
-				showToast(
-					missingMemberMessage(body) ??
-						(typeof body.message === 'string'
-							? plainMessage(body.message, memberName)
-							: `${memberName} を ${gradeText(input.grade)} にしました。`),
-				);
-				await queryClient.invalidateQueries({ queryKey: queryKeys.all() });
+				showToast(missingMemberMessage(body) ?? gradeSavedToast(body, input.grade));
 				return;
 			}
 			const response = await client.members[':discordId'].reset.$post({ param: { discordId } });
