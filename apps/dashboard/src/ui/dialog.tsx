@@ -20,8 +20,8 @@ function dialogViewTransitionStarter(): StartViewTransition | null {
 }
 
 function useDialogPresence(open: boolean, onOpenChangeComplete?: (open: boolean) => void) {
-	const [renderedOpen, setRenderedOpen] = useState(open);
-	const renderedOpenRef = useRef(open);
+	const [renderedOpen, setRenderedOpen] = useState(false);
+	const renderedOpenRef = useRef(false);
 	const openRef = useRef(open);
 	const completeRef = useRef(onOpenChangeComplete);
 	const activeRef = useRef(false);
