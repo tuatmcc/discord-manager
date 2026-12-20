@@ -9,8 +9,8 @@ function pending(overrides: Partial<PendingAction>): PendingAction {
 		id: 'pa_1',
 		actionId: 'member.register.execute',
 		input: {},
-		inputSignature: null,
-		fields: [],
+		inputSignature: 'signature',
+		fields: [{ label: '表示名', value: 'OKAZU' }],
 		summary: '入部申請: <@1>',
 		requestedBy: '1',
 		requestedAt: 1,
@@ -35,22 +35,6 @@ describe('承認依頼の通知', () => {
 		const result = await notifyPendingApproval({ channelId: 'c1', rest: { sendMessage } as unknown as DiscordRest, pending: pending({}) });
 
 		expect(result).toEqual({ id: 'm1' });
-	});
-
-	it('入部申請は旧形式の個人情報の項目名を送らない', async () => {
-		const text = await notifiedText(
-			pending({
-				input: { profile: { full_name: '岡図 太郎' } },
-				fields: [
-					{ label: '表示名', value: 'OKAZU' },
-					{ label: '学年', value: '学部4年' },
-					{ label: '個人情報', value: '本名 / 学籍番号' },
-				],
-			}),
-		);
-
-		expect(text).toContain('**表示名**\nOKAZU');
-		expect(text).not.toContain('個人情報');
 	});
 
 	it('見出しに含まれる申請の種類と申請者は項目として繰り返さない', async () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from './app';
-import { getAction } from './actions/registry';
+import { actionInputSignatureOf, getAction } from './actions/registry';
 import { ADMINISTRATOR, MANAGE_GUILD } from './discord/permissions';
 import { guildRoleCatalog } from './discord/roles';
 import { discordRestFor } from './discord/rest';
@@ -149,6 +149,9 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
+			username: 'okazu',
+			avatar: null,
+			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60_000,
 		});
@@ -177,6 +180,8 @@ describe('app', () => {
 		const member = await signSession('test-secret', {
 			userId: 'u1',
 			name: 'okazu',
+			username: 'okazu',
+			avatar: null,
 			inGuild: true,
 			canManage: false,
 			exp: Date.now() + 60_000,
@@ -185,7 +190,7 @@ describe('app', () => {
 		expect(forbidden.status).toBe(403);
 		await expect(forbidden.json()).resolves.toEqual({ error: 'forbidden', login: '/auth/login' });
 
-		const legacy = await signSession('test-secret', { userId: 'u1', name: 'okazu', exp: Date.now() + 60_000 } as never);
+		const legacy = await signSession('test-secret', { userId: 'u1', name: 'okazu', canManage: true, exp: Date.now() + 60_000 } as never);
 		const legacyResponse = await app.request('/api/members', { headers: { cookie: `dm_session=${legacy}` } }, env, executionCtx);
 		expect(legacyResponse.status).toBe(401);
 
@@ -241,6 +246,8 @@ describe('app', () => {
 			const token = await signSession('test-secret', {
 				userId: 'u1',
 				name: 'okazu',
+				username: 'okazu',
+				avatar: null,
 				inGuild,
 				canManage: false,
 				exp: Date.now() + 60_000,
@@ -264,6 +271,9 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
+			username: 'admin',
+			avatar: null,
+			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60_000,
 		});
@@ -297,6 +307,9 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
+			username: 'admin',
+			avatar: null,
+			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60_000,
 		});
@@ -305,7 +318,8 @@ describe('app', () => {
 			id: 'pa_grade',
 			actionId: 'member.grade',
 			input: { user: discordId, grade: 3 },
-			fields: [],
+			inputSignature: actionInputSignatureOf('member.grade'),
+			fields: [{ label: '対象', value: `<@${discordId}>` }],
 			summary: '学年の変更',
 			requestedBy: 'admin',
 			requestedAt: 1,
@@ -360,6 +374,9 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
+			username: 'admin',
+			avatar: null,
+			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60_000,
 		});
@@ -368,7 +385,8 @@ describe('app', () => {
 			id: 'pa_background',
 			actionId: 'year.rollover.start',
 			input: { fiscal_year: 2026 },
-			fields: [],
+			inputSignature: actionInputSignatureOf('year.rollover.start'),
+			fields: [{ label: '申請の種類', value: '一括進級' }],
 			summary: '2026年度の進級確認',
 			requestedBy: 'admin',
 			requestedAt: 1,
@@ -419,6 +437,9 @@ describe('app', () => {
 		const token = await signSession('test-secret', {
 			userId: 'admin',
 			name: 'admin',
+			username: 'admin',
+			avatar: null,
+			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60_000,
 		});
@@ -427,7 +448,8 @@ describe('app', () => {
 			id: 'pa_sync',
 			actionId: 'year.rollover.start',
 			input: { fiscal_year: 2026 },
-			fields: [],
+			inputSignature: actionInputSignatureOf('year.rollover.start'),
+			fields: [{ label: '申請の種類', value: '一括進級' }],
 			summary: '2026年度の進級確認',
 			requestedBy: 'admin',
 			requestedAt: 1,
@@ -1048,6 +1070,9 @@ describe('設定・ロール同期 API', () => {
 		const sessionValue = await signSession('test-session-secret', {
 			userId: '999999999999999999',
 			name: 'Admin',
+			username: 'admin',
+			avatar: null,
+			inGuild: true,
 			canManage: true,
 			exp: Date.now() + 60 * 60 * 1000,
 		});

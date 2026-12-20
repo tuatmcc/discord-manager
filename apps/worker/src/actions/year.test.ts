@@ -3,10 +3,13 @@ import type { StoreApi } from '../store/contract';
 import type { Member, MemberStatus, PromotionCampaign, PromotionTarget } from '../domain/types';
 import * as queries from '../agent/queries';
 import { withTestDatabase } from '../testing/test-database';
+import { ACTION_IDS } from '../domain/action-ids';
 import { formatJst } from '../domain/promotion';
+import { promotionUnreachableInputSignature } from '../store/promotion-unreachable';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
+import { actionInputSignatureOf } from './registry';
 import { yearRollover, yearRolloverStart } from './year';
 
 const ACTOR = '111111111111111111';
@@ -65,7 +68,13 @@ function context(
 		campaign?: PromotionCampaign;
 		targets?: PromotionTarget[];
 		origin?: string | undefined;
-		pendings?: { actionId: string; input: Record<string, unknown>; expiresAt: number }[];
+		pendings?: {
+			actionId: string;
+			input: Record<string, unknown>;
+			inputSignature: string;
+			fields: { label: string; value: string }[];
+			expiresAt: number;
+		}[];
 	} = {},
 ) {
 	const getSettings = vi.fn(async () => ({ fiscalStartMonth: 4, gradeRoleIds: {}, approvalChannelId: null, autoRollover: false }));
@@ -73,7 +82,7 @@ function context(
 	const getOpenPromotionCampaign = vi.fn(async () => options.open ?? null);
 	const getPromotionCampaign = vi.fn(async () => options.existing ?? null);
 	const listMembers = vi.fn(async () => options.members ?? []);
-	const startPromotionCampaign = vi.fn(async (fiscalYear: number, deadlineAt: number, origin: string | null) => ({
+	const startPromotionCampaign = vi.fn(async (fiscalYear: number, deadlineAt: number, origin: string) => ({
 		created: options.created ?? true,
 		campaign: options.campaign ?? { ...CAMPAIGN, fiscalYear, deadlineAt, origin },
 		targets: options.targets ?? [TARGET_ROW],
@@ -116,6 +125,7 @@ describe('year.rollover（プレビュー）', () => {
 		if (result.kind !== 'pending') throw new Error('pending を期待した');
 		expect(result.actionId).toBe('year.rollover.start');
 		expect(result.input).toEqual({ fiscal_year: 2026 });
+		expect(result.fields.find((field) => field.label === '申請の種類')?.value).toBe('一括進級');
 		expect(result.fields?.find((field) => field.label === '対象者')?.value).toContain('1 名');
 		expect(result.fields?.find((field) => field.label === '進める学年')?.value).toContain('学部2年 → 学部3年: 1 名');
 		expect(result.fields?.find((field) => field.label === '更新の受付期間')?.value).toContain('2週間');
@@ -140,7 +150,15 @@ describe('year.rollover（プレビュー）', () => {
 	it('同じ年度の承認待ちが開いていれば conflict で二重に作らない', async () => {
 		const { ctx } = context({
 			members: [member(TARGET, 2)],
-			pendings: [{ actionId: 'year.rollover.start', input: { fiscal_year: 2026 }, expiresAt: Date.now() + 1000 }],
+			pendings: [
+				{
+					actionId: 'year.rollover.start',
+					input: { fiscal_year: 2026 },
+					inputSignature: actionInputSignatureOf('year.rollover.start'),
+					fields: [{ label: '申請の種類', value: '一括進級' }],
+					expiresAt: Date.now() + 1000,
+				},
+			],
 		});
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
 		expect(result.kind).toBe('error');
@@ -152,7 +170,15 @@ describe('year.rollover（プレビュー）', () => {
 	it('別年度の承認待ちなら作れる', async () => {
 		const { ctx } = context({
 			members: [member(TARGET, 2)],
-			pendings: [{ actionId: 'year.rollover.start', input: { fiscal_year: 2025 }, expiresAt: Date.now() + 1000 }],
+			pendings: [
+				{
+					actionId: 'year.rollover.start',
+					input: { fiscal_year: 2025 },
+					inputSignature: actionInputSignatureOf('year.rollover.start'),
+					fields: [{ label: '申請の種類', value: '一括進級' }],
+					expiresAt: Date.now() + 1000,
+				},
+			],
 		});
 		const result = await yearRollover.run(ctx, { fiscal_year: 2026 });
 		expect(result.kind).toBe('pending');
@@ -179,6 +205,12 @@ describe('year.rollover（プレビュー）', () => {
 		if (done.kind !== 'error') return;
 		expect(done.code).toBe('conflict');
 		expect(replyText(done)).toContain('実行済み');
+	});
+});
+
+describe('member.promotion.unreachable', () => {
+	it('DM 送信失敗の承認待ちに付ける署名は action の署名と一致する', () => {
+		expect(promotionUnreachableInputSignature).toBe(actionInputSignatureOf(ACTION_IDS.memberPromotionUnreachable));
 	});
 });
 
@@ -241,7 +273,7 @@ describe('year.rollover（実際の登録情報）', () => {
 				getOpenPromotionCampaign: async () => queries.getOpenPromotionCampaign(db),
 				getPromotionCampaign: async (fiscalYear: number) => queries.getPromotionCampaign(db, fiscalYear),
 				listMembers: async (filter?: { status?: MemberStatus; grade?: number }) => queries.listMembers(db, filter),
-				startPromotionCampaign: async (fiscalYear: number, deadlineAt: number, origin: string | null) =>
+				startPromotionCampaign: async (fiscalYear: number, deadlineAt: number, origin: string) =>
 					queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin }),
 				enqueueRoleResync: async () => ({ enqueued: 1 }),
 				recordAudit: async () => {},

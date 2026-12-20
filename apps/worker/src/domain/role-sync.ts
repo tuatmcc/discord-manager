@@ -1,5 +1,5 @@
 import type { Settings } from './types';
-import { storedGradeLabel } from './grade';
+import { gradeLabel } from './grade';
 
 export type RoleDriftBlocker = 'unknown-grade' | 'no-mapping' | 'missing-role';
 
@@ -97,7 +97,7 @@ export type RoleDriftFacts = {
 
 export function describeRoleDrift(params: { userId: string; drift: RoleDrift; facts?: RoleDriftFacts }): string[] {
 	const { userId, drift, facts } = params;
-	const gradeText = drift.grade === null ? '学年不明' : storedGradeLabel(drift.grade);
+	const gradeText = drift.grade === null ? '学年不明' : gradeLabel(drift.grade);
 	const expectedLabel =
 		drift.blocker === 'unknown-grade'
 			? facts?.status !== undefined && facts.status !== 'active'
@@ -114,7 +114,7 @@ export function describeRoleDrift(params: { userId: string; drift: RoleDrift; fa
 	const lines = [`**<@${userId}>** ${gradeText}`];
 	if (facts) {
 		const statusText = facts.status === undefined ? '' : ` / 状態: ${facts.status}`;
-		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : storedGradeLabel(facts.grade)}${statusText}`);
+		lines.push(`登録情報: ${facts.grade === null ? '学年不明' : gradeLabel(facts.grade)}${statusText}`);
 	}
 	lines.push(`期待されるロール: ${expectedLabel}`);
 

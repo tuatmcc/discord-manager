@@ -348,7 +348,7 @@ export function getOpenPromotionCampaign(db: Database): PromotionCampaign | null
  */
 export function startPromotionCampaign(
 	db: Database,
-	input: { fiscalYear: number; startedAt: number; deadlineAt: number; origin: string | null },
+	input: { fiscalYear: number; startedAt: number; deadlineAt: number; origin: string },
 ): { created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] } {
 	const open = getOpenPromotionCampaign(db);
 	if (open) return { created: false, campaign: open, targets: listPromotionTargets(db, open.fiscalYear) };

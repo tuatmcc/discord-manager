@@ -38,7 +38,7 @@ export type Reply =
 export type PendingRequest = {
 	kind: 'pending';
 	summary: string;
-	fields?: PendingField[];
+	fields: PendingField[];
 	actionId?: ActionId;
 	input?: Record<string, unknown>;
 };

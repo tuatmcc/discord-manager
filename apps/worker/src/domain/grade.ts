@@ -16,19 +16,10 @@ export function isAssignableGrade(grade: number): boolean {
 	return GRADE_LABELS.has(grade);
 }
 
-/** 保存済みの学年として扱える値。旧データの掃除のため、割り当てない番号も含む。 */
-export function isStoredGrade(grade: number): boolean {
-	return Number.isInteger(grade) && grade >= 1 && grade <= 99;
-}
-
 export function gradeLabel(grade: number): string {
 	const label = GRADE_LABELS.get(grade);
 	if (label === undefined) throw new Error(`学年 ${grade} は使用できません（1〜6 と ${OB_OG_GRADE} のみ使用できます）`);
 	return label;
-}
-
-export function storedGradeLabel(grade: number): string {
-	return GRADE_LABELS.get(grade) ?? `${grade}年`;
 }
 
 export function assertAssignableGrade(grade: number): number {

@@ -5,27 +5,14 @@ import type { PendingAction, PendingField, PendingState } from '../domain/types'
 import { ButtonStyle, type APIMessageTopLevelComponent } from 'discord-api-types/v10';
 import { logError } from '../discord/errors';
 import { container, plainText, text, textButton, truncate, v2Message } from '../discord/components';
-import { isStoredGrade } from '../domain/grade';
+import { isAssignableGrade } from '../domain/grade';
 import { encodeComponentId } from '../discord/component-id';
 import { PENDING_APPROVE_COMPONENT_ID, PENDING_DENY_COMPONENT_ID } from './ids';
-import { resolvedPendingFields, resolvedPendingTitle, visiblePendingFields } from '../discord/pending-presentation';
+import { resolvedPendingFields, resolvedPendingTitle } from '../discord/pending-presentation';
 import { deliverPendingApproval } from '../discord/pending-notification';
 import { detailView } from '../discord/views';
 
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * 撤去済み入部モーダルの custom_id。Discord に残った古いボタンは送信時の custom_id をそのまま送るため、案内を返す。
- * https://discord.com/developers/docs/interactions/receiving-and-responding
- */
-const LEGACY_APPLY_ACTIONS = new Set([
-	'member.submit',
-	'member.submit.step2',
-	'member.submit.step3',
-	'member.apply.step2',
-	'member.apply.step3',
-	'member.apply.cancel',
-]);
 
 export type ActionExecutionContext = Omit<ActionContext, 'approval'> & {
 	defer?: (task: Promise<unknown>) => void;
@@ -48,10 +35,6 @@ function freezeInput(value: unknown): Record<string, unknown> {
 	return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
-function pendingFieldsOrSummary(pending: PendingAction, fields: PendingField[] = visiblePendingFields(pending)): PendingField[] {
-	return fields.length > 0 ? fields : [{ label: '内容', value: pending.summary }];
-}
-
 function pendingView(args: {
 	pending: PendingAction;
 	canApprove: boolean;
@@ -72,7 +55,7 @@ function pendingView(args: {
 		components: detailView({
 			title: args.title ?? '承認待ち',
 			description: args.description,
-			fields: pendingFieldsOrSummary(args.pending, args.fields),
+			fields: args.fields ?? args.pending.fields,
 			inlineFields: args.inlineFields,
 			footer:
 				args.footer ??
@@ -90,12 +73,6 @@ async function runActionById(
 ): Promise<{ reply: Reply; pending: PendingAction | null }> {
 	const action = getAction(actionId);
 	if (!action) {
-		if (LEGACY_APPLY_ACTIONS.has(actionId)) {
-			return {
-				reply: errorNotice('invalid', '入部申請は Web フォームに移りました。`/member apply` から開き直してください。'),
-				pending: null,
-			};
-		}
 		return { reply: errorNotice('invalid', `action \`${actionId}\` は登録されていません。`), pending: null };
 	}
 
@@ -199,8 +176,7 @@ async function syncApprovalMessages(
 function pendingUnusableReason(pending: PendingAction, action: ReturnType<typeof getAction>): string | null {
 	if (!action) return 'この申請の操作は提供を終了しました。もう一度申請してください。';
 	if (isPendingExecutable(pending)) return null;
-	const signature = pending.inputSignature;
-	if (signature !== null && signature !== undefined && signature !== actionInputSignature(action)) {
+	if (pending.inputSignature !== actionInputSignature(action)) {
 		return 'この申請は作成後に操作の形式が変わったため実行できません。お手数ですがもう一度申請してください。';
 	}
 	return 'この申請の内容を読み取れませんでした。もう一度申請してください。';
@@ -279,7 +255,7 @@ export async function resolvePendingAction(args: ActionExecutionContext, verb: '
 
 function auditTarget(input: Record<string, unknown>): string | undefined {
 	if (typeof input.user === 'string' && /^\d{17,20}$/.test(input.user)) return input.user;
-	if (typeof input.grade === 'number' && isStoredGrade(input.grade)) return String(input.grade);
+	if (typeof input.grade === 'number' && isAssignableGrade(input.grade)) return String(input.grade);
 	return undefined;
 }
 

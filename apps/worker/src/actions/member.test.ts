@@ -48,8 +48,7 @@ describe('member.register.execute', () => {
 			username: 'okazu',
 			display_name: 'OKAZU',
 			grade: 3,
-			full_name: '岡図 太郎',
-			student_id: '1234567',
+			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 			activate: true,
 		});
 		const body = replyText(reply);

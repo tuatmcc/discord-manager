@@ -8,11 +8,6 @@ import { pendingDetailFields, pendingTitle } from './pending-presentation';
 import type { DiscordRest } from './rest';
 import { detailView } from './views';
 
-function fallbackFields(pending: PendingAction): { label: string; value: string }[] {
-	const rest = pending.summary.split('\n').slice(1).join('\n').trim();
-	return rest === '' ? [] : [{ label: '内容', value: rest }];
-}
-
 export async function notifyPendingApproval(args: {
 	channelId: string;
 	rest: DiscordRest;
@@ -20,10 +15,9 @@ export async function notifyPendingApproval(args: {
 	footer?: string;
 }): Promise<{ id: string }> {
 	const { pending } = args;
-	const fields = pendingDetailFields(pending);
 	const components = detailView({
 		title: pendingTitle(pending),
-		fields: fields.length > 0 ? fields : fallbackFields(pending),
+		fields: pendingDetailFields(pending),
 		footer: args.footer ?? '承認すると実行します。内容を確認してから押してください。',
 		buttons: [
 			textButton(encodeComponentId(PENDING_APPROVE_COMPONENT_ID, pending.id), '承認', ButtonStyle.Success),

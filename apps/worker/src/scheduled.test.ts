@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Member, PromotionCampaign } from './domain/types';
 import type { DiscordRest } from './discord/rest';
 import type { StoreApi } from './store/contract';
+import { actionInputSignatureOf } from './actions/registry';
 import { runAutoRolloverIfDue } from './scheduled';
 
 const TARGET = '222222222222222222';
@@ -34,15 +35,21 @@ function harness(
 		autoRollover?: boolean;
 		fiscalStartMonth?: number;
 		existing?: PromotionCampaign | null;
-		pendings?: { actionId: string; input: Record<string, unknown>; expiresAt: number }[];
+		pendings?: {
+			actionId: string;
+			input: Record<string, unknown>;
+			inputSignature: string;
+			fields: { label: string; value: string; emphasis?: boolean }[];
+			expiresAt: number;
+		}[];
 	} = {},
 ) {
 	const createPending = vi.fn(async (input: Record<string, unknown>) => ({
 		id: 'pa_test',
 		actionId: input.actionId,
 		input: input.input,
-		inputSignature: null,
-		fields: input.fields ?? [],
+		inputSignature: input.inputSignature,
+		fields: input.fields,
 		summary: input.summary,
 		requestedBy: input.requestedBy,
 		requestedAt: Date.now(),
@@ -116,7 +123,15 @@ describe('runAutoRolloverIfDue', () => {
 
 	it('同じ年度の承認待ちが開いていれば作らない', async () => {
 		const { createPending, run } = harness({
-			pendings: [{ actionId: 'year.rollover.start', input: { fiscal_year: 2026 }, expiresAt: Date.now() + 1000 }],
+			pendings: [
+				{
+					actionId: 'year.rollover.start',
+					input: { fiscal_year: 2026 },
+					inputSignature: actionInputSignatureOf('year.rollover.start'),
+					fields: [{ label: '申請の種類', value: '一括進級' }],
+					expiresAt: Date.now() + 1000,
+				},
+			],
 		});
 
 		await expect(run('2026-04-01T03:00:00+09:00')).resolves.toBe(false);

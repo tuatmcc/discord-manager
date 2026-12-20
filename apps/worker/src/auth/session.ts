@@ -5,11 +5,11 @@ export const SESSION_COOKIE = 'dm_session';
 export type SessionPayload = {
 	userId: string;
 	name: string;
-	username?: string;
+	username: string;
 	/** Discord のアバターハッシュ。未設定なら null。 */
-	avatar?: string | null;
+	avatar: string | null;
 	/** サーバーに参加しているか（bot で確認した結果）。判定できなければ null。 */
-	inGuild?: boolean | null;
+	inGuild: boolean | null;
 	canManage: boolean;
 	/** 有効期限（epoch ms）。 */
 	exp: number;
@@ -29,6 +29,9 @@ export async function verifySession(secret: string, value: string, now: number =
 	const payload = (await verifyPayload(secret, value)) as SessionPayload | null;
 	if (!payload) return null;
 	if (typeof payload.userId !== 'string' || typeof payload.exp !== 'number') return null;
+	if (typeof payload.name !== 'string' || typeof payload.username !== 'string') return null;
+	if (payload.avatar !== null && typeof payload.avatar !== 'string') return null;
+	if (payload.inGuild !== null && typeof payload.inGuild !== 'boolean') return null;
 	if (typeof payload.canManage !== 'boolean') return null;
 	if (payload.exp <= now) return null;
 	return payload;

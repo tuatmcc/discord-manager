@@ -88,8 +88,8 @@ export const pendingActions = sqliteTable(
 		id: text('id').primaryKey(),
 		actionId: text('action_id').notNull(),
 		inputJson: text('input_json').notNull(),
-		inputSignature: text('input_signature'),
-		fieldsJson: text('fields_json'),
+		inputSignature: text('input_signature').notNull(),
+		fieldsJson: text('fields_json').notNull(),
 		summary: text('summary').notNull(),
 		requestedBy: text('requested_by').notNull(),
 		requestedAt: integer('requested_at').notNull(),
@@ -170,7 +170,7 @@ export const promotionCampaigns = sqliteTable('promotion_campaigns', {
 	deadlineAt: integer('deadline_at').notNull(),
 	closedAt: integer('closed_at'),
 	unreachableReportedAt: integer('unreachable_reported_at'),
-	origin: text('origin'),
+	origin: text('origin').notNull(),
 });
 
 export const promotionTargets = sqliteTable(

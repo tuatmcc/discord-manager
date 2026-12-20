@@ -57,13 +57,6 @@ describe('一括進級の DM', () => {
 		expect(plainText(promotionDmComponents(CAMPAIGN, target(6, 10)))).toContain('修士2年からOB・OGに更新しました。');
 	});
 
-	it('origin が無い古いキャンペーンではリンクを出さない', () => {
-		const legacy = { ...CAMPAIGN, origin: null };
-		const view = promotionDmComponents(legacy, target(2, 3));
-		expect(plainText(view)).not.toContain('/apply');
-		expect(flatten(view).some((component) => component.type === ComponentType.Button)).toBe(false);
-	});
-
 	it('メッセージは Components v2 で組む（DM でも ephemeral を付けない）', () => {
 		const message = promotionDmMessage(CAMPAIGN, target(3, 4));
 		expect(message.flags).toBe(1 << 15);

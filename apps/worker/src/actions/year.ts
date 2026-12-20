@@ -7,6 +7,7 @@ import type { ActionErrorCode, Reply } from './types';
 import { gradeLabel } from '../domain/grade';
 import { promotionFiscalYearOf } from '../domain/fiscal-year';
 import { formatJst, isPromotionTarget, promotionPreview, PROMOTION_DEADLINE_MS } from '../domain/promotion';
+import { promotionUnreachableInput } from '../store/promotion-unreachable';
 
 function reply(body: string): Reply {
 	return { kind: 'reply', components: [container([text(body)]), separator()] };
@@ -70,6 +71,7 @@ export const yearRollover = defineAction({
 		);
 
 		const fields: PendingField[] = [
+			{ label: '申請の種類', value: '一括進級' },
 			{ label: '対象年度', value: `${fiscalYear}年度` },
 			{ label: '対象者', value: `${targets.length} 名（学部1〜修士2の在籍者）` },
 			{ label: '進める学年', value: transitions.join(' / '), emphasis: true },
@@ -159,10 +161,7 @@ export const memberPromotionUnreachable = defineAction({
 	permission: 'admin',
 	surfaces: {},
 	internal: true,
-	input: z.object({
-		fiscal_year: z.coerce.number().int().describe('対象年度'),
-		discord_ids: z.array(z.string()).optional().describe('DM を送れなかった人の Discord ユーザー ID 一覧'),
-	}),
+	input: promotionUnreachableInput,
 	async run(ctx, input) {
 		const ids = input.discord_ids ?? [];
 		await ctx.store.recordAudit({

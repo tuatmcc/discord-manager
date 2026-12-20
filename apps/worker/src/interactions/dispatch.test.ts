@@ -7,7 +7,7 @@ import { defaultSettings } from '../agent/queries';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionId } from '../actions/ids';
-import { defineAction } from '../actions/registry';
+import { actionInputSignatureOf, defineAction } from '../actions/registry';
 import type { ActionDefinition, Actor } from '../actions/types';
 import { dispatchActionForApi, resolvePendingForApi } from '../api/actions';
 import { dispatch } from './dispatch';
@@ -148,8 +148,8 @@ function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi 
 					id: 'pa_apply',
 					actionId: 'member.register.execute',
 					input: { user: input.user },
-					inputSignature: null,
-					fields: [],
+					inputSignature: actionInputSignatureOf('member.register.execute'),
+					fields: [{ label: '申請の種類', value: '入部申請' }],
 					summary: '入部申請',
 					requestedBy: input.user,
 					requestedAt: Date.now(),
@@ -163,8 +163,8 @@ function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi 
 		async createPending(input: {
 			actionId: string;
 			input: Record<string, unknown>;
-			inputSignature?: string | null;
-			fields?: PendingAction['fields'];
+			inputSignature: string;
+			fields: PendingAction['fields'];
 			summary: string;
 			requestedBy: string;
 		}) {
@@ -172,8 +172,8 @@ function fakeStore(options: { applied?: MemberRoleApplyResult } = {}): StoreApi 
 				id: `pa_${pending.size + 1}`,
 				actionId: input.actionId,
 				input: input.input,
-				inputSignature: input.inputSignature ?? null,
-				fields: input.fields ?? [],
+				inputSignature: input.inputSignature,
+				fields: input.fields,
 				summary: input.summary,
 				requestedBy: input.requestedBy,
 				requestedAt: Date.now(),
@@ -228,7 +228,14 @@ describe('API からの承認', () => {
 		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
 		const actionId = `test.concurrent.${first}.${second}`;
 		defineTestAction({ id: actionId, description: 'test', permission: 'member', input: z.object({}), run });
-		const pending = await store.createPending({ actionId, input: {}, summary: '申請', requestedBy: member.id });
+		const pending = await store.createPending({
+			actionId,
+			input: {},
+			inputSignature: actionInputSignatureOf(actionId),
+			fields: [{ label: '内容', value: '申請' }],
+			summary: '申請',
+			requestedBy: member.id,
+		});
 		const args = { actor: admin, store, rest: testRest };
 		const [winner, loser] = await Promise.all([
 			resolvePendingForApi(args, first, pending.id),
@@ -261,12 +268,12 @@ describe('API からの承認', () => {
 		const created = await store.createPending({
 			actionId,
 			input: { profile: { full_name: '岡図 太郎' } },
+			inputSignature: actionInputSignatureOf(actionId),
 			fields: [
 				{ label: '申請の種類', value: '入部申請' },
 				{ label: '申請者', value: `<@${member.id}>` },
 				{ label: '表示名', value: 'OKAZU' },
 				{ label: '学年', value: '学部4年' },
-				{ label: '個人情報', value: '本名' },
 			],
 			summary: `入部申請: <@${member.id}>`,
 			requestedBy: member.id,
@@ -319,6 +326,8 @@ describe('API からの承認', () => {
 		const created = await store.createPending({
 			actionId: 'test.background',
 			input: { target: 'okazu' },
+			inputSignature: actionInputSignatureOf('test.background'),
+			fields: [{ label: '対象', value: 'okazu' }],
 			summary: 'okazu を処理する',
 			requestedBy: member.id,
 		});
@@ -356,6 +365,8 @@ describe('API からの承認', () => {
 		const created = await store.createPending({
 			actionId: 'test.backgroundSync',
 			input: { target: 'okazu' },
+			inputSignature: actionInputSignatureOf('test.backgroundSync'),
+			fields: [{ label: '対象', value: 'okazu' }],
 			summary: 'okazu を処理する',
 			requestedBy: member.id,
 		});
@@ -381,6 +392,8 @@ describe('API からの承認', () => {
 		const created = await store.createPending({
 			actionId: 'test.throwsOnApprove',
 			input: { target: 'okazu' },
+			inputSignature: actionInputSignatureOf('test.throwsOnApprove'),
+			fields: [{ label: '対象', value: 'okazu' }],
 			summary: 'okazu を処理する',
 			requestedBy: member.id,
 		});
@@ -406,7 +419,13 @@ defineTestAction({
 	permission: 'member',
 	input: z.object({ target: z.string() }),
 	async run(ctx, input) {
-		if (ctx.approval === null) return { kind: 'pending', summary: `${input.target} を処理する` };
+		if (ctx.approval === null) {
+			return {
+				kind: 'pending',
+				summary: `${input.target} を処理する`,
+				fields: [{ label: '内容', value: `${input.target} を処理する` }],
+			};
+		}
 		return { kind: 'reply', components: [{ type: 10, content: `approved by ${ctx.approval.approvedBy}` }] };
 	},
 });
@@ -518,21 +537,6 @@ describe('dispatch', () => {
 		if (reply.kind !== 'error') throw new Error('error を期待した');
 		expect(reply.code).toBe('invalid');
 		expect(firstText(reply.components)).toContain('入力内容に誤りがあります');
-	});
-
-	it('撤去した入部モーダルのボタンには Web フォームへの案内を返す', async () => {
-		for (const actionId of ['member.submit', 'member.submit.step2', 'member.submit.step3', 'member.apply.step2', 'member.apply.cancel']) {
-			const reply = await dispatch({
-				actor: member,
-				resolved: { kind: 'action', actionId, input: {} },
-				store: fakeStore(),
-				rest: testRest,
-			});
-			if (reply.kind !== 'error') throw new Error('error を期待した');
-			expect(reply.code).toBe('invalid');
-			expect(firstText(reply.components)).toContain('Web フォームに移りました');
-			expect(firstText(reply.components)).toContain('/member apply');
-		}
 	});
 
 	it('pending を返すと承認ボタンつきの応答になる', async () => {
@@ -698,11 +702,10 @@ describe('dispatch', () => {
 				username: 'okazu',
 				display_name: 'OKAZU',
 				grade: 2,
-				full_name: '岡図 太郎',
-				student_id: '1234567',
 				profile: { full_name: '岡図 太郎', student_id: '1234567', email: 'okazu@example.com' },
 				activate: true,
 			},
+			inputSignature: actionInputSignatureOf('member.register.execute'),
 			fields: [
 				{ label: '申請の種類', value: '入部申請' },
 				{ label: '申請者', value: '<@111111111111111111>' },
@@ -740,6 +743,8 @@ describe('dispatch', () => {
 		const created = await store.createPending({
 			actionId: 'test.needsApproval',
 			input: { target: 'okazu' },
+			inputSignature: actionInputSignatureOf('test.needsApproval'),
+			fields: [{ label: '内容', value: 'okazu を処理する' }],
 			summary: 'okazu を処理する',
 			requestedBy: member.id,
 		});
@@ -761,6 +766,8 @@ describe('dispatch', () => {
 		const created = await store.createPending({
 			actionId: 'test.needsApproval',
 			input: { target: 'okazu' },
+			inputSignature: actionInputSignatureOf('test.needsApproval'),
+			fields: [{ label: '内容', value: 'okazu を処理する' }],
 			summary: 'okazu を処理する',
 			requestedBy: member.id,
 		});
@@ -792,6 +799,7 @@ describe('dispatch', () => {
 					actionId: 'test.needsApproval' as ActionId,
 					input: { target: input.name },
 					summary: `${input.name} の申請`,
+					fields: [{ label: '申請者', value: `<@${input.name}>` }],
 				};
 			},
 		});
@@ -832,27 +840,16 @@ describe('dispatch', () => {
 	});
 
 	it('未登録の action id は通知だけ返す', async () => {
-		const reply = await dispatch({
-			actor: admin,
-			resolved: { kind: 'action', actionId: 'nope', input: {} },
-			store: fakeStore(),
-			rest: testRest,
-		});
-		if (reply.kind !== 'error') throw new Error('error を期待した');
-		expect(reply.code).toBe('invalid');
-		expect(firstText(reply.components)).toContain('登録されていません');
-	});
-
-	it('ダッシュボードに移した操作は案内を返す（古いコマンド登録）', async () => {
-		for (const actionId of ['gradeRole.set', 'gradeRole.clear', 'member.grade', 'member.sync', 'year.rollover']) {
+		for (const actionId of ['nope', 'member.submit', 'member.apply.step2', 'member.apply.cancel']) {
 			const reply = await dispatch({
 				actor: admin,
 				resolved: { kind: 'action', actionId, input: {} },
 				store: fakeStore(),
 				rest: testRest,
 			});
-			if (reply.kind !== 'reply') throw new Error('reply を期待した');
-			expect(firstText(reply.components), actionId).toContain('ダッシュボード');
+			if (reply.kind !== 'error') throw new Error('error を期待した');
+			expect(reply.code, actionId).toBe('invalid');
+			expect(firstText(reply.components), actionId).toContain(`action \`${actionId}\` は登録されていません`);
 		}
 	});
 
@@ -1055,6 +1052,7 @@ describe('action の成否を監査に残す', () => {
 			actionId: 'test.signatureChanged',
 			input: { legacy: 'okazu' },
 			inputSignature: 'old-signature',
+			fields: [{ label: '内容', value: '古い形式の申請' }],
 			summary: '古い形式の申請',
 			requestedBy: member.id,
 		});
@@ -1088,6 +1086,7 @@ describe('action の成否を監査に残す', () => {
 			actionId: 'test.signatureCompatible',
 			input: { current: 'okazu' },
 			inputSignature: 'old-signature',
+			fields: [{ label: '内容', value: '互換に見える申請' }],
 			summary: '互換に見える申請',
 			requestedBy: member.id,
 		});
@@ -1114,6 +1113,7 @@ describe('action の成否を監査に残す', () => {
 			actionId: 'test.signatureDeny',
 			input: { legacy: 'okazu' },
 			inputSignature: 'old-signature',
+			fields: [{ label: '内容', value: '古い形式の申請' }],
 			summary: '古い形式の申請',
 			requestedBy: member.id,
 		});
@@ -1130,6 +1130,8 @@ describe('action の成否を監査に残す', () => {
 		const created = await store.createPending({
 			actionId: 'test.removedAction',
 			input: {},
+			inputSignature: 'old-signature',
+			fields: [{ label: '内容', value: '終了した操作の申請' }],
 			summary: '終了した操作の申請',
 			requestedBy: member.id,
 		});
@@ -1142,7 +1144,7 @@ describe('action の成否を監査に残す', () => {
 		expect((await store.getPending(created.id))?.state).toBe('expired');
 	});
 
-	it('署名の無い古い申請でも、読めない入力は期限切れにする', async () => {
+	it('署名が一致しても読めない入力は期限切れにする', async () => {
 		const { store } = storeWithAudits();
 		defineTestAction({
 			id: 'test.legacySignature',
@@ -1154,8 +1156,9 @@ describe('action の成否を監査に残す', () => {
 		const created = await store.createPending({
 			actionId: 'test.legacySignature',
 			input: { legacy: 'okazu' },
-			inputSignature: null,
-			summary: '署名の無い申請',
+			inputSignature: actionInputSignatureOf('test.legacySignature'),
+			fields: [{ label: '内容', value: '読めない入力の申請' }],
+			summary: '読めない入力の申請',
 			requestedBy: member.id,
 		});
 
@@ -1171,6 +1174,8 @@ describe('action の成否を監査に残す', () => {
 		const created = await store.createPending({
 			actionId: 'test.approvalError',
 			input: { target: 'okazu' },
+			inputSignature: actionInputSignatureOf('test.approvalError'),
+			fields: [{ label: '内容', value: 'okazu を処理する' }],
 			summary: 'okazu を処理する',
 			requestedBy: member.id,
 		});

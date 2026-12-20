@@ -5,8 +5,8 @@ import { ACTION_IDS } from './ids';
 import { logError } from '../discord/errors';
 import { container, separator, text, truncate } from '../discord/components';
 import type { ActionErrorCode, Reply } from './types';
-import { gradeLabel, storedGradeLabel } from '../domain/grade';
-import { assignableGradeInput, storedGradeInput } from './grade-input';
+import { gradeLabel } from '../domain/grade';
+import { assignableGradeInput } from './grade-input';
 import { approvalChannels } from '../discord/channels';
 
 const snowflakeId = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
@@ -69,10 +69,7 @@ export const gradeRoleSet = defineAction({
 			return errorReply('unavailable', '学年ロールの設定を保存できませんでした。時間をおいてもう一度試してください。');
 		}
 		if (result.conflictGrade !== null) {
-			return errorReply(
-				'conflict',
-				`${storedGradeLabel(result.conflictGrade)} はすでにこのロールを使っています。先にそちらを外してください。`,
-			);
+			return errorReply('conflict', `${gradeLabel(result.conflictGrade)} はすでにこのロールを使っています。先にそちらを外してください。`);
 		}
 		return reply(
 			[
@@ -96,7 +93,7 @@ export const gradeRoleClear = defineAction({
 	destructive: true,
 	idempotent: true,
 	input: z.object({
-		grade: storedGradeInput.describe('対応を削除する学年'),
+		grade: assignableGradeInput.describe('対応を削除する学年'),
 	}),
 	async run(ctx, input) {
 		let result;
@@ -108,10 +105,10 @@ export const gradeRoleClear = defineAction({
 		}
 		return reply(
 			[
-				`**${storedGradeLabel(input.grade)}** の対応を削除しました。`,
+				`**${gradeLabel(input.grade)}** の対応を削除しました。`,
 				result.enqueued > 0
-					? `在籍中の${storedGradeLabel(input.grade)}の部員 ${result.enqueued} 人の再同期を開始しました。`
-					: `在籍中の${storedGradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
+					? `在籍中の${gradeLabel(input.grade)}の部員 ${result.enqueued} 人の再同期を開始しました。`
+					: `在籍中の${gradeLabel(input.grade)}の部員がいないため、反映するロールはありません。`,
 			].join('\n'),
 			{ settings: result.settings },
 		);
@@ -196,6 +193,7 @@ export const memberReset = defineAction({
 		}
 
 		const fields = [
+			{ label: '申請の種類', value: '登録の削除' },
 			{ label: '対象', value: `<@${input.user}>` },
 			{
 				label: '登録情報',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertAssignableGrade, gradeLabel, GRADE_OPTIONS, isAssignableGrade, OB_OG_GRADE, storedGradeLabel } from './grade';
+import { assertAssignableGrade, gradeLabel, GRADE_OPTIONS, isAssignableGrade, OB_OG_GRADE } from './grade';
 
 describe('学年の表記', () => {
 	it('学部1〜4・修士1〜2・OB・OG の7件', () => {
@@ -25,11 +25,6 @@ describe('学年の表記', () => {
 		for (const grade of [0, 7, 8, 9, 11]) {
 			expect(() => gradeLabel(grade)).toThrow(/使用できません/);
 		}
-	});
-
-	it('保存済みの 7〜9 は番号のまま表示する', () => {
-		expect(storedGradeLabel(7)).toBe('7年');
-		expect(storedGradeLabel(1)).toBe('学部1年');
 	});
 });
 

@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { getClientSecret, getDiscordBotToken, getDiscordClientId, getSessionSecret, NOT_CONFIGURED } from './env';
+import { getClientSecret, getDiscordBotToken, getDiscordClientId, getSessionSecret } from './env';
 
 function env(values: Record<string, string | undefined>): Env {
 	return values as unknown as Env;
 }
 
 describe('env', () => {
-	it('getClientSecret は未設定・空・プレースホルダを null として扱う', () => {
+	it('getClientSecret は未設定・空を null として扱う', () => {
 		expect(getClientSecret(env({}))).toBeNull();
 		expect(getClientSecret(env({ DISCORD_CLIENT_SECRET: '' }))).toBeNull();
-		expect(getClientSecret(env({ DISCORD_CLIENT_SECRET: NOT_CONFIGURED }))).toBeNull();
 		expect(getClientSecret(env({ DISCORD_CLIENT_SECRET: 'secret' }))).toBe('secret');
 	});
 

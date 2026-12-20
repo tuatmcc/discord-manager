@@ -50,7 +50,7 @@ describe('入部フォームの検証', () => {
 describe('承認待ちの組み立て', () => {
 	const form = applyFormSchema.parse(valid);
 
-	it('個人情報は input にだけ入れ、表示には出さない', () => {
+	it('個人情報は profile にだけ入れ、表示には出さない', () => {
 		const pending = buildApplyPending({
 			user: '111111111111111111',
 			displayName: 'OKAZU',
@@ -65,11 +65,13 @@ describe('承認待ちの組み立て', () => {
 			display_name: 'OKAZU',
 			username: 'okazu',
 			grade: 2,
-			full_name: '岡図 太郎',
-			student_id: '1234567',
 			activate: true,
 		});
+		expect(pending.input).not.toHaveProperty('full_name');
+		expect(pending.input).not.toHaveProperty('student_id');
 		const profile = pending.input.profile as Record<string, string>;
+		expect(profile.full_name).toBe('岡図 太郎');
+		expect(profile.student_id).toBe('1234567');
 		expect(profile.email).toBe('okazu@st.go.tuat.ac.jp');
 		expect(pending.summary).not.toContain('岡図');
 		expect(pending.summary).not.toContain('1234567');

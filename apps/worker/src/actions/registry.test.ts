@@ -85,12 +85,11 @@ describe('isPendingExecutable', () => {
 		expect(isPendingExecutable({ actionId: definition.id, input: { user: 'u' }, inputSignature: 'old' })).toBe(false);
 	});
 
-	it('署名が無い古い申請は、入力が読めるかで判定する', () => {
-		expect(isPendingExecutable({ actionId: definition.id, input: { user: 'u' }, inputSignature: null })).toBe(true);
-		expect(isPendingExecutable({ actionId: definition.id, input: {}, inputSignature: null })).toBe(false);
+	it('署名が一致しても入力が読めなければ実行できない', () => {
+		expect(isPendingExecutable({ actionId: definition.id, input: {}, inputSignature: signature })).toBe(false);
 	});
 
 	it('action が無ければ実行できない', () => {
-		expect(isPendingExecutable({ actionId: 'test.missingAction', input: {}, inputSignature: null })).toBe(false);
+		expect(isPendingExecutable({ actionId: 'test.missingAction', input: {}, inputSignature: 'old' })).toBe(false);
 	});
 });

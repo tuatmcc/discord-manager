@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { actionInputSignatureOf } from '../actions/registry';
+import '../actions/index';
 import {
 	addPromotionTargets,
 	clearGradeRole,
@@ -382,19 +384,25 @@ describe('resetStats / resetMember', () => {
 			profile: { full_name: '岡図 太郎', student_id: '1234567' },
 		});
 		upsertYearRecord(db, { discordId, fiscalYear: 2026, grade: 3, status: 'active', note: null, recordedAt: 1 });
+		const signature = actionInputSignatureOf('member.register.execute');
+		const fieldsJson = JSON.stringify([{ label: '申請の種類', value: '入部申請' }]);
 		db.exec(
-			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
-				 VALUES (?, 'member.register.execute', ?, 's', ?, 0, ?, 'open')`,
+			`INSERT INTO pending_actions (id, action_id, input_json, input_signature, fields_json, summary, requested_by, requested_at, expires_at, state)
+				 VALUES (?, 'member.register.execute', ?, ?, ?, 's', ?, 0, ?, 'open')`,
 			`pa_self_${discordId}`,
 			JSON.stringify({ user: discordId }),
+			signature,
+			fieldsJson,
 			discordId,
 			Date.now() + 60_000,
 		);
 		db.exec(
-			`INSERT INTO pending_actions (id, action_id, input_json, summary, requested_by, requested_at, expires_at, state)
-				 VALUES (?, 'member.register.execute', ?, 's', 'admin', 0, ?, 'open')`,
+			`INSERT INTO pending_actions (id, action_id, input_json, input_signature, fields_json, summary, requested_by, requested_at, expires_at, state)
+				 VALUES (?, 'member.register.execute', ?, ?, ?, 's', 'admin', 0, ?, 'open')`,
 			`pa_proxy_${discordId}`,
 			JSON.stringify({ user: discordId }),
+			signature,
+			fieldsJson,
 			Date.now() + 60_000,
 		);
 		db.exec(

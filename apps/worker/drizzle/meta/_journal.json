@@ -36,6 +36,20 @@
 			"when": 1797604080131,
 			"tag": "0004_spicy_payback",
 			"breakpoints": true
+		},
+		{
+			"idx": 5,
+			"version": "6",
+			"when": 1797760317998,
+			"tag": "0005_rich_galactus",
+			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "6",
+			"when": 1797760741768,
+			"tag": "0006_damp_dark_phoenix",
+			"breakpoints": true
 		}
 	]
 }

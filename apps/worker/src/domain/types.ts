@@ -109,7 +109,7 @@ export type PendingField = {
 export type PendingActionView = {
 	id: string;
 	actionId: string;
-	/** 表示用の構造化された項目。空なら summary をそのまま出す。 */
+	/** 表示用の構造化された項目。 */
 	fields: PendingField[];
 	summary: string;
 	requestedBy: string;
@@ -122,8 +122,8 @@ export type PendingActionView = {
 
 export type PendingAction = PendingActionView & {
 	input: Record<string, unknown>;
-	/** 作成時の action 入力スキーマの指紋。導入前の申請は null。 */
-	inputSignature: string | null;
+	/** 作成時の action 入力スキーマの指紋。 */
+	inputSignature: string;
 };
 
 export const PromotionChoice = {
@@ -144,8 +144,8 @@ export type PromotionCampaign = {
 	startedAt: number;
 	deadlineAt: number;
 	closedAt: number | null;
-	/** DM に載せる登録情報更新フォームの origin。古いキャンペーンでは null。 */
-	origin: string | null;
+	/** DM に載せる登録情報更新フォームの origin。 */
+	origin: string;
 };
 
 export type PromotionTarget = {

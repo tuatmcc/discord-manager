@@ -9,8 +9,8 @@ import type { ActionContext, Reply } from './types';
 import type { Member } from '../domain/types';
 import type { MemberRoleApplyResult } from '../store/contract';
 import { describeRoleDrift, diffGradeRoles, gradeForRoleSync } from '../domain/role-sync';
-import { storedGradeLabel } from '../domain/grade';
-import { assignableGradeInput, storedGradeInput } from './grade-input';
+import { gradeLabel } from '../domain/grade';
+import { assignableGradeInput } from './grade-input';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
 
@@ -31,7 +31,6 @@ function blankToUndefined(value: unknown): unknown {
 	return typeof value === 'string' && value.trim() === '' ? undefined : value;
 }
 
-const optionalText = (max: number) => z.preprocess(blankToUndefined, z.string().trim().min(1).max(max).optional());
 const optionalGrade = z.preprocess(blankToUndefined, assignableGradeInput.optional());
 
 const registrationFields = {
@@ -39,8 +38,6 @@ const registrationFields = {
 	display_name: z.string().trim().min(1).max(100).describe('表示名'),
 	// コマンド / モーダルの項目名（Discord は小文字のみ許可）に合わせる
 	grade: optionalGrade.describe('学年。省略すると学年不明'),
-	full_name: optionalText(100).describe('本名（個人情報。省略可）'),
-	student_id: optionalText(50).describe('学籍番号（個人情報。省略可）'),
 	profile: z.record(z.string().min(1).max(50), z.string().max(500)).optional().describe('上記以外の登録項目（キー→値）'),
 };
 
@@ -55,8 +52,6 @@ type Registration = {
 	username?: string;
 	display_name: string;
 	grade?: number;
-	full_name?: string;
-	student_id?: string;
 	profile?: Record<string, string>;
 	activate?: boolean;
 };
@@ -65,8 +60,6 @@ async function registerMember(ctx: ActionContext, input: Registration): Promise<
 	for (const [key, value] of Object.entries(input.profile ?? {})) {
 		if (value.trim() !== '') profile[key] = value;
 	}
-	if (input.full_name !== undefined) profile.full_name = input.full_name;
-	if (input.student_id !== undefined) profile.student_id = input.student_id;
 
 	const member = await ctx.store.upsertMember({
 		discordId: input.user,
@@ -99,7 +92,7 @@ function describeRoleApply(member: Member, result: MemberRoleApplyResult): strin
 	if (result.blocker === 'not-in-guild') return ['学年ロール: Discord サーバーにいないため変更していません。'];
 	if (result.blocker === 'unknown-grade') return [];
 	if (result.blocker === 'no-mapping') {
-		const grade = member.grade === null ? '' : storedGradeLabel(member.grade);
+		const grade = member.grade === null ? '' : gradeLabel(member.grade);
 		return [`学年ロール: ${grade}のロールが未設定のため付与していません（ダッシュボードの「学年ロール」で設定してください）。`];
 	}
 	if (result.blocker === 'missing-role') {
@@ -123,7 +116,7 @@ function describeRoleApply(member: Member, result: MemberRoleApplyResult): strin
 }
 
 function describeMember(member: Member): string {
-	const grade = member.grade === null ? '学年不明' : storedGradeLabel(member.grade);
+	const grade = member.grade === null ? '学年不明' : gradeLabel(member.grade);
 	return `- <@${member.discordId}> ${grade} / ${member.status}`;
 }
 
@@ -167,7 +160,7 @@ export const memberList = defineAction({
 	surfaces: { mcp: true },
 	readOnly: true,
 	input: z.object({
-		grade: storedGradeInput.optional().describe('学年で絞る（省略時は全学年）'),
+		grade: assignableGradeInput.optional().describe('学年で絞る（省略時は全学年）'),
 		status: z.enum(['pending', 'active', 'left']).optional().describe('状態で絞る: pending=未有効化, active=在籍, left=退会'),
 	}),
 	async run(ctx, input) {

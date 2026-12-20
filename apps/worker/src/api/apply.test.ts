@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../app';
 import { signSession } from '../auth/session';
 import { DEPARTMENT_OPTIONS } from '../apply/form';
+import { actionInputSignatureOf } from '../actions/registry';
 
 const executionCtx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 const SECRET = 'test-secret';
@@ -54,7 +55,8 @@ function env(
 			id: 'pa_new',
 			actionId: 'member.register.execute',
 			input: { user: 'u1' },
-			fields: [],
+			inputSignature: actionInputSignatureOf('member.register.execute'),
+			fields: [{ label: '申請の種類', value: '入部申請' }],
 			summary: '入部申請',
 			requestedBy: 'u1',
 			requestedAt: 1,
@@ -90,12 +92,13 @@ function env(
 	} as unknown as Env;
 }
 
-async function sessionCookie(overrides: { inGuild?: boolean } = {}) {
+async function sessionCookie(overrides: { inGuild?: boolean | null } = {}) {
 	const token = await signSession(SECRET, {
 		userId: 'u1',
 		name: 'OKAZU',
 		username: 'okazu',
-		inGuild: overrides.inGuild ?? true,
+		avatar: null,
+		inGuild: overrides.inGuild === undefined ? true : overrides.inGuild,
 		canManage: true,
 		exp: Date.now() + 60_000,
 	});
@@ -145,8 +148,16 @@ describe('GET /api/apply', () => {
 		expect(body.options.grades).toHaveLength(7);
 	});
 
-	it('古いセッション（inGuild 未判定）は needsReauth を立てる', async () => {
-		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', canManage: false, exp: Date.now() + 60_000 });
+	it('inGuild 未判定のセッションは needsReauth を立てる', async () => {
+		const token = await signSession(SECRET, {
+			userId: 'u1',
+			name: 'OKAZU',
+			username: 'okazu',
+			avatar: null,
+			inGuild: null,
+			canManage: false,
+			exp: Date.now() + 60_000,
+		});
 		const response = await app.request('/api/apply', { headers: { cookie: `dm_session=${token}` } }, env(), executionCtx);
 		const body = (await response.json()) as { inGuild: boolean | null; needsReauth: boolean; authenticated: boolean };
 		expect(body.authenticated).toBe(true);
@@ -176,8 +187,8 @@ describe('GET /api/apply', () => {
 				id: 'pa_1',
 				actionId: 'member.register.execute',
 				input: { user: '111111111111111111', display_name: 'OKAZU' },
-				inputSignature: null,
-				fields: [],
+				inputSignature: actionInputSignatureOf('member.register.execute'),
+				fields: [{ label: '申請の種類', value: '入部申請' }],
 				summary: '入部申請: <@u1>',
 				requestedBy: 'u1',
 				requestedAt: 1,
@@ -202,7 +213,7 @@ describe('GET /api/apply', () => {
 				actionId: 'member.register.execute',
 				input: { legacy: true },
 				inputSignature: 'old-signature',
-				fields: [],
+				fields: [{ label: '申請の種類', value: '入部申請' }],
 				summary: '古い入部申請',
 				requestedBy: 'u1',
 				requestedAt: 1,
@@ -243,7 +254,8 @@ describe('GET /api/apply', () => {
 				id: 'pa_1',
 				actionId: 'member.register.execute',
 				input: { user: 'u1' },
-				fields: [],
+				inputSignature: actionInputSignatureOf('member.register.execute'),
+				fields: [{ label: '申請の種類', value: '入部申請' }],
 				summary: '入部申請',
 				requestedBy: 'u1',
 				requestedAt: 1,
@@ -322,7 +334,15 @@ describe('POST /api/apply', () => {
 	});
 
 	it('参加を判定できていなければ 403 で連携し直しを促す', async () => {
-		const token = await signSession(SECRET, { userId: 'u1', name: 'OKAZU', canManage: false, exp: Date.now() + 60_000 });
+		const token = await signSession(SECRET, {
+			userId: 'u1',
+			name: 'OKAZU',
+			username: 'okazu',
+			avatar: null,
+			inGuild: null,
+			canManage: false,
+			exp: Date.now() + 60_000,
+		});
 		const cookie = `dm_session=${token}`;
 		const csrfResponse = await app.request('/api/apply', { headers: { cookie } }, env(), executionCtx);
 		const csrfBody = (await csrfResponse.json()) as { csrf: string };

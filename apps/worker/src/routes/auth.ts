@@ -8,7 +8,6 @@ import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession }
 import { getClientSecret, getDiscordBotToken, getDiscordClientId, getSessionSecret } from '../lib/env';
 
 export { SESSION_COOKIE };
-export { NOT_CONFIGURED } from '../lib/env';
 export const STATE_COOKIE = 'dm_oauth_state';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const STATE_TTL_SECONDS = 600;
@@ -202,10 +201,10 @@ auth.get('/me', async (c) => {
 		user: session
 			? {
 					id: session.userId,
-					username: session.username ?? session.name,
-					avatarUrl: session.avatar === undefined ? null : discordAvatarUrl(session.userId, session.avatar),
+					username: session.username,
+					avatarUrl: session.avatar === null ? null : discordAvatarUrl(session.userId, session.avatar),
 					name: session.name,
-					inGuild: session.inGuild ?? null,
+					inGuild: session.inGuild,
 					canManage: session.canManage,
 				}
 			: null,

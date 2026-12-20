@@ -1,6 +1,8 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REGISTER_EXECUTE_ACTION_ID } from '../domain/apply';
+import { actionInputSignatureOf } from '../actions/registry';
+import '../actions/index';
 import type { Store } from './store';
 import { JOB_QUEUE_BACKOFF_MS } from './job-queue';
 import { ROLE_QUEUE_SPACING_MS } from './role-queue';
@@ -38,7 +40,7 @@ describe('Store', () => {
 				.map((row) => row.hash),
 		);
 
-		expect(hashes).toHaveLength(5);
+		expect(hashes).toHaveLength(7);
 	});
 
 	it('承認通知メッセージを記録して申請ごとに列挙できる', async () => {
@@ -46,6 +48,8 @@ describe('Store', () => {
 			const created = instance.createPending({
 				actionId: 'member.register.execute',
 				input: {},
+				inputSignature: actionInputSignatureOf('member.register.execute'),
+				fields: [{ label: '申請の種類', value: '入部申請' }],
 				summary: '入部申請',
 				requestedBy: 'u1',
 			});
@@ -654,6 +658,8 @@ describe('Store', () => {
 			user: 'u1',
 			actionId: REGISTER_EXECUTE_ACTION_ID,
 			input: { user: 'u1' },
+			inputSignature: actionInputSignatureOf(REGISTER_EXECUTE_ACTION_ID),
+			fields: [{ label: '申請の種類', value: '入部申請' }],
 			summary: '入部申請',
 			requestedBy: 'u1',
 		};

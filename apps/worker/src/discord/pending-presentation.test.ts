@@ -12,9 +12,9 @@ const base = {
 };
 
 describe('承認待ちの見出しと項目', () => {
-	it('申請の種類を項目から取り、無ければ見出しの前から取る', () => {
+	it('申請の種類を項目から取り、無ければ null', () => {
 		expect(pendingKind(base)).toBe('入部申請');
-		expect(pendingKind({ summary: '**登録の削除: <@1>**', fields: [] })).toBe('登録の削除');
+		expect(pendingKind({ summary: '**登録の削除: <@1>**', fields: [] })).toBeNull();
 		expect(pendingKind({ summary: '2026年度の一括進級', fields: [] })).toBeNull();
 	});
 
@@ -30,7 +30,6 @@ describe('承認待ちの見出しと項目', () => {
 			resolvedPendingFields({
 				summary: base.summary,
 				fields: base.fields,
-				input: { profile: { full_name: '岡図 太郎' } },
 			}),
 		).toEqual([
 			{ label: '申請者', value: '<@1>' },
@@ -55,6 +54,7 @@ describe('DM を送れなかった人の承認待ち', () => {
 			input: { fiscal_year: 2026, discord_ids: ['222222222222222222'] },
 			summary: '2026年度の一括進級: DM を送信できなかった人 1 名',
 			fields: [
+				{ label: '申請の種類', value: 'DMを送信できなかった人の確認' },
 				{ label: '年度', value: '2026年度' },
 				{ label: 'DM 送信', value: '1 / 2 名' },
 				{ label: '送信できなかった人', value: '<@222222222222222222>', emphasis: true },

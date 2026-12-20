@@ -126,7 +126,7 @@ export type PromotionStore = {
 	startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
-		origin: string | null,
+		origin: string,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }>;
 	listPromotionTargets(fiscalYear: number): Promise<PromotionTarget[]>;
 	markPromotionDm(fiscalYear: number, discordId: string, state: 'sent' | 'failed', error?: string | null): Promise<void>;
@@ -140,8 +140,8 @@ export type ApprovalStore = {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
-		inputSignature?: string | null;
-		fields?: PendingField[];
+		inputSignature: string;
+		fields: PendingField[];
 		summary: string;
 		requestedBy: string;
 		ttlMs?: number;
@@ -157,8 +157,8 @@ export type ApprovalStore = {
 		user: string;
 		actionId: string;
 		input: Record<string, unknown>;
-		inputSignature?: string | null;
-		fields?: PendingField[];
+		inputSignature: string;
+		fields: PendingField[];
 		summary: string;
 		requestedBy: string;
 	}): Promise<{ created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingActionView }>;

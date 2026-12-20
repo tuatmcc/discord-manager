@@ -94,10 +94,10 @@ async function getApplyState(c: Context<ApplyApiEnv, '/'>) {
 	const secret = c.get('sessionSecret');
 	const csrf = session && secret ? await csrfToken(secret, session) : null;
 
-	const inGuild = session === null ? null : (session.inGuild ?? null);
+	const inGuild = session === null ? null : session.inGuild;
 	const base: ApplyState = {
 		authenticated: session !== null,
-		user: session ? { id: session.userId, username: session.username ?? session.name } : null,
+		user: session ? { id: session.userId, username: session.username } : null,
 		inGuild,
 		needsReauth: session !== null && inGuild === null,
 		member: null,
@@ -140,7 +140,7 @@ function sameOrigin(c: { req: { header: (name: string) => string | undefined }; 
 async function submitApplication(c: Context<ApplyApiEnv, '/', ApplySubmission>) {
 	const session = c.get('session');
 	if (!session) return c.json({ error: 'login required', login: '/auth/login?next=/apply' }, 401);
-	if (session.inGuild === null || session.inGuild === undefined) {
+	if (session.inGuild === null) {
 		return c.json({ error: 'reauth required', login: '/auth/login?next=/apply&reauth=1' }, 403);
 	}
 	if (session.inGuild !== true) return c.json({ error: 'not in guild' }, 403);

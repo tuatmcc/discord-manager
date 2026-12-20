@@ -32,10 +32,9 @@ describe('pendingDisplay', () => {
 					{ label: '申請者', value: '<@883258849254072341>', emphasis: false },
 					{ label: '表示名', value: 'OKAZU', emphasis: false },
 					{ label: '学年', value: '学部4年', emphasis: false },
-					{ label: '個人情報', value: '本名 / 学籍番号', emphasis: false },
 				],
 				profile: { full_name: '岡図 太郎', student_id: '1234567' },
-				summary: ['入部申請: <@883258849254072341>', '表示名: OKAZU', '学年: 学部4年', '個人情報: 本名 / 学籍番号'].join('\n'),
+				summary: ['入部申請: <@883258849254072341>', '表示名: OKAZU', '学年: 学部4年'].join('\n'),
 			}),
 		);
 

@@ -69,13 +69,8 @@ describe('promotionPreview', () => {
 });
 
 describe('登録情報更新の URL', () => {
-	it('origin があれば /apply を指す', () => {
+	it('origin を使って /apply を指す', () => {
 		expect(promotionUpdateUrl({ origin: 'https://example.com' })).toBe('https://example.com/apply');
-	});
-
-	it('origin が無ければ null', () => {
-		expect(promotionUpdateUrl({ origin: null })).toBeNull();
-		expect(promotionUpdateUrl({ origin: '' })).toBeNull();
 	});
 });
 

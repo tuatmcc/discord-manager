@@ -6,6 +6,8 @@ import type { Member } from '../domain/types';
 import type { ActionErrorCode } from '../actions/error';
 import type { ActionOutcome } from '../actions/outcome';
 import type { DiscordRest } from '../discord/rest';
+import { actionInputSignatureOf } from '../actions/registry';
+import '../actions/index';
 import { api, type RunAction } from './router';
 
 const GUILD_ID = '900000000000000001';
@@ -85,8 +87,8 @@ describe('GET /pending', () => {
 		const row = {
 			id: 'pa_apply',
 			actionId: 'member.register.execute',
-			input: { user: DISCORD_ID, full_name: '岡図 太郎', profile: { full_name: 'サンプル太郎', student_id: '12345678' } },
-			inputSignature: null,
+			input: { user: DISCORD_ID, profile: { full_name: 'サンプル太郎', student_id: '12345678' } },
+			inputSignature: actionInputSignatureOf('member.register.execute'),
 			summary: '入部申請',
 			requestedBy: DISCORD_ID,
 			requestedAt: 1,
@@ -128,7 +130,7 @@ describe('POST /pending/:id/notify', () => {
 		id: 'pa_test',
 		actionId: 'year.rollover.start',
 		input: { fiscal_year: 2026 },
-		inputSignature: null,
+		inputSignature: actionInputSignatureOf('year.rollover.start'),
 		fields: [{ label: '年度', value: '2026年度' }],
 		summary: '2026年度の一括進級',
 		requestedBy: DISCORD_ID,
@@ -441,18 +443,10 @@ describe('学年ロールの設定 API', () => {
 		}
 	});
 
-	it('DELETE は登録情報に残った使わない学年も受け付ける', async () => {
-		const runAction = mockRunAction('ok', null, { settings });
-		const response = await testApp(runAction).request(`/settings/grade-roles/7`, { method: 'DELETE' });
-
-		expect(response.status).toBe(200);
-		expect(runAction).toHaveBeenCalledWith('gradeRole.clear', { grade: 7 });
-	});
-
-	it('DELETE の学年は 1〜99 の整数だけ', async () => {
+	it('DELETE の学年は 1〜6 と 10 だけ', async () => {
 		const runAction = mockRunAction();
 		const app = testApp(runAction);
-		for (const grade of ['0', '100', '2.5', 'abc']) {
+		for (const grade of ['0', '7', '8', '9', '11', '99', '100', '2.5', 'abc']) {
 			const response = await app.request(`/settings/grade-roles/${grade}`, { method: 'DELETE' });
 			expect(response.status, grade).toBe(400);
 		}
@@ -705,7 +699,7 @@ describe('GET /members', () => {
 	it('不正な grade は 400 で store を呼ばない', async () => {
 		const listDashboardMembers = vi.fn<StoreApi['listDashboardMembers']>(async () => []);
 		const app = testApp(mockRunAction(), { listDashboardMembers });
-		for (const grade of ['', 'abc', '2.5', '-1', '3x']) {
+		for (const grade of ['', 'abc', '2.5', '-1', '3x', '7', '99']) {
 			const response = await app.request(`/members?grade=${grade}`);
 			expect(response.status, grade).toBe(400);
 		}

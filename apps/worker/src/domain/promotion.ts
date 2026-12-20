@@ -53,8 +53,7 @@ export function promotionNote(gradeFrom: number, gradeTo: number): string | null
 	return null;
 }
 
-export function promotionUpdateUrl(campaign: Pick<PromotionCampaign, 'origin'>): string | null {
-	if (campaign.origin === null || campaign.origin === '') return null;
+export function promotionUpdateUrl(campaign: Pick<PromotionCampaign, 'origin'>): string {
 	return new URL('/apply', campaign.origin).toString();
 }
 

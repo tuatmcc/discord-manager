@@ -3,7 +3,7 @@ import { validator } from 'hono/validator';
 import type { StoreApi } from '../store/contract';
 import type { MemberStatus, PromotionCampaign } from '../domain/types';
 import type { RoleJobView } from '../domain/role-job';
-import { isAssignableGrade, isStoredGrade } from '../domain/grade';
+import { isAssignableGrade } from '../domain/grade';
 import { promotionPreview } from '../domain/promotion';
 import { staleGradeRoles } from '../domain/role-sync';
 import { approvalChannels } from '../discord/channels';
@@ -54,12 +54,6 @@ function parseGrade(value: string): number | null {
 	return isAssignableGrade(grade) ? grade : null;
 }
 
-function parseRemovableGrade(value: string): number | null {
-	if (!/^\d+$/.test(value)) return null;
-	const grade = Number(value);
-	return isStoredGrade(grade) ? grade : null;
-}
-
 function parseFiscalYear(value: string): number | null {
 	if (!/^\d+$/.test(value)) return null;
 	const fiscalYear = Number(value);
@@ -68,9 +62,7 @@ function parseFiscalYear(value: string): number | null {
 
 function parseGradeQuery(value: string | undefined): number | undefined | null {
 	if (value === undefined) return undefined;
-	if (!/^\d+$/.test(value)) return null;
-	const grade = Number(value);
-	return Number.isSafeInteger(grade) ? grade : null;
+	return parseGrade(value);
 }
 
 function parseMemberStatus(value: string | undefined): MemberStatus | undefined | null {
@@ -158,8 +150,8 @@ export const api = new Hono<ApiEnv>()
 		},
 	)
 	.delete('/settings/grade-roles/:grade', async (c) => {
-		const grade = parseRemovableGrade(c.req.param('grade'));
-		if (grade === null) return c.json({ error: 'grade must be an integer between 1 and 99' }, 400);
+		const grade = parseGrade(c.req.param('grade'));
+		if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 
 		const outcome = await c.get('runAction')(ACTION_IDS.gradeRoleClear, { grade });
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
@@ -276,7 +268,7 @@ export const api = new Hono<ApiEnv>()
 		const status = parseMemberStatus(c.req.query('status'));
 		if (status === null) return c.json({ error: 'status must be one of pending, active, left' }, 400);
 		const grade = parseGradeQuery(c.req.query('grade'));
-		if (grade === null) return c.json({ error: 'grade must be an integer' }, 400);
+		if (grade === null) return c.json({ error: 'grade must be one of 1-6 or 10' }, 400);
 		const members = await c.get('store').listDashboardMembers({ status, grade });
 		c.header('Cache-Control', 'private, no-store');
 		return c.json({ members });

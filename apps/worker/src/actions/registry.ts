@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jsonSchemaSignature } from '../domain/schema-signature';
 import type { ActionDefinition } from './types';
 
 export type AnyActionDefinition = ActionDefinition<z.ZodTypeAny>;
@@ -53,37 +54,8 @@ export function actionCatalog(): ActionCatalogEntry[] {
 	}));
 }
 
-export function actionInputSignature(action: AnyActionDefinition): string {
-	return JSON.stringify(structuralSchema(z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' })));
-}
-
-const SIGNATURE_KEYS = new Set([
-	'type',
-	'properties',
-	'required',
-	'items',
-	'enum',
-	'const',
-	'additionalProperties',
-	'propertyNames',
-	'anyOf',
-	'oneOf',
-	'allOf',
-]);
-
-function structuralSchema(value: unknown): unknown {
-	if (Array.isArray(value)) return value.map(structuralSchema);
-	if (typeof value !== 'object' || value === null) return value;
-
-	const result: Record<string, unknown> = {};
-	for (const [key, child] of Object.entries(value)) {
-		if (key === 'properties' && typeof child === 'object' && child !== null) {
-			result.properties = Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, structuralSchema(schema)]));
-		} else if (SIGNATURE_KEYS.has(key)) {
-			result[key] = structuralSchema(child);
-		}
-	}
-	return result;
+export function actionInputSignature(action: ActionDefinition<z.ZodTypeAny>): string {
+	return jsonSchemaSignature(z.toJSONSchema(action.input, { io: 'input', unrepresentable: 'any' }));
 }
 
 export function actionInputSignatureOf(actionId: string): string {
@@ -92,10 +64,9 @@ export function actionInputSignatureOf(actionId: string): string {
 	return actionInputSignature(action);
 }
 
-export function isPendingExecutable(pending: { actionId: string; input: Record<string, unknown>; inputSignature: string | null }): boolean {
+export function isPendingExecutable(pending: { actionId: string; input: Record<string, unknown>; inputSignature: string }): boolean {
 	const action = getAction(pending.actionId);
 	if (!action) return false;
-	const signature = pending.inputSignature;
-	if (signature !== null && signature !== undefined && signature !== actionInputSignature(action)) return false;
+	if (pending.inputSignature !== actionInputSignature(action)) return false;
 	return action.input.safeParse(pending.input).success;
 }

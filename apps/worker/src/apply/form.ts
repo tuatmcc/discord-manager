@@ -125,8 +125,6 @@ export function buildApplyPending(params: {
 			display_name: params.displayName,
 			...(params.username === undefined ? {} : { username: params.username }),
 			grade,
-			...(profile.full_name === undefined ? {} : { full_name: profile.full_name }),
-			...(profile.student_id === undefined ? {} : { student_id: profile.student_id }),
 			profile,
 			activate: true,
 		},

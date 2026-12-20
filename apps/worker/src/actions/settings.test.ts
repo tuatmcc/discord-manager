@@ -164,20 +164,6 @@ describe('gradeRole.set', () => {
 			expect(replyText(reply)).toContain('2 人の再同期を開始しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 2: ROLE_A, 3: ROLE_B });
 		}));
-
-	it('登録情報に残った使用しない学年が相手でも、落ちずに7年として返す', () =>
-		withTestDatabase(async (db) => {
-			queries.setGradeRole(db, 7, ROLE_A);
-
-			const reply = await gradeRoleSet.run(context(db), { grade: 2, roleId: ROLE_A });
-
-			expect(reply.kind).toBe('error');
-			if (reply.kind !== 'error') return;
-			expect(reply.code).toBe('conflict');
-			expect(replyText(reply)).toContain('7年');
-			expect(replyText(reply)).toContain('先にそちらを外してください');
-			expect(queries.readSettings(db).gradeRoleIds).toEqual({ 7: ROLE_A });
-		}));
 });
 
 describe('pending.channel.set', () => {
@@ -257,13 +243,13 @@ describe('settings.autoRollover.set', () => {
 });
 
 describe('gradeRole.clear', () => {
-	it('登録情報に残った使用しない学年の対応も削除できる', () =>
+	it('対応を削除する', () =>
 		withTestDatabase(async (db) => {
-			queries.setGradeRole(db, 7, ROLE_A);
+			queries.setGradeRole(db, 2, ROLE_A);
 
-			const reply = await gradeRoleClear.run(context(db), { grade: 7 });
+			const reply = await gradeRoleClear.run(context(db), { grade: 2 });
 
-			expect(replyText(reply)).toContain('7年');
+			expect(replyText(reply)).toContain('学部2年');
 			expect(replyText(reply)).toContain('2 人の再同期を開始しました');
 			expect(queries.readSettings(db).gradeRoleIds).toEqual({});
 		}));

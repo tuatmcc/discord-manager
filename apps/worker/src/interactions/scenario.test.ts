@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { StoreApi } from '../store/contract';
+import { actionInputSignatureOf } from '../actions/registry';
 import { commandInteraction, componentInteraction, simulateInteraction } from '../testing/interaction-harness';
 
 const MEMBER_ID = '111111111111111111';
@@ -82,6 +83,8 @@ describe('interaction の通し確認', () => {
 		const pending = await store.createPending({
 			actionId: 'member.grade',
 			input: { user: MEMBER_ID, grade: 4 },
+			inputSignature: actionInputSignatureOf('member.grade'),
+			fields: [{ label: '対象', value: `<@${MEMBER_ID}>` }],
 			summary: '学年の変更',
 			requestedBy: 'admin',
 		});

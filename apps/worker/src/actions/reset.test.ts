@@ -64,6 +64,7 @@ describe('member.reset', () => {
 		expect(result.actionId).toBe('member.reset.execute');
 		expect(result.input).toEqual({ user: TARGET });
 		expect(result.fields).toEqual([
+			{ label: '申請の種類', value: '登録の削除' },
 			{ label: '対象', value: `<@${TARGET}>` },
 			{ label: '登録情報', value: 'OKAZU / active / 3年' },
 		]);

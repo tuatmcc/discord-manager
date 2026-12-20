@@ -39,8 +39,8 @@ describe('pendingCategory', () => {
 		});
 	});
 
-	it('申請の種類がない旧形式の入部申請は入部申請に寄せる', () => {
-		expect(pendingCategory(pending({ summary: '入部申請: <@1>' })).id).toBe('join');
+	it('申請の種類フィールドが無ければ summary の文言では判定しない', () => {
+		expect(pendingCategory(pending({ summary: '部員情報の更新申請: <@1>' })).id).toBe('join');
 	});
 
 	it('システム側の承認要求はメンバー申請と別のグループにする', () => {

@@ -46,6 +46,7 @@ import type { GuildRoleCatalog } from '../domain/role-catalog';
 import { logError } from '../discord/errors';
 import { deliverPendingApproval } from '../discord/pending-notification';
 import { promotionUnreachablePending } from '../discord/pending-presentation';
+import { promotionUnreachableInputSignature } from '../store/promotion-unreachable';
 import type {
 	PendingField,
 	PromotionCampaign,
@@ -107,8 +108,7 @@ function toPending(row: PendingRow): PendingAction {
 	};
 }
 
-function parsePendingFields(json: string | null): PendingField[] {
-	if (!json) return [];
+function parsePendingFields(json: string): PendingField[] {
 	try {
 		const parsed = JSON.parse(json) as unknown;
 		if (!Array.isArray(parsed)) return [];
@@ -392,7 +392,7 @@ export class Store extends DurableObject<Env> implements StoreApi {
 	async startPromotionCampaign(
 		fiscalYear: number,
 		deadlineAt: number,
-		origin: string | null,
+		origin: string,
 	): Promise<{ created: boolean; campaign: PromotionCampaign; targets: PromotionTarget[] }> {
 		const db = this.db;
 		const result = queries.startPromotionCampaign(db, { fiscalYear, startedAt: Date.now(), deadlineAt, origin });
@@ -443,13 +443,14 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		const delivery = await deliverPromotionDms({ db, campaign, rest });
 		if (delivery.unreachable !== null) {
 			const targets = queries.listPromotionTargets(db, campaign.fiscalYear);
-			const pending = this.createPending(
-				promotionUnreachablePending({
+			const pending = this.createPending({
+				...promotionUnreachablePending({
 					fiscalYear: campaign.fiscalYear,
 					targets,
 					unreachable: delivery.unreachable,
 				}),
-			);
+				inputSignature: promotionUnreachableInputSignature,
+			});
 			await deliverPendingApproval({ store: this, rest, pending });
 		}
 		if (delivery.remaining > 0) return PROMOTION_DM_BATCH_DELAY_MS;
@@ -459,8 +460,8 @@ export class Store extends DurableObject<Env> implements StoreApi {
 	createPending(input: {
 		actionId: string;
 		input: Record<string, unknown>;
-		inputSignature?: string | null;
-		fields?: PendingField[];
+		inputSignature: string;
+		fields: PendingField[];
 		summary: string;
 		requestedBy: string;
 		ttlMs?: number;
@@ -473,8 +474,8 @@ export class Store extends DurableObject<Env> implements StoreApi {
 				id,
 				actionId: input.actionId,
 				inputJson: JSON.stringify(input.input),
-				inputSignature: input.inputSignature ?? null,
-				fieldsJson: input.fields && input.fields.length > 0 ? JSON.stringify(input.fields) : null,
+				inputSignature: input.inputSignature,
+				fieldsJson: JSON.stringify(input.fields),
 				summary: input.summary,
 				requestedBy: input.requestedBy,
 				requestedAt: now,
@@ -514,8 +515,8 @@ export class Store extends DurableObject<Env> implements StoreApi {
 		user: string;
 		actionId: string;
 		input: Record<string, unknown>;
-		inputSignature?: string | null;
-		fields?: PendingField[];
+		inputSignature: string;
+		fields: PendingField[];
 		summary: string;
 		requestedBy: string;
 	}): { created: true; pending: PendingAction } | { created: false; reason: 'open' | 'member'; pending?: PendingActionView } {

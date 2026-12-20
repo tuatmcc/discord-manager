@@ -26,8 +26,9 @@ const UPDATE_KIND = '部員情報の更新申請';
 
 export function pendingCategory(pending: PendingAction): PendingCategory {
 	if (pending.actionId === 'member.register.execute') {
-		const kind = pendingDisplay(pending).kind ?? (pending.summary.includes(UPDATE_KIND) ? UPDATE_KIND : JOIN_KIND);
-		return kind === UPDATE_KIND ? { id: 'update', group: 'member', label: UPDATE_KIND } : { id: 'join', group: 'member', label: JOIN_KIND };
+		return pendingDisplay(pending).kind === UPDATE_KIND
+			? { id: 'update', group: 'member', label: UPDATE_KIND }
+			: { id: 'join', group: 'member', label: JOIN_KIND };
 	}
 	switch (pending.actionId) {
 		case 'year.rollover.start':

@@ -4,7 +4,6 @@ import { compactTime, profileLabel } from '../../format';
 const KIND_LABEL = '申請の種類';
 const NAME_LABEL = '表示名';
 const REQUESTER_LABEL = '申請者';
-const LEGACY_PROFILE_LABEL = '個人情報';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -41,13 +40,8 @@ export function pendingDisplay(pending: PendingAction): PendingDisplay {
 		.filter((line) => line !== '');
 	const fieldLines = new Set(pending.fields.map((field) => readableText(`${field.label}: ${field.value}`)));
 	const requester = fieldValue(pending, REQUESTER_LABEL);
-	const hasProfile = Object.keys(pending.profile).length > 0;
 	const definedFields = pending.fields.filter(
-		(field) =>
-			field.label !== KIND_LABEL &&
-			field.label !== NAME_LABEL &&
-			field.label !== REQUESTER_LABEL &&
-			!(hasProfile && field.label === LEGACY_PROFILE_LABEL),
+		(field) => field.label !== KIND_LABEL && field.label !== NAME_LABEL && field.label !== REQUESTER_LABEL,
 	);
 
 	return {
