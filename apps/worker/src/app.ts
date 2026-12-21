@@ -48,30 +48,24 @@ app.route('/auth', auth);
 app.route('/', oauthServer);
 
 function setupExecution(c: Parameters<MiddlewareHandler<AppEnv>>[0], actor: Actor): void {
+	const executionCtx = (() => {
+		try {
+			return c.executionCtx;
+		} catch {
+			return null;
+		}
+	})();
+	const defer = executionCtx === null ? undefined : (task: Promise<unknown>) => executionCtx.waitUntil(task);
+	const execution = {
+		origin: c.get('origin'),
+		actor,
+		store: c.get('store'),
+		rest: c.get('rest'),
+		...(defer === undefined ? {} : { defer }),
+	};
 	c.set('actor', actor);
-	c.set('runAction', (actionId, input) =>
-		dispatchActionForApi({ origin: c.get('origin'), actor, store: c.get('store'), rest: c.get('rest') }, actionId, input),
-	);
-	c.set('resolvePending', (verb, id) => {
-		const executionCtx = (() => {
-			try {
-				return c.executionCtx;
-			} catch {
-				return null;
-			}
-		})();
-		return resolvePendingForApi(
-			{
-				origin: c.get('origin'),
-				actor,
-				store: c.get('store'),
-				rest: c.get('rest'),
-				...(executionCtx === null ? {} : { defer: (task: Promise<unknown>) => executionCtx.waitUntil(task) }),
-			},
-			verb,
-			id,
-		);
-	});
+	c.set('runAction', (actionId, input) => dispatchActionForApi(execution, actionId, input));
+	c.set('resolvePending', (verb, id) => resolvePendingForApi(execution, verb, id));
 }
 
 /**

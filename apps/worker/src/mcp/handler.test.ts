@@ -106,6 +106,10 @@ describe('listMcpTools', () => {
 		const names = listMcpTools().map((tool) => tool.name);
 		expect(names).toContain(mcpToolName('gradeRole.check'));
 		expect(names).toContain(mcpToolName('member.sync'));
+		expect(names).toContain(mcpToolName('member.pending'));
+		expect(names).toContain(mcpToolName('pending.approve'));
+		expect(names).toContain(mcpToolName('pending.deny'));
+		expect(names).toContain(mcpToolName('pending.notify'));
 		expect(names).not.toContain(mcpToolName('member.reset.execute'));
 		expect(names).not.toContain(mcpToolName('year.rollover.start'));
 		expect(names).not.toContain(mcpToolName('member.whoami'));
@@ -116,5 +120,18 @@ describe('listMcpTools', () => {
 		expect(toolsByName.get(mcpToolName('gradeRole.check'))?.annotations.readOnlyHint).toBe(true);
 		expect(toolsByName.get(mcpToolName('gradeRole.clear'))?.annotations.destructiveHint).toBe(true);
 		expect(toolsByName.get(mcpToolName('member.sync'))?.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true });
+		expect(toolsByName.get(mcpToolName('member.pending'))?.annotations.readOnlyHint).toBe(true);
+		expect(toolsByName.get(mcpToolName('pending.approve'))?.annotations).toMatchObject({
+			readOnlyHint: false,
+			destructiveHint: true,
+		});
+		expect(toolsByName.get(mcpToolName('pending.deny'))?.annotations).toMatchObject({
+			readOnlyHint: false,
+			destructiveHint: true,
+		});
+		expect(toolsByName.get(mcpToolName('pending.notify'))?.annotations).toMatchObject({
+			readOnlyHint: false,
+			destructiveHint: false,
+		});
 	});
 });

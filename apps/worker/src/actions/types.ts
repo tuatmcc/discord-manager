@@ -21,6 +21,8 @@ export type ActionContext = {
 	rest: DiscordRest;
 	/** 承認フローを経て再実行されたときだけ入る。 */
 	approval: { approvedBy: string } | null;
+	/** 時間のかかる処理をリクエスト後に続けるための hook。無ければ同期実行。 */
+	defer?: (task: Promise<unknown>) => void;
 };
 
 /**
@@ -61,6 +63,8 @@ export type ActionDefinition<S extends z.ZodTypeAny> = {
 	surfaces?: ActionSurfaces;
 	/** 承認フロー経由でのみ実行できる（`*.execute` 等）。汎用実行（approval なし）では拒否する。 */
 	internal?: boolean;
+	/** 実行時に自身で監査を記録する action。汎用実行側の監査を二重に記録しない。 */
+	selfAudited?: boolean;
 	readOnly?: boolean;
 	destructive?: boolean;
 	idempotent?: boolean;

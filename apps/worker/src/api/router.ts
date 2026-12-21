@@ -8,7 +8,6 @@ import { promotionPreview } from '../domain/promotion';
 import { staleGradeRoles } from '../domain/role-sync';
 import { approvalChannels } from '../discord/channels';
 import { logError } from '../discord/errors';
-import { notifyPendingApproval } from '../discord/pending-notification';
 import type { DiscordRest } from '../discord/rest';
 import type { ActionDataById, ActionId } from '../actions/ids';
 import { ACTION_IDS } from '../actions/ids';
@@ -222,24 +221,9 @@ export const api = new Hono<ApiEnv>()
 	.post('/pending/:id/approve', pendingDecision('approve'))
 	.post('/pending/:id/deny', pendingDecision('deny'))
 	.post('/pending/:id/notify', async (c) => {
-		const store = c.get('store');
-		const pending = await store.getPending(c.req.param('id'));
-		if (!pending) return c.json({ error: '対象の申請が見つかりません。' }, 404);
-		if (pending.state !== 'open') return c.json({ error: '承認待ちの申請ではありません。' }, 409);
-
-		const channelId = (await store.getSettings()).approvalChannelId;
-		if (channelId === null) {
-			return c.json({ error: '承認依頼の通知先が設定されていません。設定ページでチャンネルを選んでください。' }, 400);
-		}
-		// この API は設定不備を 400、Discord 送信失敗を 502 で返す必要があるため、エラーを握りつぶす deliverPendingApproval は使わない。
-		try {
-			const message = await notifyPendingApproval({ channelId, rest: c.get('rest'), pending });
-			await store.recordPendingApprovalMessage(pending.id, { channelId, messageId: message.id });
-		} catch (error) {
-			logError('api: failed to notify pending approval', error, { pendingId: pending.id });
-			return c.json({ error: 'Discord に送信できませんでした。bot がそのチャンネルに送信できるか確認してください。' }, 502);
-		}
-		return c.json({ ok: true, message: '承認依頼を送り直しました。' });
+		const outcome = await c.get('runAction')(ACTION_IDS.pendingNotify, { id: c.req.param('id') });
+		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+		return c.json({ ok: true, message: outcome.message });
 	})
 	.get('/role-queue', async (c) => {
 		const store = c.get('store');

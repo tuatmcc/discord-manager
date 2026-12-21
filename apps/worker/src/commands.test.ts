@@ -89,6 +89,14 @@ describe('commands.json と操作層の対応', () => {
 		}
 	});
 
+	it('承認待ちの承認・却下・通知再送はコマンドに無い（MCP の action としてはある）', () => {
+		for (const id of ['pending.approve', 'pending.deny', 'pending.notify']) {
+			expect(getAction(id), id).toBeDefined();
+			expect(getAction(id)?.surfaces?.discord, id).not.toBe(true);
+			expect(getAction(id)?.surfaces?.mcp, id).toBe(true);
+		}
+	});
+
 	it('学年ロールの登録・解除はコマンドに無い（ダッシュボードの操作は action にある）', () => {
 		expect(getAction('gradeRole.set')).toBeDefined();
 		expect(getAction('gradeRole.clear')).toBeDefined();

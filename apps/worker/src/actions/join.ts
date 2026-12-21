@@ -48,7 +48,9 @@ export const memberApply = defineAction({
 export const memberPending = defineAction({
 	id: ACTION_IDS.memberPending,
 	description: '承認待ちの申請を一覧する',
-	guidance: '開いている承認待ちを一覧する（表示は最大4件まで）。承認・却下はこの操作では行わない。',
+	guidance:
+		'開いている承認待ちを一覧する（表示は最大4件まで）。data.pending には全件の id・actionId・fields・期限などを返す。' +
+		'承認・却下・通知の再送はこの操作では行わず、pending.approve / pending.deny / pending.notify を使う。',
 	permission: 'admin',
 	surfaces: { mcp: true },
 	readOnly: true,
@@ -59,8 +61,12 @@ export const memberPending = defineAction({
 			count: pending.length,
 			pending: pending.map((item) => ({
 				id: item.id,
+				actionId: item.actionId,
 				summary: item.summary.split('\n')[0] ?? item.summary,
+				fields: item.fields,
 				requestedBy: item.requestedBy,
+				requestedAt: item.requestedAt,
+				expiresAt: item.expiresAt,
 			})),
 		};
 		if (pending.length === 0) {

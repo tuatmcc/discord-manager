@@ -1,7 +1,7 @@
 import { ACTION_IDS } from '../domain/action-ids';
 import type { RoleOp } from '../domain/role-job';
 import type { RoleDriftBlocker } from '../domain/role-sync';
-import type { Member, MemberStatus, Settings } from '../domain/types';
+import type { Member, MemberStatus, PendingField, Settings } from '../domain/types';
 import type { AssignableRole } from '../domain/role-catalog';
 import type { MemberRoleSyncResult, MemberSyncResult } from '../store/contract';
 
@@ -16,8 +16,18 @@ export type { ActionId } from '../domain/action-ids';
 
 export type MemberPendingActionData = {
 	count: number;
-	pending: { id: string; summary: string; requestedBy: string }[];
+	pending: {
+		id: string;
+		actionId: string;
+		summary: string;
+		fields: PendingField[];
+		requestedBy: string;
+		requestedAt: number;
+		expiresAt: number;
+	}[];
 };
+
+export type PendingNotifyActionData = { id: string };
 
 export type MemberListActionData = {
 	count: number;
@@ -64,6 +74,9 @@ type SettingsActionData = { settings: Settings };
 export type ActionDataById = {
 	[ACTION_IDS.memberApply]: null;
 	[ACTION_IDS.memberPending]: MemberPendingActionData;
+	[ACTION_IDS.pendingApprove]: null;
+	[ACTION_IDS.pendingDeny]: null;
+	[ACTION_IDS.pendingNotify]: PendingNotifyActionData;
 	[ACTION_IDS.memberWhoami]: null;
 	[ACTION_IDS.memberList]: MemberListActionData;
 	[ACTION_IDS.memberSync]: MemberSyncActionData;

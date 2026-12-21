@@ -1194,3 +1194,61 @@ describe('action の成否を監査に残す', () => {
 		]);
 	});
 });
+
+describe('MCP/action からの承認待ち操作', () => {
+	it('pending.approve action で承認し、監査を重複させない', async () => {
+		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
+		defineTestAction({
+			id: 'test.actionApprove',
+			description: 'test',
+			permission: 'admin',
+			input: z.object({}),
+			run,
+		});
+		const store = fakeStore();
+		const created = await store.createPending({
+			actionId: 'test.actionApprove',
+			input: {},
+			inputSignature: actionInputSignatureOf('test.actionApprove'),
+			fields: [{ label: '内容', value: '承認する申請' }],
+			summary: '承認する申請',
+			requestedBy: member.id,
+		});
+
+		const result = await dispatchActionForApi({ actor: admin, store, rest: testRest }, 'pending.approve', { id: created.id });
+
+		expect(result.status).toBe('done');
+		expect(run).toHaveBeenCalledTimes(1);
+		expect((await store.getPending(created.id))?.state).toBe('approved');
+		const audits = await store.listAudit();
+		expect(audits.map((entry) => entry.action)).toEqual(['pending.approve', 'test.actionApprove']);
+	});
+
+	it('pending.deny action で却下し、申請された操作は実行しない', async () => {
+		const run = vi.fn(async () => ({ kind: 'reply' as const, components: [] }));
+		defineTestAction({
+			id: 'test.actionDeny',
+			description: 'test',
+			permission: 'admin',
+			input: z.object({}),
+			run,
+		});
+		const store = fakeStore();
+		const created = await store.createPending({
+			actionId: 'test.actionDeny',
+			input: {},
+			inputSignature: actionInputSignatureOf('test.actionDeny'),
+			fields: [{ label: '内容', value: '却下する申請' }],
+			summary: '却下する申請',
+			requestedBy: member.id,
+		});
+
+		const result = await dispatchActionForApi({ actor: admin, store, rest: testRest }, 'pending.deny', { id: created.id });
+
+		expect(result.status).toBe('done');
+		expect(run).not.toHaveBeenCalled();
+		expect((await store.getPending(created.id))?.state).toBe('denied');
+		const audits = await store.listAudit();
+		expect(audits.map((entry) => entry.action)).toEqual(['pending.deny']);
+	});
+});

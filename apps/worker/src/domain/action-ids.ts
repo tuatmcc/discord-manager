@@ -1,6 +1,9 @@
 export const ACTION_IDS = {
 	memberApply: 'member.apply',
 	memberPending: 'member.pending',
+	pendingApprove: 'pending.approve',
+	pendingDeny: 'pending.deny',
+	pendingNotify: 'pending.notify',
 	memberWhoami: 'member.whoami',
 	memberList: 'member.list',
 	memberSync: 'member.sync',
@@ -36,7 +39,7 @@ export const REGISTER_EXECUTE_ACTION_ID = ACTION_IDS.memberRegisterExecute;
 
 /**
  * 承認待ちの承認・却下ボタンの custom_id に使うコンポーネント ID。
- * action として実行されるものではないので、`ActionId` には含めない。
+ * 同じ名前の action（MCP からも呼べる）と揃えている。
  */
-export const PENDING_APPROVE_COMPONENT_ID = 'pending.approve';
-export const PENDING_DENY_COMPONENT_ID = 'pending.deny';
+export const PENDING_APPROVE_COMPONENT_ID = ACTION_IDS.pendingApprove;
+export const PENDING_DENY_COMPONENT_ID = ACTION_IDS.pendingDeny;

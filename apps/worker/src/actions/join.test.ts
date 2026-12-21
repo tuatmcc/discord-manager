@@ -112,6 +112,24 @@ describe('member.pending', () => {
 		expect(buttons.map((button) => button.label)).toEqual(['承認', '却下']);
 		expect(buttons[0]?.custom_id).toBe('act:pending.approve:pa_12345678');
 		expect(buttons[1]?.custom_id).toBe('act:pending.deny:pa_12345678');
+		expect(result.data).toMatchObject({
+			count: 1,
+			pending: [
+				{
+					id: 'pa_12345678',
+					actionId: 'member.register.execute',
+					fields: [
+						{ label: '申請の種類', value: '入部申請' },
+						{ label: '申請者', value: '<@1>' },
+						{ label: '表示名', value: 'OKAZU' },
+						{ label: '学年', value: '学部1年' },
+					],
+					requestedBy: '111111111111111111',
+					requestedAt: 1,
+					expiresAt: 2,
+				},
+			],
+		});
 	});
 
 	it('複数件は番号つきで並べ、ボタンの対象が分かるようにする', async () => {

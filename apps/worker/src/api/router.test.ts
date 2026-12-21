@@ -126,60 +126,39 @@ describe('GET /pending', () => {
 });
 
 describe('POST /pending/:id/notify', () => {
-	const pending = {
-		id: 'pa_test',
-		actionId: 'year.rollover.start',
-		input: { fiscal_year: 2026 },
-		inputSignature: actionInputSignatureOf('year.rollover.start'),
-		fields: [{ label: '年度', value: '2026年度' }],
-		summary: '2026年度の一括進級',
-		requestedBy: DISCORD_ID,
-		requestedAt: 1,
-		expiresAt: 2,
-		state: 'open' as const,
-		resolvedBy: null,
-		resolvedAt: null,
-	};
-
-	it('通知先チャンネルに承認依頼を送り直す', async () => {
-		const sendMessage = vi.fn(async () => ({ id: 'm-resent' }));
-		const recordPendingApprovalMessage = vi.fn<StoreApi['recordPendingApprovalMessage']>(async () => undefined);
-		const response = await testApp(
-			mockRunAction(),
-			{
-				getPending: async () => pending,
-				getSettings: async () => ({ ...settings, approvalChannelId: '999999999999999999' }),
-				recordPendingApprovalMessage,
-			},
-			{ sendMessage },
-		).request(`/pending/${pending.id}/notify`, { method: 'POST' });
+	it('pending.notify action を呼び、結果を返す', async () => {
+		const runAction = mockRunAction('承認依頼を送り直しました。', null, { id: 'pa_test' });
+		const response = await testApp(runAction).request(`/pending/pa_test/notify`, { method: 'POST' });
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({ ok: true, message: '承認依頼を送り直しました。' });
-		expect(sendMessage).toHaveBeenCalledWith('999999999999999999', expect.anything());
-		expect(recordPendingApprovalMessage).toHaveBeenCalledWith(pending.id, {
-			channelId: '999999999999999999',
-			messageId: 'm-resent',
-		});
+		expect(runAction).toHaveBeenCalledWith('pending.notify', { id: 'pa_test' });
 	});
 
-	it('通知先が未設定なら 400 で送らない', async () => {
-		const sendMessage = vi.fn(async () => ({}));
-		const response = await testApp(mockRunAction(), { getPending: async () => pending }, { sendMessage }).request(
-			`/pending/${pending.id}/notify`,
+	it('通知先が未設定なら 400', async () => {
+		const response = await testApp(failedRunAction('invalid', '承認依頼の通知先が設定されていません。')).request(
+			`/pending/pa_test/notify`,
 			{ method: 'POST' },
 		);
 
 		expect(response.status).toBe(400);
-		expect(sendMessage).not.toHaveBeenCalled();
+		await expect(response.json()).resolves.toEqual({ error: '承認依頼の通知先が設定されていません。' });
 	});
 
 	it('承認待ちでない申請は 409', async () => {
-		const response = await testApp(mockRunAction(), {
-			getPending: async () => ({ ...pending, state: 'approved' as const }),
-		}).request(`/pending/${pending.id}/notify`, { method: 'POST' });
+		const response = await testApp(failedRunAction('conflict', '承認待ちの申請ではありません。')).request(`/pending/pa_test/notify`, {
+			method: 'POST',
+		});
 
 		expect(response.status).toBe(409);
+	});
+
+	it('Discord に送信できなければ 502', async () => {
+		const response = await testApp(failedRunAction('unavailable', 'Discord に送信できませんでした。')).request(`/pending/pa_test/notify`, {
+			method: 'POST',
+		});
+
+		expect(response.status).toBe(502);
 	});
 });
 
