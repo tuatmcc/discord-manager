@@ -156,6 +156,74 @@ export const memberRoleGrant = defineAction({
 	},
 });
 
+export const memberRoleBulkGrant = defineAction({
+	id: ACTION_IDS.memberRoleBulkGrant,
+	description: '複数のメンバーに同じ Discord ロールを一括付与する',
+	guidance:
+		'登録済みのメンバーと、割り当て可能なロール（@everyone・連携アプリ管理・bot の最高位以上を除く）だけを対象にする。' +
+		'登録されていないユーザーが1人でも含まれる場合は何も予約しない。' +
+		'Discord への反映は既存のロールキューに積まれ、順番に実行される（完了は待たない）。' +
+		'すでに同じ付与が反映待ちのメンバーはそのままにし、解除が反映待ちなら取り消して付与に置き換える。' +
+		'結果は data.results でメンバーごとに返る。',
+	permission: 'admin',
+	surfaces: {},
+	idempotent: true,
+	input: z.object({
+		roleId: snowflakeId.describe('付与する Discord ロール ID'),
+		users: z.array(snowflakeId).min(1).describe('対象の Discord ユーザー ID の一覧'),
+	}),
+	async run(ctx, input) {
+		if (input.roleId === ctx.rest.guildId) {
+			return errorReply('invalid', '@everyone は付与できません。');
+		}
+
+		const users = [...new Set(input.users)];
+		const unregistered: string[] = [];
+		for (const user of users) {
+			if ((await ctx.store.getMember(user)) === null) unregistered.push(user);
+		}
+		if (unregistered.length > 0) {
+			return errorReply('invalid', `${unregistered.map((user) => `<@${user}>`).join('、')} は登録されていません。`);
+		}
+
+		let catalog;
+		try {
+			catalog = await ctx.store.getGuildRoleCatalog();
+		} catch (error) {
+			logError('member role bulk grant: failed to fetch guild roles', error, { roleId: input.roleId });
+			return errorReply('unavailable', 'Discord からロール一覧を取得できませんでした。時間をおいてもう一度試してください。');
+		}
+		if (!catalog.assignable.some((role) => role.id === input.roleId)) {
+			const blocked = catalog.blocked.find((role) => role.id === input.roleId);
+			return errorReply('invalid', blockedRoleMessage(blocked, input.roleId, '付与'));
+		}
+
+		const results: { user: string; queued: boolean }[] = [];
+		for (const user of users) {
+			try {
+				const result = await ctx.store.enqueueRoleOp({ discordId: user, roleId: input.roleId, op: 'add' });
+				results.push({ user, queued: result.queued });
+			} catch (error) {
+				logError('member role bulk grant: failed to enqueue', error, { discordId: user, roleId: input.roleId });
+				return errorReply('unavailable', 'ロールの変更を予約できませんでした。時間をおいてもう一度試してください。');
+			}
+		}
+
+		const data = { roleId: input.roleId, results };
+		const queuedCount = results.filter((result) => result.queued).length;
+		const pendingCount = results.length - queuedCount;
+		const roleMention = `<@&${input.roleId}>`;
+		if (queuedCount === 0) {
+			return reply(`${roleMention} は対象の ${results.length} 人全員ですでに反映待ちです。`, data);
+		}
+		const pendingNote = pendingCount > 0 ? `、すでに反映待ち ${pendingCount} 人` : '';
+		return reply(
+			`${roleMention} を ${results.length} 人に付与する予約をしました（新規 ${queuedCount} 人${pendingNote}）。Discord への反映は順番に実行されます。`,
+			data,
+		);
+	},
+});
+
 export const memberRoleRevoke = defineAction({
 	id: ACTION_IDS.memberRoleRevoke,
 	description: 'メンバーから Discord ロールを解除する',

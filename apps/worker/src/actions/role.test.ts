@@ -5,10 +5,12 @@ import type { GuildRoleCatalog } from '../domain/role-catalog';
 import type { RoleJobView } from '../domain/role-job';
 import type { Member } from '../domain/types';
 import type { StoreApi } from '../store/contract';
-import { memberRoleGrant, memberRoleList, memberRoleRevoke, roleList } from './role';
+import { memberRoleBulkGrant, memberRoleGrant, memberRoleList, memberRoleRevoke, roleList } from './role';
 import type { ActionContext, ActionResult } from './types';
 
 const USER = '111111111111111111';
+const USER_B = '444444444444444444';
+const UNREGISTERED_USER = '555555555555555555';
 const ROLE_A = '123456789012345678';
 const ROLE_B = '987654321098765432';
 const MANAGED_ROLE = '222222222222222222';
@@ -71,20 +73,22 @@ function context(
 		catalog?: GuildRoleCatalog;
 		catalogError?: Error;
 		queued?: boolean;
+		alreadyPendingUsers?: string[];
 		enqueueError?: Error;
 		roles?: string[];
 		pending?: RoleJobView[];
 		restError?: { status: number } | Error;
 	} = {},
 ) {
-	const getMember = vi.fn(async () => (options.registered === false ? null : member));
+	const getMember = vi.fn(async (discordId: string) => (options.registered === false || discordId === UNREGISTERED_USER ? null : member));
 	const getGuildRoleCatalog = vi.fn(async () => {
 		if (options.catalogError) throw options.catalogError;
 		return options.catalog ?? catalog();
 	});
-	const enqueueRoleOp = vi.fn(async () => {
+	const enqueueRoleOp = vi.fn(async (input: { discordId: string; roleId: string; op: 'add' | 'remove' }) => {
 		if (options.enqueueError) throw options.enqueueError;
-		return { queued: options.queued ?? true };
+		if (options.queued !== undefined) return { queued: options.queued };
+		return { queued: !(options.alreadyPendingUsers ?? []).includes(input.discordId) };
 	});
 	const listRoleJobs = vi.fn(async () => options.pending ?? []);
 	const getDiscordMember = vi.fn(async () => {
@@ -326,6 +330,126 @@ describe('member.role.grant', () => {
 			const { ctx } = context({ enqueueError: new Error('boom') });
 
 			const reply = await memberRoleGrant.run(ctx, { user: USER, roleId: ROLE_A });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('unavailable');
+			expect(replyText(reply)).toContain('予約できませんでした');
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
+describe('member.role.bulkGrant', () => {
+	it('重複を除いた各メンバーに同じロールの付与を予約する', async () => {
+		const { ctx, enqueueRoleOp } = context();
+
+		const reply = await memberRoleBulkGrant.run(ctx, { roleId: ROLE_A, users: [USER, USER_B, USER] });
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(enqueueRoleOp).toHaveBeenCalledTimes(2);
+		expect(enqueueRoleOp).toHaveBeenCalledWith({ discordId: USER, roleId: ROLE_A, op: 'add' });
+		expect(enqueueRoleOp).toHaveBeenCalledWith({ discordId: USER_B, roleId: ROLE_A, op: 'add' });
+		expect(reply.data).toEqual({
+			roleId: ROLE_A,
+			results: [
+				{ user: USER, queued: true },
+				{ user: USER_B, queued: true },
+			],
+		});
+		expect(replyText(reply)).toContain(`<@&${ROLE_A}> を 2 人に付与する予約をしました（新規 2 人）`);
+	});
+
+	it('すでに反映待ちのメンバーがあれば新規と既存を分けて返す', async () => {
+		const { ctx } = context({ alreadyPendingUsers: [USER_B] });
+
+		const reply = await memberRoleBulkGrant.run(ctx, { roleId: ROLE_A, users: [USER, USER_B] });
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(reply.data).toEqual({
+			roleId: ROLE_A,
+			results: [
+				{ user: USER, queued: true },
+				{ user: USER_B, queued: false },
+			],
+		});
+		expect(replyText(reply)).toContain('新規 1 人、すでに反映待ち 1 人');
+	});
+
+	it('全員すでに反映待ちならその旨を返す', async () => {
+		const { ctx } = context({ queued: false });
+
+		const reply = await memberRoleBulkGrant.run(ctx, { roleId: ROLE_A, users: [USER, USER_B] });
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(replyText(reply)).toContain('対象の 2 人全員ですでに反映待ちです');
+	});
+
+	it('未登録のユーザーが含まれると何も予約せず、ロール一覧も取りに行かない', async () => {
+		const { ctx, getGuildRoleCatalog, enqueueRoleOp } = context();
+
+		const reply = await memberRoleBulkGrant.run(ctx, { roleId: ROLE_A, users: [USER, UNREGISTERED_USER] });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain(`<@${UNREGISTERED_USER}> は登録されていません`);
+		expect(getGuildRoleCatalog).not.toHaveBeenCalled();
+		expect(enqueueRoleOp).not.toHaveBeenCalled();
+	});
+
+	it('@everyone は invalid で、何も取りに行かない', async () => {
+		const { ctx, getMember, getGuildRoleCatalog, enqueueRoleOp } = context();
+
+		const reply = await memberRoleBulkGrant.run(ctx, { roleId: GUILD_ID, users: [USER] });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain('@everyone は付与できません');
+		expect(getMember).not.toHaveBeenCalled();
+		expect(getGuildRoleCatalog).not.toHaveBeenCalled();
+		expect(enqueueRoleOp).not.toHaveBeenCalled();
+	});
+
+	it('割り当て可能でないロールは invalid で、キューに積まない', async () => {
+		const { ctx, enqueueRoleOp } = context();
+
+		const reply = await memberRoleBulkGrant.run(ctx, { roleId: MANAGED_ROLE, users: [USER, USER_B] });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(replyText(reply)).toContain('「BOT」は連携アプリが管理しているため付与できません');
+		expect(enqueueRoleOp).not.toHaveBeenCalled();
+	});
+
+	it('ロール一覧の取得に失敗したら unavailable', async () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { ctx, enqueueRoleOp } = context({ catalogError: new Error('boom') });
+
+			const reply = await memberRoleBulkGrant.run(ctx, { roleId: ROLE_A, users: [USER] });
+
+			expect(reply.kind).toBe('error');
+			if (reply.kind !== 'error') return;
+			expect(reply.code).toBe('unavailable');
+			expect(enqueueRoleOp).not.toHaveBeenCalled();
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('キューへの投入に失敗したら unavailable', async () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const { ctx } = context({ enqueueError: new Error('boom') });
+
+			const reply = await memberRoleBulkGrant.run(ctx, { roleId: ROLE_A, users: [USER] });
 
 			expect(reply.kind).toBe('error');
 			if (reply.kind !== 'error') return;

@@ -95,8 +95,8 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('gradeRole.show')).toBeUndefined();
 	});
 
-	it('単発のロール管理 action はまだ Discord コマンドにも MCP にも公開しない', () => {
-		for (const id of ['role.list', 'member.role.list', 'member.role.grant', 'member.role.revoke']) {
+	it('単発・一括のロール管理 action はまだ Discord コマンドにも MCP にも公開しない', () => {
+		for (const id of ['role.list', 'member.role.list', 'member.role.grant', 'member.role.bulkGrant', 'member.role.revoke']) {
 			expect(getAction(id), id).toBeDefined();
 			expect(getAction(id)?.surfaces?.discord, id).not.toBe(true);
 			expect(getAction(id)?.surfaces?.mcp, id).not.toBe(true);

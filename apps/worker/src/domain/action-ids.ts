@@ -11,6 +11,7 @@ export const ACTION_IDS = {
 	roleList: 'role.list',
 	memberRoleList: 'member.role.list',
 	memberRoleGrant: 'member.role.grant',
+	memberRoleBulkGrant: 'member.role.bulkGrant',
 	memberRoleRevoke: 'member.role.revoke',
 	pendingChannelSet: 'pending.channel.set',
 	pendingChannelClear: 'pending.channel.clear',

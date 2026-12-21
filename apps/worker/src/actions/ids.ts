@@ -53,6 +53,11 @@ export type MemberRoleListActionData = {
 
 export type MemberRoleOpActionData = { user: string; roleId: string; op: RoleOp; queued: boolean };
 
+export type MemberRoleBulkGrantActionData = {
+	roleId: string;
+	results: { user: string; queued: boolean }[];
+};
+
 type SettingsActionData = { settings: Settings };
 
 /** action ごとの `ActionOutcome.data` の型。データを返さない action は null。 */
@@ -69,6 +74,7 @@ export type ActionDataById = {
 	[ACTION_IDS.roleList]: RoleListActionData;
 	[ACTION_IDS.memberRoleList]: MemberRoleListActionData;
 	[ACTION_IDS.memberRoleGrant]: MemberRoleOpActionData;
+	[ACTION_IDS.memberRoleBulkGrant]: MemberRoleBulkGrantActionData;
 	[ACTION_IDS.memberRoleRevoke]: MemberRoleOpActionData;
 	[ACTION_IDS.pendingChannelSet]: SettingsActionData;
 	[ACTION_IDS.pendingChannelClear]: SettingsActionData;
