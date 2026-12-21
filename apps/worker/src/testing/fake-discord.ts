@@ -23,6 +23,9 @@ export function fakeDiscordReply(method: string, path: string, fixture: FakeDisc
 		if (member) return { status: 200, body: fixture.member ?? { user: { id: member[1], username: 'simulated' }, roles: [] } };
 		if (/^\/guilds\/[^/]+\/roles$/.test(pathname)) return { status: 200, body: fixture.roles ?? [] };
 		if (/^\/guilds\/[^/]+\/channels$/.test(pathname)) return { status: 200, body: [] };
+		if (/^\/channels\/[^/]+\/messages$/.test(pathname)) return { status: 200, body: [] };
+		const channelMessage = /^\/channels\/[^/]+\/messages\/([^/]+)$/.exec(pathname);
+		if (channelMessage) return { status: 200, body: { id: channelMessage[1] } };
 	}
 
 	if (method === 'PUT' || method === 'DELETE') {

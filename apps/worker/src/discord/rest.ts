@@ -4,6 +4,9 @@ import type {
 	APIGuildMember,
 	APIRole,
 	APIUser,
+	RESTGetAPIChannelMessageResult,
+	RESTGetAPIChannelMessagesQuery,
+	RESTGetAPIChannelMessagesResult,
 	RESTGetAPIGuildChannelsResult,
 	RESTPatchAPIWebhookWithTokenMessageJSONBody,
 	RESTPatchAPIWebhookWithTokenMessageResult,
@@ -127,6 +130,20 @@ export class DiscordRest {
 	/** サーバーのチャンネル一覧。ページングは無く、1リクエストで全部返る。 */
 	getGuildChannels(): Promise<RESTGetAPIGuildChannelsResult> {
 		return this.request('GET', Routes.guildChannels(this.guildId));
+	}
+
+	getChannelMessages(channelId: string, query: RESTGetAPIChannelMessagesQuery = {}): Promise<RESTGetAPIChannelMessagesResult> {
+		const params = new URLSearchParams();
+		if (query.limit !== undefined) params.set('limit', String(query.limit));
+		if (query.before !== undefined) params.set('before', query.before);
+		if (query.after !== undefined) params.set('after', query.after);
+		if (query.around !== undefined) params.set('around', query.around);
+		const search = params.toString();
+		return this.request('GET', `${Routes.channelMessages(channelId)}${search === '' ? '' : `?${search}`}`);
+	}
+
+	getChannelMessage(channelId: string, messageId: string): Promise<RESTGetAPIChannelMessageResult> {
+		return this.request('GET', Routes.channelMessage(channelId, messageId));
 	}
 
 	/** DM チャンネルを開く（既にあれば使い回される）。 */

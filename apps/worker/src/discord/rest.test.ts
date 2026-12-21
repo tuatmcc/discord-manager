@@ -59,6 +59,28 @@ describe('DiscordRest', () => {
 		expect(requested).toEqual(['http://127.0.0.1:8788/users/@me', 'http://127.0.0.1:8788/guilds/1/members/bot-id']);
 	});
 
+	it('チャンネルのメッセージ一覧は取得条件をクエリに載せる', async () => {
+		let requested = '';
+		const fetcher = (async (input: RequestInfo | URL) => {
+			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
+		}) as typeof fetch;
+		const rest = new DiscordRest({ token: 't', guildId: '1', apiBase: 'http://127.0.0.1:8788', fetcher });
+		await rest.getChannelMessages('2', { limit: 10, before: '3' });
+		expect(requested).toBe('http://127.0.0.1:8788/channels/2/messages?limit=10&before=3');
+	});
+
+	it('メッセージ1件はチャンネルとメッセージ ID で取得する', async () => {
+		let requested = '';
+		const fetcher = (async (input: RequestInfo | URL) => {
+			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+		}) as typeof fetch;
+		const rest = new DiscordRest({ token: 't', guildId: '1', apiBase: 'http://127.0.0.1:8788', fetcher });
+		await rest.getChannelMessage('2', '3');
+		expect(requested).toBe('http://127.0.0.1:8788/channels/2/messages/3');
+	});
+
 	it('エラー応答は DiscordApiError にする', async () => {
 		const fetcher = (() => Promise.resolve(new Response('missing access', { status: 403 }))) as unknown as typeof fetch;
 		const rest = new DiscordRest({ token: 't', guildId: '1', fetcher });

@@ -1,5 +1,7 @@
+import './channel';
 import './join';
 import './member';
+import './message';
 import './pending';
 import './role';
 import './settings';
