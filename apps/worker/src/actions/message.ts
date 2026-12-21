@@ -19,8 +19,7 @@ function errorReply(code: ActionErrorCode, body: string): Reply {
 	return { kind: 'error', code, components: [container([text(truncate(body))]), separator()] };
 }
 
-/** `message.get` が返す `<:name:id>` / `<a:name:id>` も Discord API の `name:id` に直す。 */
-function reactionEmojiParam(emoji: string): string {
+function normalizeReactionEmoji(emoji: string): string {
 	const trimmed = emoji.trim();
 	const custom = /^<a?:([^:>]+):(\d+)>$/.exec(trimmed);
 	return custom ? `${custom[1]}:${custom[2]}` : trimmed;
@@ -84,7 +83,7 @@ export const messageReactions = defineAction({
 		type: z.enum(['normal', 'burst']).optional().describe('リアクションの種類（省略時は normal）'),
 	}),
 	async run(ctx, input) {
-		const emoji = reactionEmojiParam(input.emoji);
+		const emoji = normalizeReactionEmoji(input.emoji);
 		let rawUsers;
 		try {
 			rawUsers = await ctx.rest.getChannelMessageReactionUsers(input.channelId, input.messageId, emoji, {
