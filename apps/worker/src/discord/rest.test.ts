@@ -81,6 +81,17 @@ describe('DiscordRest', () => {
 		expect(requested).toBe('http://127.0.0.1:8788/channels/2/messages/3');
 	});
 
+	it('リアクションユーザー一覧は絵文字を URL エンコードし、条件をクエリに載せる', async () => {
+		let requested = '';
+		const fetcher = (async (input: RequestInfo | URL) => {
+			requested = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
+		}) as typeof fetch;
+		const rest = new DiscordRest({ token: 't', guildId: '1', apiBase: 'http://127.0.0.1:8788', fetcher });
+		await rest.getChannelMessageReactionUsers('2', '3', 'party:4', { after: '5', limit: 10, type: 1 });
+		expect(requested).toBe('http://127.0.0.1:8788/channels/2/messages/3/reactions/party%3A4?type=1&after=5&limit=10');
+	});
+
 	it('エラー応答は DiscordApiError にする', async () => {
 		const fetcher = (() => Promise.resolve(new Response('missing access', { status: 403 }))) as unknown as typeof fetch;
 		const rest = new DiscordRest({ token: 't', guildId: '1', fetcher });

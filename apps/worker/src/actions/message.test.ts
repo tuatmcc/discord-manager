@@ -3,7 +3,7 @@ import type { APIMessage } from 'discord-api-types/v10';
 import { plainText } from '../discord/components';
 import type { DiscordRest } from '../discord/rest';
 import type { StoreApi } from '../store/contract';
-import { messageGet } from './message';
+import { messageGet, messageReactions } from './message';
 import type { ActionContext } from './types';
 
 const CHANNEL_ID = '111111111111111111';
@@ -36,15 +36,26 @@ function rawMessage(): APIMessage {
 	} as unknown as APIMessage;
 }
 
-function context(options: { error?: { status?: number } | Error; message?: APIMessage } = {}) {
+function context(
+	options: {
+		error?: { status?: number } | Error;
+		message?: APIMessage;
+		reactionError?: { status?: number } | Error;
+		reactionUsers?: unknown[];
+	} = {},
+) {
 	const getChannelMessage = vi.fn(async () => {
 		if (options.error) throw options.error;
 		return options.message ?? rawMessage();
 	});
+	const getChannelMessageReactionUsers = vi.fn(async () => {
+		if (options.reactionError) throw options.reactionError;
+		return options.reactionUsers ?? [];
+	});
 	const store = {} as unknown as StoreApi;
-	const rest = { getChannelMessage } as unknown as DiscordRest;
+	const rest = { getChannelMessage, getChannelMessageReactionUsers } as unknown as DiscordRest;
 	const ctx: ActionContext = { actor: { id: 'admin', name: 'admin', isAdmin: true }, store, rest, approval: null };
-	return { ctx, getChannelMessage };
+	return { ctx, getChannelMessage, getChannelMessageReactionUsers };
 }
 
 describe('message.get', () => {
@@ -104,5 +115,75 @@ describe('message.get', () => {
 				code: 'unavailable',
 			},
 		);
+	});
+});
+
+describe('message.reactions', () => {
+	it('リアクションしたユーザーを取得条件付きで返す', async () => {
+		const { ctx, getChannelMessageReactionUsers } = context({
+			reactionUsers: [
+				{ id: '555555555555555555', username: 'okazu', global_name: 'OKAZU', bot: false },
+				{ id: '666666666666666666', username: 'helper', bot: true },
+			],
+		});
+
+		const result = await messageReactions.run(ctx, {
+			channelId: CHANNEL_ID,
+			messageId: MESSAGE_ID,
+			emoji: '<a:party:777777777777777777>',
+			after: '444444444444444444',
+			limit: 50,
+			type: 'burst',
+		});
+
+		expect(getChannelMessageReactionUsers).toHaveBeenCalledWith(CHANNEL_ID, MESSAGE_ID, 'party:777777777777777777', {
+			after: '444444444444444444',
+			limit: 50,
+			type: 1,
+		});
+		expect(result.kind).toBe('reply');
+		if (result.kind !== 'reply') return;
+		expect(result.data).toEqual({
+			channelId: CHANNEL_ID,
+			messageId: MESSAGE_ID,
+			emoji: 'party:777777777777777777',
+			users: [
+				{ id: '555555555555555555', username: 'okazu', displayName: 'OKAZU', bot: false },
+				{ id: '666666666666666666', username: 'helper', displayName: 'helper', bot: true },
+			],
+		});
+		const text = result.kind === 'reply' ? plainText(result.components) : '';
+		expect(text).toContain('<@555555555555555555> OKAZU');
+		expect(text).toContain('<@666666666666666666> helper (bot)');
+	});
+
+	it('Unicode 絵文字はそのまま渡し、リアクションが無ければその旨を返す', async () => {
+		const { ctx, getChannelMessageReactionUsers } = context({ reactionUsers: [] });
+
+		const result = await messageReactions.run(ctx, { channelId: CHANNEL_ID, messageId: MESSAGE_ID, emoji: '👍' });
+
+		expect(getChannelMessageReactionUsers).toHaveBeenCalledWith(CHANNEL_ID, MESSAGE_ID, '👍', {});
+		expect(result.kind).toBe('reply');
+		expect(plainText(result.kind === 'reply' ? result.components : [])).toContain('リアクションはありません');
+	});
+
+	it('見つからなければ invalid、権限が無ければ forbidden、絵文字が不正なら invalid、その他は unavailable を返す', async () => {
+		const input = { channelId: CHANNEL_ID, messageId: MESSAGE_ID, emoji: '👍' };
+		expect(await messageReactions.run(context({ reactionError: { status: 404 } }).ctx, input)).toMatchObject({
+			kind: 'error',
+			code: 'invalid',
+		});
+		expect(await messageReactions.run(context({ reactionError: { status: 403 } }).ctx, input)).toMatchObject({
+			kind: 'error',
+			code: 'forbidden',
+		});
+		expect(await messageReactions.run(context({ reactionError: { status: 400 } }).ctx, input)).toMatchObject({
+			kind: 'error',
+			code: 'invalid',
+		});
+		expect(await messageReactions.run(context({ reactionError: new Error('boom') }).ctx, input)).toMatchObject({
+			kind: 'error',
+			code: 'unavailable',
+		});
 	});
 });

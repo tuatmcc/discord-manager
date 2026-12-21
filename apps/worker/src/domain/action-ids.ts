@@ -15,6 +15,7 @@ export const ACTION_IDS = {
 	channelList: 'channel.list',
 	channelMessages: 'channel.messages',
 	messageGet: 'message.get',
+	messageReactions: 'message.reactions',
 	memberRoleList: 'member.role.list',
 	memberRoleGrant: 'member.role.grant',
 	memberRoleBulkGrant: 'member.role.bulkGrant',

@@ -24,6 +24,7 @@ export function fakeDiscordReply(method: string, path: string, fixture: FakeDisc
 		if (/^\/guilds\/[^/]+\/roles$/.test(pathname)) return { status: 200, body: fixture.roles ?? [] };
 		if (/^\/guilds\/[^/]+\/channels$/.test(pathname)) return { status: 200, body: [] };
 		if (/^\/channels\/[^/]+\/messages$/.test(pathname)) return { status: 200, body: [] };
+		if (/^\/channels\/[^/]+\/messages\/[^/]+\/reactions\/[^/]+$/.test(pathname)) return { status: 200, body: [] };
 		const channelMessage = /^\/channels\/[^/]+\/messages\/([^/]+)$/.exec(pathname);
 		if (channelMessage) return { status: 200, body: { id: channelMessage[1] } };
 	}

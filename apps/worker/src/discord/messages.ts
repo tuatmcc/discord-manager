@@ -1,4 +1,4 @@
-import type { APIAttachment, APIEmbed, APIMessage, APIReaction } from 'discord-api-types/v10';
+import type { APIAttachment, APIEmbed, APIMessage, APIReaction, APIUser } from 'discord-api-types/v10';
 
 export type MessageReactionView = {
 	emoji: string;
@@ -12,6 +12,13 @@ export type MessageAttachmentView = {
 	url: string;
 	contentType: string | null;
 	size: number;
+};
+
+export type ReactionUserView = {
+	id: string;
+	username: string;
+	displayName: string;
+	bot: boolean;
 };
 
 export type MessageView = {
@@ -67,6 +74,15 @@ export function describeMessage(message: MessageView): string {
 	if (message.embeds.length > 0) lines.push(`  埋め込み: ${message.embeds.length} 件`);
 	if (message.pinned) lines.push('  ピン留め');
 	return lines.join('\n');
+}
+
+export function reactionUserView(user: APIUser): ReactionUserView {
+	return {
+		id: user.id,
+		username: user.username,
+		displayName: user.global_name ?? user.username,
+		bot: user.bot === true,
+	};
 }
 
 export function messageView(message: APIMessage): MessageView {

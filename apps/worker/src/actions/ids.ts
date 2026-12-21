@@ -4,7 +4,7 @@ import type { RoleDriftBlocker } from '../domain/role-sync';
 import type { Member, MemberStatus, PendingField, Settings } from '../domain/types';
 import type { AssignableRole } from '../domain/role-catalog';
 import type { ChannelView } from '../discord/channels';
-import type { MessageView } from '../discord/messages';
+import type { MessageView, ReactionUserView } from '../discord/messages';
 import type { MemberRoleSyncResult, MemberSyncResult } from '../store/contract';
 
 export {
@@ -63,6 +63,13 @@ export type ChannelMessagesActionData = { channelId: string; messages: MessageVi
 
 export type MessageGetActionData = { message: MessageView };
 
+export type MessageReactionsActionData = {
+	channelId: string;
+	messageId: string;
+	emoji: string;
+	users: ReactionUserView[];
+};
+
 export type MemberRoleListActionData = {
 	user: string;
 	roles: string[];
@@ -96,6 +103,7 @@ export type ActionDataById = {
 	[ACTION_IDS.channelList]: ChannelListActionData;
 	[ACTION_IDS.channelMessages]: ChannelMessagesActionData;
 	[ACTION_IDS.messageGet]: MessageGetActionData;
+	[ACTION_IDS.messageReactions]: MessageReactionsActionData;
 	[ACTION_IDS.memberRoleList]: MemberRoleListActionData;
 	[ACTION_IDS.memberRoleGrant]: MemberRoleOpActionData;
 	[ACTION_IDS.memberRoleBulkGrant]: MemberRoleBulkGrantActionData;

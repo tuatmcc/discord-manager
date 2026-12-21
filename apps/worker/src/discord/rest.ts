@@ -4,6 +4,8 @@ import type {
 	APIGuildMember,
 	APIRole,
 	APIUser,
+	RESTGetAPIChannelMessageReactionUsersQuery,
+	RESTGetAPIChannelMessageReactionUsersResult,
 	RESTGetAPIChannelMessageResult,
 	RESTGetAPIChannelMessagesQuery,
 	RESTGetAPIChannelMessagesResult,
@@ -144,6 +146,21 @@ export class DiscordRest {
 
 	getChannelMessage(channelId: string, messageId: string): Promise<RESTGetAPIChannelMessageResult> {
 		return this.request('GET', Routes.channelMessage(channelId, messageId));
+	}
+
+	getChannelMessageReactionUsers(
+		channelId: string,
+		messageId: string,
+		emoji: string,
+		query: RESTGetAPIChannelMessageReactionUsersQuery = {},
+	): Promise<RESTGetAPIChannelMessageReactionUsersResult> {
+		const params = new URLSearchParams();
+		if (query.type !== undefined) params.set('type', String(query.type));
+		if (query.after !== undefined) params.set('after', query.after);
+		if (query.limit !== undefined) params.set('limit', String(query.limit));
+		const search = params.toString();
+		const path = Routes.channelMessageReaction(channelId, messageId, encodeURIComponent(emoji));
+		return this.request('GET', `${path}${search === '' ? '' : `?${search}`}`);
 	}
 
 	/** DM チャンネルを開く（既にあれば使い回される）。 */
