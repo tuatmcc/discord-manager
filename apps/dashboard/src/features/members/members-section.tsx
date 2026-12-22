@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemberView } from '../../api';
 import { api } from '../../api';
 import { errorMessage, errorText, isAuthStatus, readBody } from '../../api/error';
@@ -14,6 +14,7 @@ import { useNow } from '../../use-now';
 import { gradeChoices } from './grade-choices';
 import { MemberDetailPanel } from './member-detail-panel';
 import { activeMemberFilters, clearMemberFilter, type MemberFilter } from './members-filter';
+import { retainMemberSelection, toggleMemberSelection, toggleVisibleMemberSelection, visibleMemberSelection } from './members-selection';
 import { DEFAULT_MEMBER_SORT, nextMemberSort, sortMembers, type MemberSort, type MemberSortKey } from './members-sort';
 import { syncBadges, syncButtonLabel, syncIndicator, syncQueuePending } from './members-sync';
 
@@ -21,6 +22,18 @@ function memberTimestamp(member: MemberView): string {
 	if (member.approvedAt !== null) return `承認 ${formatJst(member.approvedAt)}`;
 	if (member.joinedAt !== null) return `参加 ${formatJst(member.joinedAt)}`;
 	return '-';
+}
+
+function downloadCsvFile(csv: string, filename: string) {
+	const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = filename;
+	document.body.append(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
 }
 
 function SortableHeader({
@@ -66,6 +79,8 @@ export function MembersSection({
 }) {
 	const queryClient = useQueryClient();
 	const [sort, setSort] = useState<MemberSort>(DEFAULT_MEMBER_SORT);
+	const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+	const selectAllRef = useRef<HTMLInputElement>(null);
 	const { showToast } = useToast();
 	const requireLogin = useRequireLogin();
 	const membersResult = useQuery(membersQuery);
@@ -84,6 +99,16 @@ export function MembersSection({
 		if (members === undefined || selectedId === null) return;
 		if (!members.some((member) => member.discordId === selectedId)) onSelectedIdChange(null);
 	}, [members, selectedId, onSelectedIdChange]);
+
+	useEffect(() => {
+		if (members === undefined) return;
+		setSelectedIds((current) =>
+			retainMemberSelection(
+				current,
+				members.map((member) => member.discordId),
+			),
+		);
+	}, [members]);
 
 	const [detailId, setDetailId] = useState<string | null>(selectedId);
 	const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
@@ -120,6 +145,23 @@ export function MembersSection({
 		onError: (error) => showToast(errorText(error), true),
 	});
 
+	const exportCsv = useMutation({
+		mutationFn: async () => {
+			const users = (members ?? []).filter((member) => selectedIds.has(member.discordId)).map((member) => member.discordId);
+			const response = await api.members['export-csv'].$post({ json: { users } });
+			if (isAuthStatus(response.status)) return requireLogin();
+			if (!response.ok) {
+				const body = await readBody(response);
+				showToast(errorMessage(body, 'CSV をエクスポートできませんでした', response.status), true);
+				return;
+			}
+			const data = await response.json();
+			downloadCsvFile(data.csv, data.filename);
+			showToast(`${data.count} 人分の CSV をエクスポートしました。`);
+		},
+		onError: (error) => showToast(errorText(error), true),
+	});
+
 	const query = search.trim().toLowerCase();
 	const filtered = (members ?? []).filter((member) => {
 		if (status !== '' && member.status !== status) return false;
@@ -132,7 +174,13 @@ export function MembersSection({
 		);
 	});
 	const sorted = sortMembers(filtered, sort);
+	const visibleIds = sorted.map((member) => member.discordId);
+	const visibleSelection = visibleMemberSelection(selectedIds, visibleIds);
 	const applySort = (key: MemberSortKey) => setSort((current) => nextMemberSort(current, key));
+
+	useEffect(() => {
+		if (selectAllRef.current !== null) selectAllRef.current.indeterminate = visibleSelection.some && !visibleSelection.all;
+	}, [visibleSelection.some, visibleSelection.all]);
 	const indicator = syncIndicator(syncStatus.data, now);
 	const badges = syncBadges(syncStatus.data);
 	const queuePending = syncQueuePending(syncStatus.data);
@@ -232,6 +280,23 @@ export function MembersSection({
 						</button>
 					</div>
 				) : null}
+				{selectedIds.size > 0 ? (
+					<div className="members-bulk-bar" role="region" aria-label="選択した部員の一括操作">
+						<span className="members-bulk-count">{selectedIds.size} 人選択中</span>
+						<button type="button" className="members-bulk-clear" onClick={() => setSelectedIds(new Set())}>
+							選択を解除
+						</button>
+						<button
+							type="button"
+							className="button primary members-bulk-export"
+							disabled={exportCsv.isPending}
+							aria-busy={exportCsv.isPending || undefined}
+							onClick={() => exportCsv.mutate()}
+						>
+							{exportCsv.isPending ? 'CSV を書き出し中…' : 'CSV エクスポート'}
+						</button>
+					</div>
+				) : null}
 				<section className="members-sync-bar" data-state={indicator?.state ?? 'unknown'} aria-label="Discord との同期状態">
 					<div className="members-sync-main">
 						<span className="members-sync-dot" aria-hidden="true" />
@@ -280,6 +345,18 @@ export function MembersSection({
 					<table>
 						<thead>
 							<tr>
+								<th className="member-select-cell">
+									<input
+										ref={selectAllRef}
+										type="checkbox"
+										className="member-select-checkbox"
+										aria-label={visibleSelection.all ? '表示中の部員の選択を解除' : '表示中の部員をすべて選択'}
+										aria-controls="members"
+										checked={visibleSelection.all}
+										disabled={sorted.length === 0}
+										onChange={() => setSelectedIds((current) => toggleVisibleMemberSelection(current, visibleIds))}
+									/>
+								</th>
 								<SortableHeader label="部員" sortKey="name" sort={sort} onSort={applySort} />
 								<th className="members-col-full-name">本名</th>
 								<SortableHeader label="学年" sortKey="grade" sort={sort} onSort={applySort} />
@@ -291,13 +368,26 @@ export function MembersSection({
 						<tbody>
 							{members !== undefined && sorted.length === 0 ? (
 								<tr>
-									<td colSpan={6} className="data-table-empty">
+									<td colSpan={7} className="data-table-empty">
 										{members.length === 0 ? '部員がまだいません。' : '条件に合う部員がいません。'}
 									</td>
 								</tr>
 							) : (
 								sorted.map((member) => (
-									<tr key={member.discordId} data-selected={member.discordId === selectedId || undefined}>
+									<tr
+										key={member.discordId}
+										data-selected={member.discordId === selectedId || undefined}
+										data-checked={selectedIds.has(member.discordId) || undefined}
+									>
+										<td className="member-select-cell">
+											<input
+												type="checkbox"
+												className="member-select-checkbox"
+												aria-label={`${member.displayName} を選択`}
+												checked={selectedIds.has(member.discordId)}
+												onChange={() => setSelectedIds((current) => toggleMemberSelection(current, member.discordId))}
+											/>
+										</td>
 										<td>
 											<button
 												type="button"

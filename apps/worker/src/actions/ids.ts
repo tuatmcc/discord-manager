@@ -38,6 +38,8 @@ export type MemberListActionData = {
 	members: { discordId: string; displayName: string; grade: number | null; status: MemberStatus }[];
 };
 
+export type MemberExportCsvActionData = { csv: string; filename: string; count: number };
+
 export type MemberSyncActionData = MemberSyncResult & { user?: string };
 
 export type GradeRoleCheckActionData =
@@ -94,6 +96,7 @@ export type ActionDataById = {
 	[ACTION_IDS.pendingNotify]: PendingNotifyActionData;
 	[ACTION_IDS.memberWhoami]: null;
 	[ACTION_IDS.memberList]: MemberListActionData;
+	[ACTION_IDS.memberExportCsv]: MemberExportCsvActionData;
 	[ACTION_IDS.memberSync]: MemberSyncActionData;
 	[ACTION_IDS.memberRegisterExecute]: null;
 	[ACTION_IDS.gradeRoleCheck]: GradeRoleCheckActionData;

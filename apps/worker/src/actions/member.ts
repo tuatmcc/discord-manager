@@ -6,10 +6,11 @@ import { ACTION_IDS } from './ids';
 import { logError } from '../discord/errors';
 import { container, separator, text, truncate, MAX_TEXT_LENGTH } from '../discord/components';
 import type { ActionContext, Reply } from './types';
-import type { Member } from '../domain/types';
+import type { Member, MemberDetail } from '../domain/types';
 import type { MemberRoleApplyResult } from '../store/contract';
 import { describeRoleDrift, diffGradeRoles, gradeForRoleSync } from '../domain/role-sync';
 import { gradeLabel } from '../domain/grade';
+import { memberDetailsToCsv, memberExportFilename } from '../domain/member-export';
 import { assignableGradeInput } from './grade-input';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'Discord のユーザー ID の形式が正しくありません');
@@ -185,6 +186,45 @@ export const memberList = defineAction({
 
 		const notice = '（表示上限により一部を省略しました。grade / status で絞り込んでください。）';
 		return memberReply([truncate(fullText, MAX_TEXT_LENGTH - notice.length - 1), notice].join('\n'), data);
+	},
+});
+
+export const memberExportCsv = defineAction({
+	id: ACTION_IDS.memberExportCsv,
+	description: '選択した部員の情報を CSV として出力する',
+	guidance:
+		'読み取り専用。管理画面で選択した部員の登録情報と個人情報を CSV にして data（csv / filename / count）で返す。' +
+		'個人情報（本名・学籍番号など）を含むため Discord と MCP には公開しない。未登録のユーザーが含まれる場合は何も出力しない。',
+	permission: 'admin',
+	surfaces: {},
+	readOnly: true,
+	idempotent: true,
+	input: z.object({
+		users: z.array(snowflake).min(1).max(1000).describe('出力する部員の Discord ユーザー ID の一覧'),
+	}),
+	async run(ctx, input) {
+		const users = [...new Set(input.users)];
+		const details: MemberDetail[] = [];
+		const missing: string[] = [];
+		for (const user of users) {
+			const detail = await ctx.store.getMemberDetail(user);
+			if (detail === null) missing.push(user);
+			else details.push(detail);
+		}
+		if (missing.length > 0) {
+			return {
+				kind: 'error',
+				code: 'invalid',
+				components: [container([text(truncate(`${missing.map((user) => `<@${user}>`).join('、')} は登録されていません。`))]), separator()],
+			} satisfies Reply;
+		}
+
+		const data = {
+			csv: memberDetailsToCsv(details),
+			filename: memberExportFilename(Date.now()),
+			count: details.length,
+		};
+		return memberReply(`部員 ${data.count} 人分の CSV を出力しました。`, data);
 	},
 });
 

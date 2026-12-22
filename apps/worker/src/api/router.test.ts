@@ -225,6 +225,48 @@ describe('PUT /members/:discordId/grade', () => {
 	});
 });
 
+describe('POST /members/export-csv', () => {
+	it('member.exportCsv を action 経由で呼び、CSV を返す', async () => {
+		const data = { csv: 'Discord ID\r\n111111111111111111\r\n', filename: 'members-20261222-120000.csv', count: 1 };
+		const runAction = mockRunAction('ok', null, data);
+		const response = await testApp(runAction).request('/members/export-csv', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ users: [DISCORD_ID] }),
+		});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('private, no-store');
+		await expect(response.json()).resolves.toEqual(data);
+		expect(runAction).toHaveBeenCalledWith('member.exportCsv', { users: [DISCORD_ID] });
+	});
+
+	it('users が空や不正な Discord ID なら action を呼ばずに 400', async () => {
+		const runAction = mockRunAction();
+		const app = testApp(runAction);
+		for (const body of [{}, { users: [] }, { users: ['abc'] }, { users: [DISCORD_ID, 1] }, { users: 'x' }]) {
+			const response = await app.request('/members/export-csv', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			expect(response.status, JSON.stringify(body)).toBe(400);
+		}
+		expect(runAction).not.toHaveBeenCalled();
+	});
+
+	it('action が invalid を返したら 400 で error を返す', async () => {
+		const response = await testApp(failedRunAction('invalid', '未登録のユーザーです。')).request('/members/export-csv', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ users: [DISCORD_ID] }),
+		});
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({ error: '未登録のユーザーです。' });
+	});
+});
+
 describe('POST /members/sync', () => {
 	it('member.sync を action 経由で呼んで件数とキュー状態を返す', async () => {
 		const runAction = mockRunAction('ok', null, { checked: 3, left: 1, reactivated: 2, enqueued: 1 });

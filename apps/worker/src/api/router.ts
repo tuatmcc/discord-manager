@@ -257,6 +257,24 @@ export const api = new Hono<ApiEnv>()
 		c.header('Cache-Control', 'private, no-store');
 		return c.json({ members });
 	})
+	.post(
+		'/members/export-csv',
+		validator('json', (value, c) => {
+			const users = typeof value === 'object' && value !== null ? (value as { users?: unknown }).users : undefined;
+			if (!Array.isArray(users) || users.length === 0 || !users.every((user) => typeof user === 'string' && SNOWFLAKE_PATTERN.test(user))) {
+				return c.json({ error: 'users must be a non-empty array of Discord user IDs' }, 400);
+			}
+			return { users };
+		}),
+		async (c) => {
+			const { users } = c.req.valid('json');
+			const outcome = await c.get('runAction')(ACTION_IDS.memberExportCsv, { users });
+			if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));
+			if (outcome.data === null) return c.json({ error: 'CSV を出力できませんでした。' }, 500);
+			c.header('Cache-Control', 'private, no-store');
+			return c.json(outcome.data);
+		},
+	)
 	.post('/members/sync', async (c) => {
 		const outcome = await c.get('runAction')(ACTION_IDS.memberSync, {});
 		if (outcome.status === 'error') return c.json({ error: outcome.message }, actionErrorStatus(outcome.code));

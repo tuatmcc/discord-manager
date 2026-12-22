@@ -103,6 +103,12 @@ describe('commands.json と操作層の対応', () => {
 		expect(getAction('gradeRole.show')).toBeUndefined();
 	});
 
+	it('部員一覧の CSV エクスポートはダッシュボード専用で Discord にも MCP にも公開しない', () => {
+		expect(getAction('member.exportCsv')).toBeDefined();
+		expect(getAction('member.exportCsv')?.surfaces?.discord).not.toBe(true);
+		expect(getAction('member.exportCsv')?.surfaces?.mcp).not.toBe(true);
+	});
+
 	it('単発・一括のロール管理 action はまだ Discord コマンドにも MCP にも公開しない', () => {
 		for (const id of ['role.list', 'member.role.list', 'member.role.grant', 'member.role.bulkGrant', 'member.role.revoke']) {
 			expect(getAction(id), id).toBeDefined();

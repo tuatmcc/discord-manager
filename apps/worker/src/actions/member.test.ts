@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MemberRoleApplyResult, StoreApi } from '../store/contract';
-import type { Member, NewMember } from '../domain/types';
+import type { Member, MemberDetail, NewMember } from '../domain/types';
 import type { DiscordRest } from '../discord/rest';
 import { plainText } from '../discord/components';
 import type { ActionContext, ActionResult } from './types';
-import { gradeRoleCheck, memberRegisterExecute, memberSync } from './member';
+import { gradeRoleCheck, memberExportCsv, memberRegisterExecute, memberSync } from './member';
 
 const TARGET = '111111111111111111';
 
@@ -219,5 +219,61 @@ describe('member.sync', () => {
 		} finally {
 			spy.mockRestore();
 		}
+	});
+});
+
+describe('member.exportCsv', () => {
+	const SECOND = '222222222222222222';
+	const detail = (discordId: string, displayName: string): MemberDetail => ({
+		member: {
+			discordId,
+			displayName,
+			username: null,
+			status: 'active',
+			grade: 1,
+			joinedAt: 1,
+			approvedAt: 2,
+			leftAt: null,
+			consentAt: 1,
+			source: 'command',
+			updatedAt: 1,
+		},
+		profile: { full_name: `${displayName}の本名`, student_id: 'T0000001' },
+		history: [],
+	});
+
+	it('選択した部員の詳細を重複なく CSV にし、メッセージには個人情報を出さない', async () => {
+		const getMemberDetail = vi.fn(async (discordId: string) => detail(discordId, discordId === TARGET ? '山田' : '佐藤'));
+		const store = { getMemberDetail } as unknown as StoreApi;
+		const ctx: ActionContext = { actor: { id: 'admin', name: 'admin', isAdmin: true }, store, rest: {} as DiscordRest, approval: null };
+
+		const reply = await memberExportCsv.run(ctx, { users: [TARGET, SECOND, TARGET] });
+
+		expect(reply.kind).toBe('reply');
+		if (reply.kind !== 'reply') return;
+		expect(getMemberDetail).toHaveBeenCalledTimes(2);
+		expect(getMemberDetail.mock.calls.map(([discordId]) => discordId)).toEqual([TARGET, SECOND]);
+		const data = reply.data as { csv: string; filename: string; count: number };
+		expect(data.count).toBe(2);
+		expect(data.filename).toMatch(/^members-\d{8}-\d{6}\.csv$/);
+		expect(data.csv).toContain('山田の本名');
+		expect(data.csv).toContain('T0000001');
+		expect(replyText(reply)).toContain('2 人分');
+		expect(replyText(reply)).not.toContain('山田の本名');
+		expect(replyText(reply)).not.toContain('T0000001');
+	});
+
+	it('未登録のユーザーが含まれる場合は invalid を返す', async () => {
+		const getMemberDetail = vi.fn(async (discordId: string) => (discordId === TARGET ? detail(TARGET, '山田') : null));
+		const store = { getMemberDetail } as unknown as StoreApi;
+		const ctx: ActionContext = { actor: { id: 'admin', name: 'admin', isAdmin: true }, store, rest: {} as DiscordRest, approval: null };
+
+		const reply = await memberExportCsv.run(ctx, { users: [TARGET, SECOND] });
+
+		expect(reply.kind).toBe('error');
+		if (reply.kind !== 'error') return;
+		expect(reply.code).toBe('invalid');
+		expect(reply.data).toBeUndefined();
+		expect(plainText(reply.components)).toContain(`<@${SECOND}>`);
 	});
 });

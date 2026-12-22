@@ -6,6 +6,7 @@ export const ACTION_IDS = {
 	pendingNotify: 'pending.notify',
 	memberWhoami: 'member.whoami',
 	memberList: 'member.list',
+	memberExportCsv: 'member.exportCsv',
 	memberSync: 'member.sync',
 	memberRegisterExecute: 'member.register.execute',
 	gradeRoleCheck: 'gradeRole.check',
