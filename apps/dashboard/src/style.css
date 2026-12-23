@@ -739,12 +739,8 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 }
 
 .members-sync-bar {
-	margin: 0 0 0.75rem;
-	padding: 0.55rem 0.75rem;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-md);
-	background: var(--color-surface);
-	font-size: var(--font-size-sm);
+	margin: 0 0 0.5rem;
+	font-size: var(--font-size-xs);
 }
 
 .members-sync-main {
@@ -786,7 +782,6 @@ html:active-view-transition-type(from-overview)::view-transition-new(root) {
 .members-sync-label {
 	margin: 0;
 	color: var(--color-fg);
-	font-weight: 600;
 }
 
 .members-sync-badges {

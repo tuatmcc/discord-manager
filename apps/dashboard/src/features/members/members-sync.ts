@@ -14,10 +14,9 @@ export function syncIndicator(status: SyncStatus | undefined, now: number): Sync
 	const { queue } = status;
 	const state: SyncIndicatorState =
 		queue.resyncFailed > 0 || queue.failed > 0 ? 'failed' : queue.resyncing > 0 || queue.queued > 0 ? 'pending' : 'synced';
-	const source = status.lastSyncSource === 'auto' ? '自動' : '手動';
 	return {
 		state,
-		label: `最終同期: ${compactTimeAgo(now - status.lastSyncedAt)}（${source}）`,
+		label: `最終同期: ${compactTimeAgo(now - status.lastSyncedAt)}`,
 		title: `${formatJst(status.lastSyncedAt)} に同期`,
 	};
 }

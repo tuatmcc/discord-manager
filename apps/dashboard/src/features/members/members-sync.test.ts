@@ -20,7 +20,7 @@ describe('syncIndicator', () => {
 	});
 
 	it('最終同期からの経過時間を渡された現在時刻で計算する', () => {
-		expect(syncIndicator(status({}), 61_000)?.label).toBe('最終同期: 1分前（手動）');
+		expect(syncIndicator(status({}), 61_000)?.label).toBe('最終同期: 1分前');
 	});
 });
 
