@@ -5,7 +5,7 @@
 - `main` が trunk である。feature branch と Pull Request は作らない。作業は `main` へ直接 commit して push する。
 - 変更を行ったら、必ず commit と push を一連の作業として行う。変更をローカルに残したまま終了しない。
 - 並行作業は git worktree で隔離する。`main` は1つの worktree でしか checkout できないため、worktree 内では detached HEAD で作業し、push の直前に `origin/main` へ rebase してから `git push origin HEAD:main` で `main` へ直接 push する。push が競合したら fetch と rebase をやり直す。
-- Pull Request では CI を回さない。`main` への push 時 CI が `fmt:check`、`lint`、`typecheck`、`test`、`build` を実行し、成功したら deploy する。
+- Pull Request では CI を回さない。`main` はステージング環境であり、`main` への push 時 CI が `fmt:check`、`lint`、`typecheck`、`test`、`build` を実行し、成功したら GitHub の `staging` environment へ deploy する。本番環境はまだない。
 - push の前に `.githooks/pre-push` が `fmt:check`、`lint`、`typecheck`、`test` を実行し、失敗したら push できない。hook の有効化は `git config core.hooksPath .githooks` で行う。direnv の devShell に入ると自動で有効化される。
 - Dependabot が作る Pull Request は GitHub 上で merge しない。ローカルで `main` に取り込み、pre-push hook を通してから push する。
 

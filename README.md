@@ -35,7 +35,9 @@ pnpm --filter @discord-manager/worker simulate --url http://127.0.0.1:8787 membe
 
 ## デプロイ
 
-`main` への push で GitHub Actions から自動デプロイする（`CLOUDFLARE_API_TOKEN` secret、`CLOUDFLARE_ACCOUNT_ID` variable）。手元では `cf auth login` 後に `pnpm run deploy` を使う。
+`main` はステージング環境で、`main` への push で GitHub Actions から `staging` environment へ自動デプロイする。本番環境はまだない。
+
+GitHub の `staging` environment は `main` ブランチからのデプロイだけを許可し、`CLOUDFLARE_API_TOKEN` secret と `CLOUDFLARE_ACCOUNT_ID` variable を environment に登録する。手元では `cf auth login` 後に `pnpm run deploy` を使う。
 
 ```sh
 for name in DISCORD_APPLICATION_ID DISCORD_GUILD_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN DISCORD_CLIENT_SECRET SESSION_SECRET DASHBOARD_TOKEN; do
